@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Search, Filter, Layers, Download, Clock, AlertTriangle } from 'lucide-react';
-import { useLotDetail, useLatestLotSnapshot, useLotAging } from '@/hooks/useSupabaseQuery';
+import { Search, Filter, Layers, Download, Clock, AlertTriangle, Loader2 } from 'lucide-react';
+import { useLotDetail, useLatestLotSnapshot, useLotAging, fetchAllLotDetail } from '@/hooks/useSupabaseQuery';
 import { formatNumber, formatCurrency, formatCompact, formatDate } from '@/utils/format';
 import { WAREHOUSES, ITEM_GROUPS } from '@/types/database';
 import { exportToExcel } from '@/utils/export';
@@ -52,6 +52,9 @@ export function LotInventoryPage() {
    *  an EXACT bucket so the table count matches the card count. */
   const [bucket, setBucket] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  const [exporting, setExporting] = useState(false);
+  const [exportProgress, setExportProgress] = useState(0);
+  const [exportError, setExportError] = useState('');
 
   const range = bucket ? BUCKET_RANGE[bucket] : {};
 
@@ -89,26 +92,51 @@ export function LotInventoryPage() {
   const totalRows = result?.count ?? 0;
   const totalPages = result?.totalPages ?? 0;
 
-  const handleExport = () => {
-    exportToExcel(
-      lots.map(l => ({
-        Item:        l.item_code,
-        Itemname:    l.itemname,
-        Group:       l.group_name,
-        Warehouse:   l.warehouse,
-        Whs_Name:    l.whs_name,
-        Batch:       l.batch_num,
-        Qty:         l.qty,
-        UOM:         l.uom,
-        Unit_Cost:   l.unit_cost,
-        Total_Value: l.amount,
-        In_Date:     l.in_date,
-        Prod_Date:   l.production_date,
-        Exp_Date:    l.expire_date,
-        Days_Left:   l.days_remaining,
-      })),
-      'Lot_Inventory',
-    );
+  /** Export EVERY row matching the current filters — not just the page on
+   *  screen. Rows are fetched in chunks, so show progress while it runs. */
+  const handleExport = async () => {
+    if (exporting) return;
+    setExporting(true);
+    setExportProgress(0);
+    setExportError('');
+    try {
+      const allLots = await fetchAllLotDetail(
+        {
+          warehouse: warehouse || undefined,
+          groupCode,
+          search: search || undefined,
+          snapshotDate: snap,
+          daysRemainingMin:  range.min,
+          daysRemainingMax:  range.max,
+          daysRemainingNull: range.nullDays,
+        },
+        fetched => setExportProgress(fetched),
+      );
+
+      exportToExcel(
+        allLots.map(l => ({
+          Item:        l.item_code,
+          Itemname:    l.itemname,
+          Group:       l.group_name,
+          Warehouse:   l.warehouse,
+          Whs_Name:    l.whs_name,
+          Batch:       l.batch_num,
+          Qty:         l.qty,
+          UOM:         l.uom,
+          Unit_Cost:   l.unit_cost,
+          Total_Value: l.amount,
+          In_Date:     l.in_date,
+          Prod_Date:   l.production_date,
+          Exp_Date:    l.expire_date,
+          Days_Left:   l.days_remaining,
+        })),
+        'Lot_Inventory',
+      );
+    } catch (e: unknown) {
+      setExportError(e instanceof Error ? e.message : 'Export ไม่สำเร็จ');
+    } finally {
+      setExporting(false);
+    }
   };
 
   return (
@@ -210,10 +238,20 @@ export function LotInventoryPage() {
             <option value="">All Groups</option>
             {Object.entries(ITEM_GROUPS).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
-          <button onClick={handleExport} className="btn btn-secondary ml-auto" disabled={lots.length === 0}>
-            <Download size={16} /> Export Excel
+          <button
+            onClick={handleExport}
+            className="btn btn-secondary ml-auto"
+            disabled={totalRows === 0 || exporting}
+            title={`Export ทุกรายการตามฟิลเตอร์ปัจจุบัน (${formatNumber(totalRows)} lots)`}
+          >
+            {exporting
+              ? <><Loader2 size={16} className="animate-spin" /> กำลังดึงข้อมูล {formatNumber(exportProgress)} / {formatNumber(totalRows)}…</>
+              : <><Download size={16} /> Export Excel ({formatNumber(totalRows)})</>}
           </button>
         </div>
+        {exportError && (
+          <p className="mt-2 text-sm" style={{ color: '#ef4444' }}>{exportError}</p>
+        )}
       </div>
 
       {/* Table — fits page width without horizontal scroll.
