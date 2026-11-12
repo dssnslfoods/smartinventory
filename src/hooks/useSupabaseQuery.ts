@@ -654,7 +654,7 @@ export function useTransactionsExport(filters?: {
 }
 
 // ============ Lots (v_lot_detail) ============
-export function useLotDetail(filters?: {
+export interface LotDetailFilters {
   itemCode?: string;
   warehouse?: string;
   groupCode?: number;
@@ -669,31 +669,39 @@ export function useLotDetail(filters?: {
   daysRemainingNull?: boolean;
   page?: number;
   pageSize?: number;
-}) {
+}
+
+/** Build the filtered v_lot_detail query shared by the paged hook and the
+ *  export-all helper, so both always apply identical filters. */
+function buildLotDetailQuery(filters?: LotDetailFilters) {
+  let query = supabase.from('v_lot_detail').select('*', { count: 'exact' });
+  if (filters?.itemCode)        query = query.eq('item_code',     filters.itemCode);
+  if (filters?.warehouse)       query = query.eq('warehouse',     filters.warehouse);
+  if (filters?.groupCode)       query = query.eq('group_code',    filters.groupCode);
+  if (filters?.snapshotDate)    query = query.eq('snapshot_date', filters.snapshotDate);
+  if (filters?.daysRemainingNull) {
+    query = query.is('days_remaining', null);
+  } else {
+    if (filters?.daysRemainingMin !== undefined)
+                                query = query.gte('days_remaining', filters.daysRemainingMin);
+    if (filters?.daysRemainingMax !== undefined)
+                                query = query.lte('days_remaining', filters.daysRemainingMax);
+  }
+  if (filters?.search) {
+    query = query.or(`item_code.ilike.%${filters.search}%,itemname.ilike.%${filters.search}%,batch_num.ilike.%${filters.search}%`);
+  }
+  return query;
+}
+
+export function useLotDetail(filters?: LotDetailFilters) {
   const page     = filters?.page     ?? 0;
   const pageSize = filters?.pageSize ?? 200;
   return useQuery({
     queryKey: ['lotDetail', filters],
     queryFn: async () => {
-      let query = supabase.from('v_lot_detail').select('*', { count: 'exact' });
-      if (filters?.itemCode)        query = query.eq('item_code',     filters.itemCode);
-      if (filters?.warehouse)       query = query.eq('warehouse',     filters.warehouse);
-      if (filters?.groupCode)       query = query.eq('group_code',    filters.groupCode);
-      if (filters?.snapshotDate)    query = query.eq('snapshot_date', filters.snapshotDate);
-      if (filters?.daysRemainingNull) {
-        query = query.is('days_remaining', null);
-      } else {
-        if (filters?.daysRemainingMin !== undefined)
-                                    query = query.gte('days_remaining', filters.daysRemainingMin);
-        if (filters?.daysRemainingMax !== undefined)
-                                    query = query.lte('days_remaining', filters.daysRemainingMax);
-      }
-      if (filters?.search) {
-        query = query.or(`item_code.ilike.%${filters.search}%,itemname.ilike.%${filters.search}%,batch_num.ilike.%${filters.search}%`);
-      }
       const from = page * pageSize;
       const to   = from + pageSize - 1;
-      const { data, error, count } = await query
+      const { data, error, count } = await buildLotDetailQuery(filters)
         .order('expire_date', { ascending: true, nullsFirst: false })
         .range(from, to);
       if (error) throw error;
@@ -706,6 +714,37 @@ export function useLotDetail(filters?: {
       };
     },
   });
+}
+
+/** Fetch EVERY row matching the current filters, not just the visible page.
+ *  PostgREST caps a single response (default 1000 rows), so walk the result
+ *  set in chunks. Used by Export Excel so the file always contains the full
+ *  filtered data set. `onProgress` reports rows fetched so far. */
+export async function fetchAllLotDetail(
+  filters?: LotDetailFilters,
+  onProgress?: (fetched: number, total: number) => void,
+): Promise<LotDetailView[]> {
+  const CHUNK = 1000;
+  const all: LotDetailView[] = [];
+  let offset = 0;
+  let total  = 0;
+
+  for (;;) {
+    const { data, error, count } = await buildLotDetailQuery(filters)
+      .order('expire_date', { ascending: true, nullsFirst: false })
+      .range(offset, offset + CHUNK - 1);
+    if (error) throw error;
+
+    if (count !== null && count !== undefined) total = count;
+    const rows = (data ?? []) as LotDetailView[];
+    all.push(...rows);
+    onProgress?.(all.length, total);
+
+    if (rows.length < CHUNK || all.length >= total) break;
+    offset += CHUNK;
+  }
+
+  return all;
 }
 
 export interface StockProvenanceRow {
