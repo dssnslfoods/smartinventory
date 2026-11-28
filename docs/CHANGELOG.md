@@ -228,11 +228,89 @@ Each was read rather than assumed:
   exposes no row data, but it does publish aggregate counts (SKUs,
   transactions, lots) to anyone; worth deciding whether that is wanted
 
-### Pre-existing security findings (not from this work)
-Still open, untouched:
+## inventory_lots tenant isolation + views under caller RLS — 2026-11-28
 
-- 14 views are `SECURITY DEFINER` (advisor level ERROR) — the only remaining
-  ERROR-level finding
+`supabase/migration_v17.sql` and `supabase/migration_v18.sql` — applied to the
+`inventory` project. Clears the advisor's only ERROR-level finding.
+
+### Why the views could not simply be flipped
+
+Every one of the 24,416 `inventory_lots` rows had `company_id = NULL`: the lot
+import inserts rows without one, and unlike the other data tables the column
+had no default. `lots_select` worked around that with `OR company_id IS NULL`,
+so every unassigned lot was readable by every tenant — harmless with one
+company, a cross-tenant leak of lot quantities and costs the day a second one
+is onboarded. `lots_modify` checked the caller's role but not their company,
+so the import's `delete().eq('snapshot_date', …)` could remove another
+tenant's lots for that date.
+
+### v17 — inventory_lots
+
+- backfilled `company_id` from **the company that owns each lot's item** (the
+  `item_code` FK guarantees exactly one), not a hard-coded NSL id. A dry run
+  first confirmed all 24,416 resolve to `nsl-food-service`, no orphans
+- a `BEFORE INSERT` trigger applies the same rule to new rows, so the import
+  code is unchanged and a service-role insert also gets the right company
+- `company_id` is now `NOT NULL`
+- `lots_select` → own company or super_admin; the `IS NULL` escape hatch is gone
+- `lots_modify` → keeps its role list (super_admin, admin, supervisor), now
+  scoped to the caller's company
+- the `updated_at` trigger was disabled during the backfill so 24,416 rows do
+  not look edited today
+
+### v18 — 14 views to `security_invoker = on`
+
+`v_item_wac`, `v_stock_onhand`, `v_lot_detail`, `v_lot_aging`, `v_vv_lots`,
+`v_item_lot_summary`, `v_slow_moving`, `v_reorder_suggestions`,
+`v_transfer_imbalance`, `v_monthly_summary`, `v_monthly_total`,
+`v_active_item_count`, `v_stock_provenance`, `v_login_public_stats`. All 21
+public views now run with the caller's RLS.
+
+Seven views had been converted earlier, but three of them
+(`v_inventory_turnover`, `v_stock_alerts`, `v_stock_position`) read
+`v_stock_onhand`, which had not — so RLS was being bypassed one level down
+regardless. `v_login_public_stats` is read only through the `SECURITY DEFINER`
+RPC `get_login_public_stats()`, so the login page keeps its numbers.
+Rollback for any one view: `ALTER VIEW public.<name> SET (security_invoker = off);`
+
+### Verified
+
+On a throwaway Postgres 17 cluster replicating the live policies verbatim
+with two companies — 14/14 cases pass, including: backfill assigns by item
+owner, `updated_at` preserved, an import-style insert without `company_id`
+lands in the importer's company, inserting a lot for another tenant's item or
+forcing another `company_id` is refused, **the import's clear-by-snapshot
+step deletes only the importer's company (the other tenant kept all its
+rows)**, executive can read but not delete, each tenant sees only its own,
+super_admin sees all. Re-running v17 is a no-op.
+
+On production, as a real supervisor and a real admin under RLS:
+
+| check | result |
+|---|---|
+| baseline row counts, captured before v17 | 21 views + `inventory_lots` + login RPC |
+| after v17 | all identical |
+| after v18 | **all 26 identical** |
+| full-content md5, 17 affected views, supervisor vs `postgres` (= old definer output) | **17/17 byte-for-byte identical** |
+| views still `SECURITY DEFINER` | 0 |
+| advisor `security_definer_view` (ERROR) | gone |
+
+### Found while doing this — not changed
+
+Blockers for onboarding a second company, worth fixing before that happens:
+
+- `items`, `inventory_transactions`, `warehouses` and `item_groups` default
+  `company_id` to the hard-coded NSL id. The import never sets it, so a second
+  tenant's import would be stamped as NSL — invisible to them, visible to NSL
+- `items.item_code` is globally unique and `inventory_lots_unique` is
+  `(item_code, warehouse, batch_num, snapshot_date)` without `company_id`, so
+  two tenants cannot hold the same item or batch codes
+- `system_config` is keyed by `key` alone
+
+### Pre-existing security findings (not from this work)
+
+Still open, untouched — none at ERROR level:
+
 - 8 functions have a mutable `search_path`, including `get_my_role`,
   `get_my_company_id` and `handle_new_user`
-- Auth leaked-password protection is disabled
+- Auth leaked-password protection is disabled (a dashboard setting)

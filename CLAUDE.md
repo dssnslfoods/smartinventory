@@ -116,7 +116,7 @@ a throwaway local Postgres 17 cluster plus a stub of `auth.users`,
 `auth.uid()`, `companies` and `user_profiles` is enough to exercise the DDL,
 the RPCs and the policies.
 
-Applied through v16 on the `inventory` project (`abhrghwszegwgkparkgb`).
+Applied through v18 on the `inventory` project (`abhrghwszegwgkparkgb`).
 
 ### After every migration that adds a function
 
@@ -135,3 +135,19 @@ bit v13 (see v14). So for each new function:
 A `SECURITY DEFINER` function with no `auth.uid()` check is a hole the moment it
 is reachable from the API. Write the caller check even when the function is only
 meant to be called from elsewhere in the database.
+
+### Views and tenant data
+
+- **Every view gets `WITH (security_invoker = on)`.** A view without it reads
+  its tables as `postgres` and skips RLS for whoever selects from it. All 21
+  public views are invoker as of v18 — keep it that way.
+- A view that must serve `anon` (the login page) is still made invoker and
+  exposed **only** through a `SECURITY DEFINER` RPC, never selected directly.
+- **No tenant row may have `company_id = NULL`**, and no policy may contain
+  `OR company_id IS NULL`. That pattern is how 24,416 lots ended up readable by
+  every tenant (fixed in v17). When an importer cannot supply `company_id`,
+  derive it in a `BEFORE INSERT` trigger, the way
+  `fn_inventory_lots_company()` takes it from the owning item.
+- Changing a view's security mode: capture per-view row counts as a real
+  user under RLS before, compare after, then hash full view contents against
+  `postgres`. Equal counts alone do not prove equal values.
