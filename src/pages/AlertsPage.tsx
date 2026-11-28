@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { AlertTriangle, Bell, Download, Plus, Trash2, Save, Package, Layers, Clock } from 'lucide-react';
 import { useStockAlerts, useThresholds, useLotDetail, useLatestLotSnapshot } from '@/hooks/useSupabaseQuery';
 import { supabase } from '@/lib/supabase';
+import { useAuthStore } from '@/stores/authStore';
 import { formatNumber, formatCompact, formatDate, getStockStatusColor, getStockStatusLabel } from '@/utils/format';
 import { WAREHOUSES } from '@/types/database';
 import { exportToExcel } from '@/utils/export';
@@ -69,15 +70,20 @@ export function AlertsPage() {
 
   const handleSaveThreshold = async () => {
     if (!newItemCode || !newWarehouse) return;
+    // Thresholds are keyed per company (migration_v20); send company_id so
+    // the conflict target and the row agree on which company is meant.
+    const companyId = useAuthStore.getState().profile?.company_id;
+    if (!companyId) return;
     setSaving(true);
     try {
       await supabase.from('stock_thresholds').upsert({
+        company_id: companyId,
         item_code: newItemCode,
         warehouse: newWarehouse,
         min_level: Number(newMinLevel) || 0,
         reorder_point: Number(newReorderPoint) || 0,
         max_level: newMaxLevel ? Number(newMaxLevel) : null,
-      }, { onConflict: 'item_code,warehouse' });
+      }, { onConflict: 'company_id,item_code,warehouse' });
 
       queryClient.invalidateQueries({ queryKey: ['stockAlerts'] });
       queryClient.invalidateQueries({ queryKey: ['thresholds'] });

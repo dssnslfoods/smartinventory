@@ -1,6 +1,26 @@
 import * as XLSX from 'xlsx';
 import { supabase } from '@/lib/supabase';
 import { formatNumber } from '@/utils/format';
+import { useAuthStore } from '@/stores/authStore';
+
+// ── Company scope (migration_v20) ────────────────────────────────────────────
+// Item, warehouse and group codes are unique per company, and every upsert
+// below targets a company-scoped key ('company_id,item_code' etc.). Postgres
+// resolves ON CONFLICT against the row's company_id, so it is sent explicitly
+// rather than left to the column default — the conflict target and the row
+// then can never disagree about which company they mean.
+function currentCompanyId(): string {
+  const id = useAuthStore.getState().profile?.company_id;
+  if (!id) {
+    throw new Error('ไม่พบบริษัทของผู้ใช้งาน — กรุณาออกจากระบบแล้วเข้าใหม่ก่อนนำเข้าข้อมูล');
+  }
+  return id;
+}
+
+function withCompany<T extends object>(rows: T[]): (T & { company_id: string })[] {
+  const company_id = currentCompanyId();
+  return rows.map(r => ({ ...r, company_id }));
+}
 
 export type SheetConfigKey =
   | 'warehouses'
@@ -433,7 +453,7 @@ const sliceIntoChunks = <T>(data: T[], size: number): T[][] => {
 const batchUpsert = async (table: string, data: any[], conflictKey: string, onProgress: (done: number, total: number) => void) => {
   const chunks = sliceIntoChunks(data, BATCH_SIZE);
   await runConcurrently(chunks, async (batch) => {
-    const { error } = await supabase.from(table).upsert(batch, { onConflict: conflictKey });
+    const { error } = await supabase.from(table).upsert(withCompany(batch), { onConflict: conflictKey });
     if (error) throw new Error(`[${table}] ${error.message}`);
     return batch.length;
   }, onProgress, data.length);
@@ -442,7 +462,7 @@ const batchUpsert = async (table: string, data: any[], conflictKey: string, onPr
 const batchInsert = async (table: string, data: any[], onProgress: (done: number, total: number) => void) => {
   const chunks = sliceIntoChunks(data, BATCH_SIZE);
   await runConcurrently(chunks, async (batch) => {
-    const { error } = await supabase.from(table).insert(batch);
+    const { error } = await supabase.from(table).insert(withCompany(batch));
     if (error && error.code !== '23505') throw new Error(`[${table}] ${error.message}`);
     return batch.length;
   }, onProgress, data.length);
@@ -538,7 +558,7 @@ async function ensureWarehouses(
   }));
   const { error: insErr } = await supabase
     .from('warehouses')
-    .upsert(rows, { onConflict: 'code' });
+    .upsert(withCompany(rows), { onConflict: 'company_id,code' });
   if (insErr) throw new Error(`[warehouses backfill] ${insErr.message}`);
 }
 
@@ -573,7 +593,10 @@ async function ensureItems(
 
   // Ensure an "Unknown" item_group exists so placeholders have a valid FK target.
   await supabase.from('item_groups')
-    .upsert({ group_code: 0, group_name: 'FUNK-Unknown', description: 'Placeholder for items added at import time' }, { onConflict: 'group_code' });
+    .upsert(
+      withCompany([{ group_code: 0, group_name: 'FUNK-Unknown', description: 'Placeholder for items added at import time' }]),
+      { onConflict: 'company_id,group_code' },
+    );
 
   const rows = missing.map(code => ({
     item_code:   code,
@@ -587,7 +610,7 @@ async function ensureItems(
   // Insert in batches to stay under request limits
   for (let i = 0; i < rows.length; i += BATCH_SIZE) {
     const batch = rows.slice(i, i + BATCH_SIZE);
-    const { error } = await supabase.from('items').upsert(batch, { onConflict: 'item_code' });
+    const { error } = await supabase.from('items').upsert(withCompany(batch), { onConflict: 'company_id,item_code' });
     if (error) throw new Error(`[items backfill] ${error.message}`);
   }
 }
@@ -645,7 +668,7 @@ export const executeComprehensiveImport = async (
             onProgress, pct,
           );
 
-          await batchUpsert(table, data[key], 'trans_num,item_code,doc_line_num', (d, t) => {
+          await batchUpsert(table, data[key], 'company_id,trans_num,item_code,doc_line_num', (d, t) => {
             onProgress(`กำลังอัปเดต ${label}...`, `${formatNumber(d)} / ${formatNumber(t)} rows`, pct + (d / t) * progressSegment);
           });
         } else {
@@ -660,10 +683,10 @@ export const executeComprehensiveImport = async (
     };
 
     // ── Execute in STRICT FOREIGN KEY ORDER ──
-    await executeTable('warehouses', 'warehouses', 'code', 'Warehouses (คลังสินค้า)');
-    await executeTable('item_groups', 'item_groups', 'group_code', 'Item Groups (กลุ่มสินค้า)');
-    await executeTable('items', 'items', 'item_code', 'Items (สินค้า)');
-    await executeTable('stock_thresholds', 'stock_thresholds', 'item_code,warehouse', 'Stock Thresholds (จุดสั่งซื้อ)');
+    await executeTable('warehouses', 'warehouses', 'company_id,code', 'Warehouses (คลังสินค้า)');
+    await executeTable('item_groups', 'item_groups', 'company_id,group_code', 'Item Groups (กลุ่มสินค้า)');
+    await executeTable('items', 'items', 'company_id,item_code', 'Items (สินค้า)');
+    await executeTable('stock_thresholds', 'stock_thresholds', 'company_id,item_code,warehouse', 'Stock Thresholds (จุดสั่งซื้อ)');
     await executeTable('inventory_transactions', 'inventory_transactions', null, 'Transactions (การเคลื่อนไหว)');
 
     // ── Inventory Lots: snapshot-style replace ──

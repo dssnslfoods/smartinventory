@@ -271,7 +271,7 @@ async function main() {
     }
 
     if (sampleItems.length > 0) {
-      const { error } = await supabase.from('items').upsert(withCompany(sampleItems), { onConflict: 'item_code' })
+      const { error } = await supabase.from('items').upsert(withCompany(sampleItems), { onConflict: 'company_id,item_code' })
       if (error) { log.error(`Failed to insert sample items: ${error.message}`); process.exit(1) }
       log.ok(`Inserted ${sampleItems.length} sample items`)
       items = sampleItems
@@ -429,7 +429,7 @@ async function main() {
     const batch = transactions.slice(i, i + BATCH_SIZE)
     const { error } = await supabase
       .from('inventory_transactions')
-      .upsert(withCompany(batch), { onConflict: 'trans_num,item_code,doc_line_num', ignoreDuplicates: true })
+      .upsert(withCompany(batch), { onConflict: 'company_id,trans_num,item_code,doc_line_num', ignoreDuplicates: true })
 
     if (error) {
       log.error(`Batch ${Math.floor(i / BATCH_SIZE) + 1} failed: ${error.message}`)
@@ -483,7 +483,7 @@ async function main() {
   if (thresholds.length > 0) {
     const { error } = await supabase
       .from('stock_thresholds')
-      .upsert(withCompany(thresholds), { onConflict: 'item_code,warehouse' })
+      .upsert(withCompany(thresholds), { onConflict: 'company_id,item_code,warehouse' })
     if (error) { log.warn(`Thresholds upsert warning: ${error.message}`) }
     else log.ok(`Upserted ${thresholds.length} stock thresholds`)
   }

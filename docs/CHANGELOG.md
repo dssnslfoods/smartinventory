@@ -368,3 +368,89 @@ was removed. Row counts unchanged (2,012 items / 288,715 transactions /
 
 Not run: `scripts/seed-transactions.js` was syntax-checked only — it writes
 sample data and should not be pointed at production.
+
+## Master codes unique per company — 2026-11-28
+
+`item_code`, warehouse `code` and `group_code` were globally unique, so a
+second tenant could not reuse a code NSL already had. They are now unique per
+company, and every join that matched on a code also matches on `company_id`.
+
+### v20 — keys, foreign keys, views (expand)
+
+- Primary keys become `(company_id, item_code)`, `(company_id, code)`,
+  `(company_id, group_code)`. The old single-column uniques are kept as
+  `*_transitional_key` so the current frontend's `ON CONFLICT` targets keep
+  working until v23.
+- Nine foreign keys become composite `(company_id, code)`, added `NOT VALID`.
+- `inventory_lots_unique`, `stock_thresholds` and the transactions dedupe index
+  get a company-scoped version alongside the old one.
+- `fn_auto_expire_date` looks the item up in its own company.
+  `fn_inventory_lots_company` uses the caller's company, and falls back to the
+  item's owner only when exactly one company has that code; an ambiguous
+  service-role insert is rejected.
+- Every view joins, groups and takes its latest snapshot per company;
+  `v_abc_analysis` ranks per company. `company_id` is appended as the last
+  column of 18 views.
+
+### v21 — validate the nine foreign keys
+
+### v22 — latest snapshot through an index (partial)
+
+Adds `idx_lots_company_snapshot` and reads each company's latest date from it.
+Correct, but did **not** remove the slowdown v20 caused on the stock views
+(~50 ms → ~300 ms). A LATERAL rewrite hit the statement timeout and was
+reverted within minutes; an `ANY(ARRAY)` prefilter was rejected in a
+rolled-back trial (`v_reorder_suggestions` 18.5 s). The file holds what is live.
+
+### v23 — contract (run only after the new frontend is deployed)
+
+Drops the `_transitional` keys and the old thresholds key, and swaps the
+transactions dedupe index to the company-scoped one. Until it runs, two
+companies still cannot share a code.
+
+### v24 — RLS helpers evaluated once per query (applied)
+
+The real cause: every policy called `get_my_company_id()` / `get_my_role()`
+once per row. v24 wraps each call in `(SELECT ...)`. Predicates are unchanged.
+Production, supervisor, before → after v24 (hash pass, then warm count):
+
+| View | before | after |
+|---|---|---|
+| `v_stock_onhand` | 550 | 50 / warm 25 |
+| `v_stock_position` | 554 | 52 / warm 26 |
+| `v_stock_alerts` | 563 | warm 27–35 |
+| `v_slow_moving` | 2737 | 1055 |
+| `v_transactions` | 5271 | 2095 |
+| `v_abc_analysis` | 6425 | 1265 |
+
+All 20 hashed views (excluding `v_login_public_stats`, which has `now()`)
+returned identical count and hash before and after, as supervisor; admin
+matched supervisor. The advisor no longer reports `auth_rls_initplan` on
+these six tables; it still does on `user_profiles`, `audit_log`,
+`user_module_roles` and `notifications`, which v24 did not touch.
+
+### Frontend and scripts
+
+- `importService.ts` stamps `company_id` on every upserted row and uses
+  company-scoped conflict targets; `ensureWarehouses` / `ensureItems` look up
+  codes within the caller's company.
+- `AlertsPage.tsx` threshold upsert sends `company_id`, conflict
+  `company_id,item_code,warehouse`.
+- `scripts/seed-transactions.js` uses the same conflict targets.
+
+### Verified
+
+- Replica (local PG 17, generated from the production catalog): with one
+  company all 21 views are identical before and after; with two companies
+  sharing every code, isolation holds 19/19 per company and adding company B
+  changes nothing NSL sees.
+- Production after v20–v22: 20/21 views hash identical. `v_abc_analysis`
+  differs in 6 rows, all ties on `total_out_value` with the same ABC class —
+  the old view had no tiebreaker either.
+
+### Deploy order
+
+1. v20, v21, v22 — applied
+2. v24 — applied
+3. Deploy the frontend (Firebase)
+4. v23
