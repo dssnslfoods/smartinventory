@@ -48,6 +48,10 @@ const MasterCustomersPage    = lazy(() => import('@/pages/fish/MasterCustomersPa
 const FishSettingsPage       = lazy(() => import('@/pages/fish/FishSettingsPage'));
 const FishNotificationsPage  = lazy(() => import('@/pages/fish/FishNotificationsPage'));
 const FishAuditLogPage       = lazy(() => import('@/pages/fish/FishAuditLogPage'));
+const FishLotsPage           = lazy(() => import('@/pages/fish/FishLotsPage'));
+const FishLotNewPage         = lazy(() => import('@/pages/fish/FishLotNewPage'));
+const FishLotDetailPage      = lazy(() => import('@/pages/fish/FishLotDetailPage'));
+const FishPoolPage           = lazy(() => import('@/pages/fish/FishPoolPage'));
 
 import type { PermissionKey } from '@/types/auth';
 import { ModuleLanding, RequireModule } from '@/components/ModuleGate';
@@ -261,7 +265,24 @@ function App() {
                                 path="/audit"
                                 element={<RequireFishRole roles={['admin']}><FishAuditLogPage /></RequireFishRole>}
                               />
-                              {/* P2+ pages land here; until then fall back to the overview. */}
+                              {/* P2 — Module 1.0 (SRS section 7) */}
+                              <Route
+                                path="/lots"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishLotsPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/lots/new"
+                                element={<RequireFishRole roles={['purchase', 'admin']}><FishLotNewPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/lots/:id"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishLotDetailPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/pool"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'production', 'executive', 'admin']}><FishPoolPage /></RequireFishRole>}
+                              />
+                              {/* P3+ pages land here; until then fall back to the overview. */}
                               <Route path="*" element={<Navigate to="/fish" replace />} />
                             </Routes>
                           </Suspense>

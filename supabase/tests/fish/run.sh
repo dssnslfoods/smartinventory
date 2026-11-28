@@ -1,0 +1,56 @@
+#!/usr/bin/env bash
+# Fish MRP database tests on a throwaway local Postgres 17 cluster.
+#
+#   supabase/tests/fish/run.sh
+#
+# Stubs the Supabase pieces the migrations need (00_stub.sql), applies v12,
+# v13, v14 and v27 (v27 twice, to prove it is idempotent), seeds two tenants
+# with one user per Fish MRP role (01_seed.sql), then runs the phase tests.
+# Each test records a row in t_results; the script fails if any row is false.
+# Nothing here touches a real Supabase project.
+#
+# The cluster lives in a fresh mktemp directory and is stopped on exit; the
+# directory itself is left for the OS to clean up.
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../../.." && pwd)"
+PORT="${PGTEST_PORT:-55432}"
+WORK="$(mktemp -d -t fishmrp-test)"
+export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
+
+stop_cluster() { pg_ctl -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true; }
+trap stop_cluster EXIT
+
+initdb -D "$WORK/data" -U postgres --auth=trust --locale=C --encoding=UTF8 >/dev/null
+pg_ctl -D "$WORK/data" -o "-p $PORT -k $WORK" -l "$WORK/log.txt" -w start >/dev/null
+createdb -h "$WORK" -p "$PORT" -U postgres fish
+
+P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@"; }
+
+P -f "$HERE/00_stub.sql"
+for m in v12 v13 v14 v27 v27; do
+  P -f "$ROOT/supabase/migration_$m.sql" 2>&1 | grep -v NOTICE || true
+done
+P -f "$HERE/01_seed.sql"
+P -f "$HERE/p2_lots.sql" >/dev/null
+
+# Concurrency (P2 DoD "stock can never go negative"): two admin sessions each
+# take 50 kg from a lot holding 90 kg. A holds the lot lock for 2 s; B must
+# wait for it, then fail with E_INSUFFICIENT_STOCK.
+LOT=$(P -At -c "SELECT id FROM auction_lots WHERE source_name = 'มหาชัย'")
+P -At -c "SET ROLE authenticated" -c "SELECT t_as('admin')" \
+  -c "BEGIN; SELECT fn_adjust_pool('$LOT', -50, 'A'); SELECT pg_sleep(2); COMMIT;" >/dev/null &
+sleep 0.5
+B_OUT=$(P -At -c "SET ROLE authenticated" -c "SELECT t_as('admin')" \
+  -c "SELECT fn_adjust_pool('$LOT', -50, 'B')" 2>&1 || true)
+wait
+if printf '%s' "$B_OUT" | grep -q E_INSUFFICIENT_STOCK; then B_OK=true; else B_OK=false; fi
+P -c "SELECT t_ok('CONCURRENCY second -50 refused', $B_OK)" >/dev/null
+P -c "SELECT t_ok('CONCURRENCY on_hand never negative', sum(qty_kg) = 40, sum(qty_kg)::text)
+      FROM pool_ledger WHERE lot_id = '$LOT'" >/dev/null
+
+P -c "SELECT n, name, left(detail, 70) AS detail FROM t_results WHERE NOT ok ORDER BY n"
+SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")
+echo "$SUMMARY"
+[[ "$SUMMARY" == *" 0 failed" ]]

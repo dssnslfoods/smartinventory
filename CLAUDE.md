@@ -6,8 +6,10 @@ are working in.
 ## Module platform
 
 A **module** is a sub-system of the platform. After login the user lands on
-`/home`, which dispatches to the module launcher (`/modules`), straight into
-their only module, or back into the module they used last.
+`/home`, which sends a user with exactly one granted module straight into it
+and everyone else to the module launcher (`/modules`). With two or more
+modules the user always picks — `lastModule` only marks the card they used
+last, it never skips the launcher.
 
 | Module | Key | Routes | Spec |
 |---|---|---|---|
@@ -90,7 +92,7 @@ agreed with the project owner; everything else follows the SRS exactly.
 | Phase | Scope | State |
 |---|---|---|
 | P1 | Foundation: role guard, master data, `doc_sequences`, audit, notifications, error mapping | done (`migration_v13.sql`) |
-| P2 | Module 1.0 — `auction_lots`, `pool_ledger`, `v_pool_balance`, `/fish/lots`, `/fish/pool` | not started |
+| P2 | Module 1.0 — `auction_lots`, `pool_ledger`, `v_pool_balance`, `/fish/lots`, `/fish/pool` | done (`migration_v27.sql`, applied); tests in `supabase/tests/fish/` |
 | P3 | Module 2.0 — pricing and approval | not started |
 | P4 | Module 3.0 — demands and allocations | not started |
 | P5 | Module 4.0 — sales orders | not started |
@@ -116,7 +118,9 @@ a throwaway local Postgres 17 cluster plus a stub of `auth.users`,
 `auth.uid()`, `companies` and `user_profiles` is enough to exercise the DDL,
 the RPCs and the policies.
 
-Applied through v26 on the `inventory` project (`abhrghwszegwgkparkgb`).
+Applied through v27 on the `inventory` project (`abhrghwszegwgkparkgb`).
+`supabase/tests/fish/run.sh` builds that throwaway cluster and runs the
+Fish MRP database tests; extend it in each phase.
 Item, warehouse and group codes are unique per company since v23: every
 upsert on those tables must use a `company_id,…` conflict target.
 

@@ -42,9 +42,10 @@ const fishNav: FishNav[] = [
   { path: '/fish',                    label: 'ภาพรวม',            icon: LayoutDashboard, roles: ALL_ROLES },
   { path: '/fish/notifications',      label: 'การแจ้งเตือน',      icon: Bell,            roles: ALL_ROLES },
 
-  // P2+ — routes exist once their phase lands.
-  { path: '/fish/lots',               label: 'ล็อตปลาประมูล',     icon: Boxes,       roles: ['purchase', 'ho_sales', 'executive', 'admin'], phase: 'P2' },
-  { path: '/fish/pool',               label: 'Pool ปลากลาง',      icon: Fish,        roles: ['purchase', 'ho_sales', 'production', 'executive', 'admin'], phase: 'P2' },
+  { path: '/fish/lots',               label: th.fish.lots.title,  icon: Boxes,       roles: ['purchase', 'ho_sales', 'executive', 'admin'] },
+  { path: '/fish/pool',               label: th.fish.pool.title,  icon: Fish,        roles: ['purchase', 'ho_sales', 'production', 'executive', 'admin'] },
+
+  // P3+ — routes exist once their phase lands.
   { path: '/fish/pricing',            label: 'ราคาขาย',            icon: Tag,         roles: ['purchase', 'ho_sales', 'executive', 'admin'], phase: 'P3' },
   { path: '/fish/demands',            label: 'ความต้องการปลา',    icon: ClipboardList, roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'], phase: 'P4' },
   { path: '/fish/allocations',        label: 'สิทธิการจอง',        icon: Handshake,   roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'], phase: 'P4' },

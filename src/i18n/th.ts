@@ -1,8 +1,8 @@
 // ── Thai UI strings ──────────────────────────────────────────────────────────
 //
 // SRS section 2: all user-facing text lives here. Code comments stay English.
-// Scope so far: the module platform and Fish MRP P1 foundation. Later phases
-// add their own sections.
+// Scope so far: the module platform, Fish MRP P1 foundation and P2 lots/pool.
+// Later phases add their own sections.
 
 export const th = {
   common: {
@@ -136,6 +136,93 @@ export const th = {
       onHand:    'คงคลัง',
       held:      'กันไว้',
       available: 'พร้อมจัดสรร',
+    },
+
+    // P2 — Module 1.0 lots (FR-1.1–1.5)
+    lots: {
+      title:          'ล็อตปลาประมูล',
+      subtitle:       'บันทึกผลประมูล ต้นทุนแยกตามล็อต และการรับปลาเข้า Pool',
+      newLot:         'บันทึกล็อตใหม่',
+      editLot:        'แก้ไขล็อต',
+      lotNo:          'เลขที่ล็อต',
+      auctionDate:    'วันที่ประมูล',
+      species:        'ชนิดปลา',
+      source:         'แหล่งประมูล / ผู้ขาย',
+      auctionedQty:   'น้ำหนักประมูล (กก.)',
+      unitPrice:      'ราคา/กก. (บาท)',
+      otherCost:      'ค่าใช้จ่ายอื่น (บาท)',
+      totalCost:      'ต้นทุนรวม (บาท)',
+      receivedQty:    'น้ำหนักรับจริง (กก.)',
+      receivedAt:     'วันที่รับเข้า Pool',
+      costPerKg:      'ต้นทุน/กก. (บาท)',
+      balance:        'คงเหลือ (กก.)',
+      status:         'สถานะ',
+      note:           'หมายเหตุ',
+      cancelReason:   'เหตุผลที่ยกเลิก',
+      createdAt:      'บันทึกเมื่อ',
+      allSpecies:     'ทุกชนิดปลา',
+      allStatus:      'ทุกสถานะ',
+      dateFrom:       'ตั้งแต่วันที่',
+      dateTo:         'ถึงวันที่',
+      searchHint:     'ค้นหาเลขที่ล็อตหรือแหล่งประมูล',
+      exportCsv:      'ส่งออก CSV',
+      empty:          'ยังไม่มีล็อต — กดบันทึกล็อตใหม่เพื่อเริ่มต้น',
+      notFound:       'ไม่พบล็อตนี้ หรือคุณไม่มีสิทธิ์ดู',
+      back:           'กลับไปรายการล็อต',
+      totalPreview:   'ต้นทุนรวมโดยประมาณ',
+      noSpecies:      'ยังไม่มีชนิดปลาที่ใช้งาน ให้ผู้ดูแลระบบเพิ่มที่เมนูชนิดปลาก่อน',
+      requiredFields: 'กรอกวันที่ประมูล ชนิดปลา น้ำหนัก และราคาให้ครบ',
+      qtyPositive:    'น้ำหนักต้องมากกว่า 0',
+      priceNonNeg:    'ราคาและค่าใช้จ่ายต้องไม่ติดลบ',
+      editAfterPool:  'ล็อตนี้รับเข้า Pool แล้ว การแก้ไขจะคำนวณต้นทุน/กก. ใหม่และบันทึกใน Audit log',
+      saved:          'บันทึกแล้ว',
+
+      // Actions
+      actReceive:     'รับเข้า Pool',
+      actCancel:      'ยกเลิกล็อต',
+      actEdit:        'แก้ไข',
+      actAdjust:      'ปรับยอด Pool',
+
+      receiveTitle:   'รับปลาเข้า Pool',
+      receiveBody:    'ระบุน้ำหนักที่รับจริง ระบบจะคำนวณต้นทุน/กก. และเพิ่มปลาเข้า Pool ทำซ้ำไม่ได้',
+      receiveWarn:    'น้ำหนักรับจริงต่างจากน้ำหนักประมูลเกิน 10% กรุณาตรวจสอบก่อนยืนยัน',
+      costPreview:    'ต้นทุน/กก. ที่จะบันทึก',
+
+      cancelTitle:    'ยกเลิกล็อต',
+      cancelBody:     'ยกเลิกได้เฉพาะล็อตที่ยังไม่รับเข้า Pool และย้อนกลับไม่ได้',
+      reasonRequired: 'กรุณาระบุเหตุผล',
+
+      adjustTitle:    'ปรับยอด Pool',
+      adjustBody:     'ใช้แก้ยอดของล็อตที่อยู่ใน Pool แล้ว (เช่น ชั่งซ้ำ ปลาเสีย) ระบุค่าบวกเพื่อเพิ่ม ค่าลบเพื่อลด ยอดคงเหลือติดลบไม่ได้',
+      adjustQty:      'ปรับ (กก.) เช่น -2.5 หรือ 1',
+      adjustReason:   'เหตุผลการปรับยอด',
+      adjustNonZero:  'จำนวนที่ปรับต้องไม่เป็น 0',
+
+      ledgerTitle:    'ความเคลื่อนไหวใน Pool',
+      ledgerEmpty:    'ยังไม่มีความเคลื่อนไหว',
+      ledgerAt:       'วันเวลา',
+      ledgerMovement: 'ประเภท',
+      ledgerQty:      'จำนวน (กก.)',
+      ledgerNote:     'หมายเหตุ',
+      cardAuction:    'ข้อมูลการประมูล',
+      cardCost:       'ต้นทุน',
+      cardPool:       'ยอดใน Pool',
+      pageOf:         (page: number, pages: number) => `หน้า ${page} จาก ${pages}`,
+      rows:           (n: number) => `${n} รายการ`,
+    },
+
+    // P2 — D2 pool balance (FR-3.4 basis, FR-7.1 basis)
+    pool: {
+      title:       'Pool ปลากลาง',
+      subtitle:    'ยอดปลาคงเหลือทุกล็อตที่รับเข้าแล้ว (ไม่แสดงต้นทุน)',
+      bySpecies:   'สรุปตามชนิดปลา',
+      byLot:       'รายล็อต',
+      lots:        'ล็อต',
+      ageDays:     'อายุใน Pool (วัน)',
+      empty:       'ยังไม่มีปลาใน Pool',
+      heldNote:    'ยอด "กันไว้" จะเริ่มมีค่าเมื่อเปิดใช้สิทธิการจอง (เฟส P4)',
+      total:       'รวม',
+      unitKg:      'กก.',
     },
   },
 } as const;

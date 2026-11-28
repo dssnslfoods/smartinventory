@@ -1,5 +1,15 @@
 # Changelog
 
+## Module dispatch: always choose when more than one module — 2026-11-28
+
+- `/home` (`ModuleLanding`) no longer resumes the module used last. One
+  granted module goes straight in; two or more always land on `/modules`
+  so the user picks. `lastModule` is kept only as the "last used" marker
+  on the launcher card.
+- `RequireModule` now sends a user who has exactly one module into that
+  module instead of to the launcher, so a single-module user never sees a
+  one-card chooser.
+
 ## Module platform + Fish MRP P1 — 2026-11-28
 
 Adds a module layer to the platform and the foundation phase of the Fish MRP
@@ -491,3 +501,120 @@ are unchanged. `supabase/migration_v26.sql` updates `modules.name` /
 `name_th`; v12's seed carries the new name so a re-run does not revert it.
 In the UI, `th.fish.moduleName` is the single source; the two hard-coded
 copies (`FishLayout` fallback, `FishAuditLogPage` subtitle) now use it.
+
+## SmartFishFlow P2 — Module 1.0 lots and pool — 2026-11-28
+
+SRS section 9.2 phase P2: FR-1.1–1.5, BR-02, BR-13. Applied to the
+`inventory` project on 2026-11-28 (see "Applied to production" below).
+
+### Database
+
+`supabase/migration_v27.sql`
+
+- `auction_lots` (D1): generated `total_cost`, `cost_per_kg` set on receipt,
+  `lot_no` unique per company; checks that an `IN_POOL` lot has its receipt
+  and a `CANCELLED` one has a reason
+- `pool_ledger` (D2): append-only (`trg_pool_ledger_immutable` blocks UPDATE,
+  DELETE and TRUNCATE), non-negative per lot (`trg_pool_ledger_nonneg`, under
+  the lot row lock), sign per movement, company must match the lot
+- `v_pool_balance`: cost-free, `security_invoker`, reads through
+  `fn_pool_balance_rows()` (SECURITY DEFINER, filters role and company) so
+  `production` can see balances without reading D1 or D2. `held_kg` is 0 until
+  P4 redefines that function to subtract allocations
+- RPCs: `fn_create_lot`, `fn_update_lot`, `fn_cancel_lot`, `fn_receive_lot`,
+  plus `fn_adjust_pool`
+- RLS: SELECT only, for purchase / ho_sales / executive / admin. No write
+  policy, and no write privilege for `authenticated`; `anon` has none at all
+- Grants per CLAUDE.md: every new function revoked from `PUBLIC`/`anon`;
+  `fn_fish_require_role` is internal (no grant + `current_user` guard)
+- `trg_audit` on `auction_lots`. Not on `pool_ledger`: `fn_trg_audit` keys
+  rows by UUID and the ledger id is BIGINT; the ledger is its own trail
+
+Two points the SRS left open, decided with the project owner:
+
+1. `fn_adjust_pool(lot_id, qty_kg, reason)` is added. FR-1.4 says a lot in the
+   pool is corrected with an `ADJUST` entry by admin, but SRS 6.4 lists no RPC
+   for it. Admin only; a decrease may not exceed `available_kg`
+2. `fn_receive_lot` accepts a received weight above the auctioned weight; the
+   UI warns when the two differ by more than 10 %
+
+Error codes used: invalid quantity or price → `E_QTY_INVALID`; missing reason
+or date → `E_INVALID_STATE` (as `fn_set_module_role` already does for invalid
+input); purchase editing an `IN_POOL` lot → `E_FORBIDDEN`.
+
+### Frontend
+
+- `/fish/lots` — search, filter (date range, species, status), sort, 25 per
+  page, CSV export (UTF-8 BOM for Excel); shows auctioned / received weight,
+  total cost, cost per kg, balance
+- `/fish/lots/new` — purchase, admin
+- `/fish/lots/:id` — details, cost, pool balance, ledger; edit, receive,
+  cancel and adjust dialogs, shown by role and state as in SRS 3.2
+- `/fish/pool` — totals, summary by species, per-lot balance and age in pool;
+  production sees it but cannot open a lot
+- Sidebar entries for lots and pool unlocked; overview marks P2 done
+- `src/hooks/useFishLots.ts`, `src/lib/fishFormat.ts` (3-dp kg, 2-dp baht,
+  `dd/MM/yyyy` in Asia/Bangkok), `src/components/fish/*`, strings in
+  `src/i18n/th.ts`
+
+### Verified
+
+- `supabase/tests/fish/run.sh` on a throwaway Postgres 17: v27 applies twice
+  cleanly; **75 passed, 0 failed**, covering
+  - FR-1.1: `LOT-YYYYMMDD-NNN`, `AUCTIONED`, qty > 0, price ≥ 0, species of
+    another tenant refused; only purchase and admin can create
+  - FR-1.2: edit before receipt; after receipt admin only, `cost_per_kg`
+    recomputed
+  - FR-1.3: receive sets `cost_per_kg = total_cost / received`, one `RECEIVE`
+    row, balance correct; twice → `E_ALREADY_PROCESSED`
+  - FR-1.4: cancel needs a reason, only while `AUCTIONED`; adjust rules
+  - RLS per SRS 3.1 for all seven roles, an inactive user and a second tenant
+    (lots/ledger/balance visible: cost roles 4/4/2, production 0/0/2, sales,
+    logistics, other tenant and inactive 0/0/0)
+  - direct INSERT/UPDATE/DELETE as `authenticated` refused; `anon` cannot
+    read either table or the view, or call any RPC
+  - ledger UPDATE/DELETE/TRUNCATE refused even for the table owner; a row
+    taking a lot below zero refused
+  - two concurrent `-50 kg` adjusts on 90 kg: the second waits for the lock,
+    then fails with `E_INSUFFICIENT_STOCK`; on-hand ends at 40
+- Format and CSV helpers asserted in Node (no Vitest in the repo yet)
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+- Dev server: all four pages load, `/fish/lots` redirects to `/login` when
+  signed out, no console errors
+
+### Applied to production
+
+v27 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- Structure matches the local run: RLS on both tables, one SELECT policy each,
+  `v_pool_balance` is `security_invoker=on`, all five triggers present,
+  `authenticated` holds SELECT only on the two tables and the view, `anon`
+  holds nothing, `search_path` pinned on all nine new functions
+- Existing data untouched: 2,012 items, 24,416 inventory lots, 14 profiles
+- Rolled-back trial as real users (forced by a final exception; checked
+  afterwards that no lot, ledger row, doc number, audit row or test species
+  remained): admin created `LOT-YYYYMMDD-001` (total 5,400.00), received 98 kg
+  (`cost_per_kg` 55.1020), second receive `E_ALREADY_PROCESSED`, adjust −8 to
+  90 kg, adjust −91 `E_INSUFFICIENT_STOCK`, direct UPDATE/INSERT `42501`;
+  executive sees the lot and balance and gets `E_FORBIDDEN` on create; a
+  supervisor sees nothing and gets `E_FORBIDDEN`; the owner cannot delete
+  ledger rows; two audit rows written
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 17 → 23, the six new entries being exactly the client RPCs
+  plus `fn_pool_balance_rows`, each of which checks role and company itself.
+  No new `search_path` or RLS findings
+
+**SmartFishFlow is currently switched off for NSL** (`company_modules
+.is_enabled = false` for `fish_mrp`, last changed 05:45 UTC on 2026-11-28),
+so no NSL user can open the module until a super_admin turns it back on at
+`/superadmin/modules`. The trial enabled it only inside its rolled-back
+transaction; the setting was not changed.
+
+### Not yet done
+
+- No signed-in walkthrough in the browser (needs the module re-enabled for
+  NSL and a login per role)
+- Only admin and executive are assigned as Fish MRP roles; purchase and
+  production need users at `/admin/modules` before lots can be recorded by
+  anyone other than admin
+- Vitest and Playwright are still not set up (carried over from P1)
