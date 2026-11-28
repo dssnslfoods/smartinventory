@@ -159,12 +159,80 @@ Verified on a throwaway Postgres 17 cluster with two companies before applying:
 After applying: live data intact (2,012 / 288,715 / 24,416),
 `anon` EXECUTE false, `authenticated` EXECUTE true, `search_path` pinned.
 
+## Lock down receive_po_line() and rls_auto_enable() — 2026-11-28
+
+`supabase/migration_v16.sql` — applied to the `inventory` project. The last two
+`anon`-callable `SECURITY DEFINER` functions.
+
+**`receive_po_line()` — a real hole.** `SECURITY DEFINER`, no caller check, no
+company scope, reachable by `anon`. It inserts a Goods Receipt row into
+`inventory_transactions` and advances `purchase_order_lines` /
+`purchase_orders`, so anyone could have injected fake stock receipts into the
+ledger without signing in. Fixed:
+
+- caller must be signed in and active, then `super_admin`/`admin` or a role
+  granted `action.import.execute` — receiving goods writes the ledger, so it
+  needs the same standing as importing
+- scoped to the caller's company on the PO lookup, the inserted transaction
+  (which previously left `company_id` to the column default), the `moving_avg`
+  price lookup and the PO status roll-up
+- rejects null/non-positive quantity; errors now use the standard `E_*` codes
+  instead of free-text English
+- `search_path` pinned; `anon` and `PUBLIC` lose `EXECUTE`
+
+Both PO tables are empty (0 rows), and `useReceivePOLine` in
+`src/hooks/useSupabaseQuery.ts` is not used by any screen, so nothing changes
+behaviourally today.
+
+**`rls_auto_enable()` — flagged, but not actually reachable.** It returns
+`event_trigger`, and Postgres refuses to call an event trigger function
+directly. It backs the live `ensure_rls` event trigger that enables RLS on
+every new `public` table — which is why the v12/v13 tables came up with RLS
+already on. Event triggers run as their owner and need no `EXECUTE` grant, so
+all grants were dropped and the body left untouched.
+
+Verified on a throwaway Postgres 17 cluster with two companies that each had a
+PO numbered `PO-1`, before applying:
+
+| case | outcome |
+|---|---|
+| not signed in (`anon`) | `E_FORBIDDEN` |
+| supervisor, no grant | `E_FORBIDDEN` |
+| supervisor after `action.import.execute` granted | allowed |
+| company A admin | allowed |
+| negative quantity | `E_QTY_INVALID` |
+| quantity over ordered | `E_QTY_INVALID` |
+| unknown PO | `E_NOT_FOUND` |
+| direct call to `rls_auto_enable()` | refused by Postgres |
+
+Company A received 20 kg across two calls; company B's identically-numbered PO
+stayed at `received_qty = 0` with no transaction rows. Amount used company A's
+own `moving_avg`. After revoking the grants, creating a table still came back
+with RLS enabled, so `ensure_rls` is intact.
+
+After applying: `receive_po_line` anon=false / authenticated=true,
+`rls_auto_enable` anon=false / authenticated=false, `ensure_rls` still enabled,
+live row counts unchanged (288,715 / 2,012).
+
+### Remaining `anon`-callable functions — checked, left as they are
+
+Each was read rather than assumed:
+
+- `enforce_role_change_governance()`, `fn_trg_audit()`, `handle_new_user()` —
+  return `trigger`; Postgres refuses a direct call
+- `get_my_role()`, `get_my_company_id()` — read-only `WHERE id = auth.uid()`;
+  for `anon` that is NULL, so they return `'guest'` / NULL
+- `clear_must_change_password()` — `UPDATE ... WHERE id = auth.uid()`, which
+  matches no row for `anon`
+- `get_login_public_stats()` — intentionally public for the login page. It
+  exposes no row data, but it does publish aggregate counts (SKUs,
+  transactions, lots) to anyone; worth deciding whether that is wanted
+
 ### Pre-existing security findings (not from this work)
+Still open, untouched:
 
-Surfaced by the advisor while checking the migrations. Flagged, not changed.
-
-- `rls_auto_enable()` and `receive_po_line()` are `anon`-callable
-- 14 views are `SECURITY DEFINER` (advisor level ERROR)
-- 10 functions have a mutable `search_path`, including `get_my_role`,
+- 14 views are `SECURITY DEFINER` (advisor level ERROR) — the only remaining
+  ERROR-level finding
+- 8 functions have a mutable `search_path`, including `get_my_role`,
   `get_my_company_id` and `handle_new_user`
 - Auth leaked-password protection is disabled
