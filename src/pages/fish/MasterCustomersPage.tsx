@@ -1,0 +1,256 @@
+import { useMemo, useState } from 'react';
+import { Plus, Pencil, Search, Loader2, Users, X } from 'lucide-react';
+import { useFishCustomers, useSaveCustomer, type FishCustomer } from '@/hooks/useFishQuery';
+import { errorMessage } from '@/lib/errors';
+import { cn } from '@/utils/format';
+import { th } from '@/i18n/th';
+
+type Draft = {
+  id?:          string;
+  code:         string;
+  name:         string;
+  address:      string;
+  contact_name: string;
+  phone:        string;
+  is_active:    boolean;
+};
+
+const EMPTY: Draft = { code: '', name: '', address: '', contact_name: '', phone: '', is_active: true };
+
+export function MasterCustomersPage() {
+  const { data: rows = [], isLoading } = useFishCustomers();
+  const save = useSaveCustomer();
+
+  const [search, setSearch] = useState('');
+  const [draft, setDraft]   = useState<Draft | null>(null);
+  const [error, setError]   = useState<string | null>(null);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return rows;
+    return rows.filter(r =>
+      r.code.toLowerCase().includes(q) ||
+      r.name.toLowerCase().includes(q) ||
+      (r.phone ?? '').includes(q)
+    );
+  }, [rows, search]);
+
+  const submit = async () => {
+    if (!draft) return;
+    const code = draft.code.trim().toUpperCase();
+    const name = draft.name.trim();
+    if (!code || !name) {
+      setError('กรอกรหัสและชื่อลูกค้าให้ครบ');
+      return;
+    }
+    setError(null);
+    try {
+      await save.mutateAsync({
+        ...draft,
+        code,
+        name,
+        address:      draft.address.trim()      || null,
+        contact_name: draft.contact_name.trim() || null,
+        phone:        draft.phone.trim()        || null,
+      });
+      setDraft(null);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const field = (
+    label: string,
+    key: keyof Omit<Draft, 'id' | 'is_active'>,
+    placeholder?: string,
+    mono = false,
+  ) => (
+    <label className="block">
+      <span className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>{label}</span>
+      <input
+        value={draft?.[key] ?? ''}
+        onChange={e => draft && setDraft({ ...draft, [key]: e.target.value })}
+        placeholder={placeholder}
+        className={cn(
+          'w-full px-3 py-2 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-cyan-500/30',
+          mono && 'font-mono'
+        )}
+        style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
+      />
+    </label>
+  );
+
+  return (
+    <div>
+      {/* ── Heading ── */}
+      <div className="flex items-start justify-between gap-4 mb-5">
+        <div>
+          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{th.fish.customers}</h1>
+          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            ลูกค้าที่ใช้อ้างอิงในความต้องการปลา ใบสั่งขาย และใบจัดส่ง
+          </p>
+        </div>
+        <button
+          onClick={() => { setDraft({ ...EMPTY }); setError(null); }}
+          className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90"
+          style={{ backgroundColor: '#0891b2' }}
+        >
+          <Plus size={16} />
+          เพิ่มลูกค้า
+        </button>
+      </div>
+
+      {/* ── Search ── */}
+      <div className="relative mb-4 max-w-sm">
+        <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
+        <input
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+          placeholder={`${th.common.search} รหัส ชื่อ หรือเบอร์โทร`}
+          className="w-full pl-9 pr-3 py-2 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-cyan-500/30"
+          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--text)' }}
+        />
+      </div>
+
+      {/* ── Table ── */}
+      <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
+        {isLoading ? (
+          <div className="flex items-center justify-center py-16">
+            <Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
+          </div>
+        ) : filtered.length === 0 ? (
+          <div className="flex flex-col items-center justify-center py-16 gap-2">
+            <Users size={30} style={{ color: 'var(--text-muted)' }} />
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+              {rows.length === 0 ? 'ยังไม่มีลูกค้า — กดเพิ่มลูกค้าเพื่อเริ่มต้น' : th.common.noData}
+            </p>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
+                  {['รหัส', 'ชื่อลูกค้า', 'ผู้ติดต่อ', 'เบอร์โทร', 'สถานะ', ''].map((h, i) => (
+                    <th
+                      key={i}
+                      className={cn('px-4 py-2.5 text-xs font-semibold uppercase tracking-wider whitespace-nowrap', i === 5 ? 'text-right' : 'text-left')}
+                      style={{ color: 'var(--text-muted)' }}
+                    >
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                {filtered.map((r: FishCustomer) => (
+                  <tr key={r.id} className="hover:bg-[var(--bg-alt)] transition-colors">
+                    <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{r.code}</td>
+                    <td className="px-4 py-2.5" style={{ color: 'var(--text)' }}>
+                      {r.name}
+                      {r.address && (
+                        <span className="block text-xs truncate max-w-xs" style={{ color: 'var(--text-muted)' }}>
+                          {r.address}
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-2.5" style={{ color: 'var(--text-muted)' }}>{r.contact_name ?? '—'}</td>
+                    <td className="px-4 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{r.phone ?? '—'}</td>
+                    <td className="px-4 py-2.5">
+                      <span
+                        className={cn(
+                          'px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap',
+                          r.is_active
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                            : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
+                        )}
+                      >
+                        {r.is_active ? 'ใช้งาน' : 'ปิดใช้งาน'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        onClick={() => {
+                          setDraft({
+                            id: r.id, code: r.code, name: r.name,
+                            address: r.address ?? '', contact_name: r.contact_name ?? '',
+                            phone: r.phone ?? '', is_active: r.is_active,
+                          });
+                          setError(null);
+                        }}
+                        className="p-1.5 rounded-md transition-colors hover:bg-[var(--bg-alt)]"
+                        style={{ color: 'var(--text-muted)' }}
+                        title="แก้ไข"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* ── Editor ── */}
+      {draft && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div
+            className="w-full max-w-md rounded-xl border shadow-xl max-h-[90vh] overflow-y-auto"
+            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+          >
+            <div className="flex items-center justify-between px-5 py-3.5 border-b sticky top-0" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}>
+              <h2 className="font-semibold" style={{ color: 'var(--text)' }}>
+                {draft.id ? 'แก้ไขลูกค้า' : 'เพิ่มลูกค้า'}
+              </h2>
+              <button onClick={() => setDraft(null)} className="p-1 rounded-md hover:bg-[var(--bg-alt)]" style={{ color: 'var(--text-muted)' }}>
+                <X size={17} />
+              </button>
+            </div>
+
+            <div className="px-5 py-4 space-y-3.5">
+              {field('รหัสลูกค้า', 'code', 'เช่น C001', true)}
+              {field('ชื่อลูกค้า', 'name', 'เช่น ร้านอาหารทะเลสด')}
+              {field('ที่อยู่จัดส่ง', 'address')}
+              {field('ชื่อผู้ติดต่อ', 'contact_name')}
+              {field('เบอร์โทร', 'phone')}
+
+              <label className="flex items-center gap-2 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={draft.is_active}
+                  onChange={e => setDraft({ ...draft, is_active: e.target.checked })}
+                  className="w-4 h-4 accent-cyan-600"
+                />
+                <span className="text-sm" style={{ color: 'var(--text)' }}>ใช้งาน</span>
+              </label>
+
+              {error && <p className="text-xs text-red-500">{error}</p>}
+            </div>
+
+            <div className="flex justify-end gap-2 px-5 py-3.5 border-t sticky bottom-0" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}>
+              <button
+                onClick={() => setDraft(null)}
+                className="px-3.5 py-2 rounded-lg text-sm border transition-colors hover:bg-[var(--bg-alt)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+              >
+                {th.common.cancel}
+              </button>
+              <button
+                onClick={submit}
+                disabled={save.isPending}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
+                style={{ backgroundColor: '#0891b2' }}
+              >
+                {save.isPending && <Loader2 size={14} className="animate-spin" />}
+                {th.common.save}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export default MasterCustomersPage;

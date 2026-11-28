@@ -399,7 +399,9 @@ export function LoginPage() {
     );
   }
 
-  if (user) return <Navigate to="/" replace />;
+  // Land on the module dispatcher, not on a module. /home decides whether to
+  // show the launcher, skip it (single module) or resume the last one.
+  if (user) return <Navigate to="/home" replace />;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

@@ -6,6 +6,7 @@ import { useLocation } from 'react-router-dom';
 import { cn } from '@/utils/format';
 import { ROLE_LABELS, ROLE_COLORS } from '@/types/auth';
 import { ResetPasswordModal } from '@/components/ResetPasswordModal';
+import { ModuleSwitcher } from '@/components/layout/ModuleSwitcher';
 
 const pageTitles: Record<string, string> = {
   '/':                       'Executive Dashboard',
@@ -38,9 +39,12 @@ export function Header() {
       className="h-16 flex items-center justify-between px-6 border-b shrink-0"
       style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
     >
-      <h1 className="text-lg font-semibold" style={{ color: 'var(--text)' }}>
-        {title}
-      </h1>
+      <div className="flex items-center gap-3 min-w-0">
+        <ModuleSwitcher />
+        <h1 className="text-lg font-semibold truncate" style={{ color: 'var(--text)' }}>
+          {title}
+        </h1>
+      </div>
 
       <div className="flex items-center gap-3">
         <button

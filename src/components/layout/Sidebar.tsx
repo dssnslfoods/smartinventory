@@ -22,6 +22,7 @@ import {
   Layers,
   Sparkles,
   MessageSquare,
+  LayoutGrid,
 } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import { useAuthStore } from '@/stores/authStore';
@@ -71,11 +72,13 @@ const mainMenu: MenuEntry[] = [
 const adminUserMenu: NavItem[] = [
   { path: '/admin/users',       label: 'ผู้ใช้งาน',        icon: Users },
   { path: '/admin/permissions', label: 'สิทธิ์การเข้าถึง', icon: ShieldCheck },
+  { path: '/admin/modules',     label: 'สิทธิ์เข้าถึงโมดูล', icon: LayoutGrid },
 ];
 
 const superAdminUserMenu: NavItem[] = [
-  { path: '/superadmin/users',     label: 'ผู้ใช้ทั้งระบบ',  icon: Users,     external: true },
-  { path: '/superadmin/companies', label: 'บริษัท',           icon: Building2, external: true },
+  { path: '/superadmin/users',     label: 'ผู้ใช้ทั้งระบบ',  icon: Users,      external: true },
+  { path: '/superadmin/companies', label: 'บริษัท',           icon: Building2,  external: true },
+  { path: '/superadmin/modules',   label: 'สิทธิ์โมดูลต่อบริษัท', icon: LayoutGrid, external: true },
 ];
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

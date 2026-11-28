@@ -34,8 +34,24 @@ const SuperAdminDashboardPage = lazy(() => import('@/pages/superadmin/DashboardP
 const CompaniesPage       = lazy(() => import('@/pages/superadmin/CompaniesPage'));
 const SuperAdminUsersPage = lazy(() => import('@/pages/superadmin/UsersPage'));
 const FeaturesPage        = lazy(() => import('@/pages/superadmin/FeaturesPage'));
+const SuperAdminModulesPage = lazy(() => import('@/pages/superadmin/ModulesPage'));
+
+// ─── Module platform ────────────────────────────────────────────────────────
+const ModuleSelectPage    = lazy(() => import('@/pages/ModuleSelectPage').then(m => ({ default: m.ModuleSelectPage })));
+const ModuleAccessPage    = lazy(() => import('@/pages/admin/ModuleAccessPage').then(m => ({ default: m.ModuleAccessPage })));
+
+// ─── Fish MRP module (P1 Foundation) ────────────────────────────────────────
+const FishLayout             = lazy(() => import('@/pages/fish/FishLayout').then(m => ({ default: m.FishLayout })));
+const FishHomePage           = lazy(() => import('@/pages/fish/FishHomePage'));
+const MasterSpeciesPage      = lazy(() => import('@/pages/fish/MasterSpeciesPage'));
+const MasterCustomersPage    = lazy(() => import('@/pages/fish/MasterCustomersPage'));
+const FishSettingsPage       = lazy(() => import('@/pages/fish/FishSettingsPage'));
+const FishNotificationsPage  = lazy(() => import('@/pages/fish/FishNotificationsPage'));
+const FishAuditLogPage       = lazy(() => import('@/pages/fish/FishAuditLogPage'));
 
 import type { PermissionKey } from '@/types/auth';
+import { ModuleLanding, RequireModule } from '@/components/ModuleGate';
+import type { FishRole } from '@/types/modules';
 
 // ─── Suspense fallback ──────────────────────────────────────────────────────
 function PageLoader() {
@@ -119,6 +135,26 @@ function RequirePermission({
   return <>{children}</>;
 }
 
+/**
+ * Requires one of the given Fish MRP roles (migration_v12 user_module_roles).
+ * RLS is the real boundary — this keeps the wrong role off a page that would
+ * only render empty tables for them.
+ */
+function RequireFishRole({
+  roles,
+  children,
+}: {
+  roles: readonly FishRole[];
+  children: React.ReactNode;
+}) {
+  const { moduleRole, loading } = useAuthStore();
+  if (!isSupabaseConfigured()) return <>{children}</>;
+  if (loading) return null;
+  const role = moduleRole('fish_mrp') as FishRole | null;
+  if (!role || !roles.includes(role)) return <Navigate to="/fish" replace />;
+  return <>{children}</>;
+}
+
 /** Requires super_admin role */
 function RequireSuperAdmin({ children }: { children: React.ReactNode }) {
   const { profile, loading } = useAuthStore();
@@ -157,6 +193,7 @@ function App() {
                           <Route path="/companies" element={<CompaniesPage />} />
                           <Route path="/users"     element={<SuperAdminUsersPage />} />
                           <Route path="/features"  element={<FeaturesPage />} />
+                          <Route path="/modules"   element={<SuperAdminModulesPage />} />
                         </Routes>
                       </Suspense>
                     </SuperAdminLayout>
@@ -166,13 +203,85 @@ function App() {
             }
           />
 
-          {/* Main app routes */}
+          {/* Module launcher + post-login dispatcher (no module shell) */}
+          <Route
+            path="/modules"
+            element={
+              <ProtectedRoute>
+                <ActiveUserRoute>
+                  <ForcedPasswordChangeGate>
+                    <Suspense fallback={<PageLoader />}>
+                      <ModuleSelectPage />
+                    </Suspense>
+                  </ForcedPasswordChangeGate>
+                </ActiveUserRoute>
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/home"
+            element={
+              <ProtectedRoute>
+                <ActiveUserRoute>
+                  <ForcedPasswordChangeGate>
+                    <ModuleLanding />
+                  </ForcedPasswordChangeGate>
+                </ActiveUserRoute>
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Fish MRP module — SRS_Fish_MRP.md (own shell, own roles) */}
+          <Route
+            path="/fish/*"
+            element={
+              <ProtectedRoute>
+                <ActiveUserRoute>
+                  <ForcedPasswordChangeGate>
+                    <RequireModule module="fish_mrp">
+                      <Suspense fallback={<PageLoader />}>
+                        <FishLayout>
+                          <Suspense fallback={<PageLoader />}>
+                            <Routes>
+                              <Route path="/"              element={<FishHomePage />} />
+                              <Route path="/notifications" element={<FishNotificationsPage />} />
+                              <Route
+                                path="/master/species"
+                                element={<RequireFishRole roles={['admin']}><MasterSpeciesPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/master/customers"
+                                element={<RequireFishRole roles={['admin', 'sales']}><MasterCustomersPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/settings"
+                                element={<RequireFishRole roles={['admin']}><FishSettingsPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/audit"
+                                element={<RequireFishRole roles={['admin']}><FishAuditLogPage /></RequireFishRole>}
+                              />
+                              {/* P2+ pages land here; until then fall back to the overview. */}
+                              <Route path="*" element={<Navigate to="/fish" replace />} />
+                            </Routes>
+                          </Suspense>
+                        </FishLayout>
+                      </Suspense>
+                    </RequireModule>
+                  </ForcedPasswordChangeGate>
+                </ActiveUserRoute>
+              </ProtectedRoute>
+            }
+          />
+
+          {/* Smart Inventory module (the original app, at the root) */}
           <Route
             path="/*"
             element={
               <ProtectedRoute>
                 <ActiveUserRoute>
                   <ForcedPasswordChangeGate>
+                  <RequireModule module="inventory">
                   <AppLayout>
                     <Suspense fallback={<PageLoader />}>
                       <Routes>
@@ -191,11 +300,13 @@ function App() {
                       <Route path="/admin/settings"     element={<RequirePermission permission="menu.admin.settings"><SettingsPage /></RequirePermission>} />
                       <Route path="/admin/users"        element={<RequirePermission permission="menu.admin.users"><UsersPage /></RequirePermission>} />
                       <Route path="/admin/permissions"  element={<RequirePermission permission="menu.admin.users"><PermissionsPage /></RequirePermission>} />
+                      <Route path="/admin/modules"      element={<RequirePermission permission="menu.admin.users"><ModuleAccessPage /></RequirePermission>} />
                       <Route path="/admin/audit"        element={<RequirePermission permission="menu.admin.audit"><AuditLogPage /></RequirePermission>} />
                       <Route path="/admin/vv-guide"    element={<RequirePermission permission="menu.admin.settings"><VVMatrixGuidePage /></RequirePermission>} />
                       </Routes>
                     </Suspense>
                   </AppLayout>
+                  </RequireModule>
                   </ForcedPasswordChangeGate>
                 </ActiveUserRoute>
               </ProtectedRoute>

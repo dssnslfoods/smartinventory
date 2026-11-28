@@ -1,0 +1,218 @@
+import { Link, useLocation } from 'react-router-dom';
+import {
+  LayoutDashboard,
+  Bell,
+  Fish,
+  Users,
+  Settings,
+  Shield,
+  Boxes,
+  Tag,
+  Handshake,
+  ClipboardList,
+  Factory,
+  Truck,
+  BarChart2,
+  Lock,
+} from 'lucide-react';
+import { useAuthStore } from '@/stores/authStore';
+import { useFishNotifications, useFishRole } from '@/hooks/useFishQuery';
+import { cn } from '@/utils/format';
+import { ROLE_LABELS } from '@/types/auth';
+import { FISH_ROLE_LABELS, type FishRole } from '@/types/modules';
+import { th } from '@/i18n/th';
+import { ModuleSwitcher } from '@/components/layout/ModuleSwitcher';
+
+// ── Navigation ────────────────────────────────────────────────────────────────
+// `roles` lists the Fish MRP roles that may see the item (SRS section 7).
+// `phase` marks items whose pages arrive in a later phase — they render as
+// disabled so the module shows its real shape without pretending to work.
+
+type FishNav = {
+  path:   string;
+  label:  string;
+  icon:   React.ElementType;
+  roles:  readonly FishRole[] | 'all';
+  phase?: string;
+};
+
+const ALL_ROLES = 'all' as const;
+
+const fishNav: FishNav[] = [
+  { path: '/fish',                    label: 'ภาพรวม',            icon: LayoutDashboard, roles: ALL_ROLES },
+  { path: '/fish/notifications',      label: 'การแจ้งเตือน',      icon: Bell,            roles: ALL_ROLES },
+
+  // P2+ — routes exist once their phase lands.
+  { path: '/fish/lots',               label: 'ล็อตปลาประมูล',     icon: Boxes,       roles: ['purchase', 'ho_sales', 'executive', 'admin'], phase: 'P2' },
+  { path: '/fish/pool',               label: 'Pool ปลากลาง',      icon: Fish,        roles: ['purchase', 'ho_sales', 'production', 'executive', 'admin'], phase: 'P2' },
+  { path: '/fish/pricing',            label: 'ราคาขาย',            icon: Tag,         roles: ['purchase', 'ho_sales', 'executive', 'admin'], phase: 'P3' },
+  { path: '/fish/demands',            label: 'ความต้องการปลา',    icon: ClipboardList, roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'], phase: 'P4' },
+  { path: '/fish/allocations',        label: 'สิทธิการจอง',        icon: Handshake,   roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'], phase: 'P4' },
+  { path: '/fish/orders',             label: 'ใบสั่งขาย',          icon: ClipboardList, roles: ['sales', 'ho_sales', 'executive', 'admin'], phase: 'P5' },
+  { path: '/fish/production',         label: 'ใบสั่งผลิต',         icon: Factory,     roles: ['production', 'ho_sales', 'executive', 'admin'], phase: 'P6' },
+  { path: '/fish/deliveries',         label: 'การขนส่ง',           icon: Truck,       roles: ['logistics', 'ho_sales', 'executive', 'admin', 'sales'], phase: 'P7' },
+  { path: '/fish/dashboard',          label: 'Dashboard ผู้บริหาร', icon: BarChart2,  roles: ['executive', 'ho_sales', 'admin'], phase: 'P8' },
+];
+
+const fishAdminNav: FishNav[] = [
+  { path: '/fish/master/species',   label: th.fish.species,   icon: Fish,     roles: ['admin'] },
+  { path: '/fish/master/customers', label: th.fish.customers, icon: Users,    roles: ['sales', 'admin'] },
+  { path: '/fish/settings',         label: th.fish.settings,  icon: Settings, roles: ['admin'] },
+  { path: '/fish/audit',            label: 'Audit Log',       icon: Shield,   roles: ['admin'] },
+];
+
+function visibleTo(item: FishNav, role: FishRole | null): boolean {
+  if (!role) return false;
+  if (item.roles === ALL_ROLES) return true;
+  return item.roles.includes(role);
+}
+
+// ── Nav item ──────────────────────────────────────────────────────────────────
+
+function FishNavLink({
+  item,
+  isActive,
+  badgeCount,
+}: {
+  item: FishNav;
+  isActive: boolean;
+  badgeCount?: number;
+}) {
+  const Icon = item.icon;
+  const cls = cn(
+    'flex items-center gap-3 mx-2 px-3 py-2.5 rounded-lg text-sm transition-colors',
+    item.phase
+      ? 'text-white/35 cursor-not-allowed'
+      : isActive
+        ? 'bg-white/15 text-white font-medium'
+        : 'text-white/70 hover:bg-white/5 hover:text-white'
+  );
+
+  const inner = (
+    <>
+      <Icon size={18} className="shrink-0" />
+      <span className="truncate flex-1">{item.label}</span>
+      {item.phase && (
+        <span className="shrink-0 flex items-center gap-1 text-[10px] font-medium">
+          <Lock size={10} />
+          {item.phase}
+        </span>
+      )}
+      {!item.phase && badgeCount !== undefined && badgeCount > 0 && (
+        <span className="bg-red-500 text-white text-xs rounded-full min-w-5 h-5 px-1 flex items-center justify-center shrink-0">
+          {badgeCount > 99 ? '99+' : badgeCount}
+        </span>
+      )}
+    </>
+  );
+
+  if (item.phase) {
+    return (
+      <div className={cls} title={`พร้อมใช้งานในเฟส ${item.phase}`} aria-disabled>
+        {inner}
+      </div>
+    );
+  }
+  return <Link to={item.path} className={cls}>{inner}</Link>;
+}
+
+// ── Layout ────────────────────────────────────────────────────────────────────
+
+export function FishLayout({ children }: { children: React.ReactNode }) {
+  const location = useLocation();
+  const { profile, company } = useAuthStore();
+  const fishRole = useFishRole();
+  const { data: notifications } = useFishNotifications();
+
+  const unread = notifications?.filter(n => !n.read_at).length ?? 0;
+
+  const main  = fishNav.filter(i => visibleTo(i, fishRole));
+  const admin = fishAdminNav.filter(i => visibleTo(i, fishRole));
+
+  const isActive = (path: string) =>
+    path === '/fish' ? location.pathname === '/fish' : location.pathname.startsWith(path);
+
+  return (
+    <div className="flex h-screen overflow-hidden" style={{ backgroundColor: 'var(--bg)' }}>
+
+      {/* ── Sidebar ── */}
+      <aside
+        className="w-64 shrink-0 flex flex-col overflow-y-auto"
+        style={{ backgroundColor: '#0e3a4a' }}
+      >
+        <div className="h-16 flex items-center gap-2.5 px-4 shrink-0 border-b border-white/10">
+          <span className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: '#0891b2' }}>
+            <Fish size={18} className="text-white" />
+          </span>
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-white truncate">{th.fish.moduleName}</p>
+            <p className="text-[11px] text-white/50 truncate">{company?.name ?? 'Fish MRP'}</p>
+          </div>
+        </div>
+
+        <nav className="flex-1 py-3">
+          {main.map(item => (
+            <FishNavLink
+              key={item.path}
+              item={item}
+              isActive={isActive(item.path)}
+              badgeCount={item.path === '/fish/notifications' ? unread : undefined}
+            />
+          ))}
+
+          {admin.length > 0 && (
+            <>
+              <div className="mx-4 my-3 h-px bg-white/10" />
+              <p className="px-5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-white/40">
+                ข้อมูลหลัก
+              </p>
+              {admin.map(item => (
+                <FishNavLink key={item.path} item={item} isActive={isActive(item.path)} />
+              ))}
+            </>
+          )}
+        </nav>
+
+        <div className="px-4 py-3 border-t border-white/10 shrink-0">
+          <p className="text-xs text-white/70 truncate">
+            {profile?.full_name ?? profile?.email ?? 'ผู้ใช้งาน'}
+          </p>
+          <p className="text-[11px] text-white/40 truncate">
+            {fishRole
+              ? FISH_ROLE_LABELS[fishRole]
+              : profile?.role
+                ? ROLE_LABELS[profile.role]
+                : th.common.notSet}
+          </p>
+        </div>
+      </aside>
+
+      {/* ── Content ── */}
+      <div className="flex-1 flex flex-col overflow-hidden">
+        <header
+          className="h-16 flex items-center justify-between px-6 border-b shrink-0 gap-3"
+          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+        >
+          <ModuleSwitcher />
+          <Link
+            to="/fish/notifications"
+            className="relative p-2 rounded-lg transition-colors hover:bg-[var(--bg-alt)]"
+            style={{ color: 'var(--text-muted)' }}
+            title="การแจ้งเตือน"
+          >
+            <Bell size={20} />
+            {unread > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[10px] rounded-full min-w-4 h-4 px-1 flex items-center justify-center">
+                {unread > 99 ? '99+' : unread}
+              </span>
+            )}
+          </Link>
+        </header>
+
+        <main className="flex-1 overflow-y-auto p-6" style={{ backgroundColor: 'var(--bg-alt)' }}>
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
