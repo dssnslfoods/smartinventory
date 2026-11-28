@@ -1,0 +1,137 @@
+# CLAUDE.md
+
+This repo hosts a multi-module platform. Read the section for the module you
+are working in.
+
+## Module platform
+
+A **module** is a sub-system of the platform. After login the user lands on
+`/home`, which dispatches to the module launcher (`/modules`), straight into
+their only module, or back into the module they used last.
+
+| Module | Key | Routes | Spec |
+|---|---|---|---|
+| Smart Inventory | `inventory` | `/` and everything not claimed below | the original app |
+| Fish MRP | `fish_mrp` | `/fish/*` | `docs/SRS_Fish_MRP.md` |
+
+Access is a **two-tier grant**, defined in `supabase/migration_v12.sql`:
+
+1. `company_modules` — super_admin grants a module to a company
+   (`/superadmin/modules`)
+2. `role_modules` — a company admin opens it to a platform role
+   (`/admin/modules`)
+
+Both are **explicit opt-in**: a missing row means no access. Adding a module to
+the catalog must never silently expose it to an existing tenant. (This is the
+opposite of `company_features` from v9, where a missing row means enabled —
+don't copy that pattern for modules.)
+
+`user_module_roles` holds the role a user has *inside* a module. Fish MRP needs
+`purchase` / `ho_sales` / `sales` / `production` / `logistics`, which are not
+platform roles — keeping them here is why `user_profiles.role` was not widened.
+Assign through `fn_set_module_role`, never by writing the table: the RPC
+validates the role against `module_role_vocabulary(module_key)`.
+
+### Hard rules for the platform
+
+- **Never regress Smart Inventory.** It is in production. `user_profiles` and
+  Supabase Auth are shared; everything else a module adds is its own. New
+  migrations must be additive — no DDL on existing tables, no changed function
+  bodies.
+- Any new module must be backfilled for existing companies and roles if it
+  replaces behaviour users already had.
+- The client fails open to Smart Inventory alone when the `modules` catalog
+  cannot be read (see `authStore.loadProfile`). Keep that fallback: without it,
+  an unapplied migration locks every user out of the live app.
+- Route guards (`RequireModule`, `RequireFishRole`) are convenience only. The
+  real boundary is RLS and the RPCs.
+
+## Fish MRP
+
+Source of truth: `docs/SRS_Fish_MRP.md`. Follow the phases in section 9; do not
+skip a phase.
+
+### Hard rules
+
+- Stack: React + TypeScript + Tailwind (Vite), Supabase (Auth, Postgres, RLS,
+  Realtime, Storage).
+- NO Supabase Edge Functions. All business logic lives in PostgreSQL functions
+  (RPC) and triggers.
+- Client NEVER writes transaction tables directly. Every state change goes
+  through a `SECURITY DEFINER` RPC with `set search_path = public`, and checks
+  role, ownership and state inside the function.
+- Never put the service_role key in client code. Use the anon key only.
+- Cost columns (`auction_lots.total_cost`, `cost_per_kg`,
+  `price_requests.cost_per_kg_snapshot`) must never be readable by `sales`,
+  `production` or `logistics`. Expose them only through cost-free views.
+- Stock is an append-only ledger (`pool_ledger`). Never store a mutable balance
+  column.
+- Use the exact enum names, table names and error codes from the SRS.
+- Code comments in English. All UI text in Thai via `src/i18n/th.ts`.
+- RPC failures raise `E_*` codes (SRS 6.6). The UI maps them with
+  `src/lib/errors.ts` and never shows raw database text.
+- Every Fish MRP policy goes through `app_current_role()`, and every Fish MRP
+  table carries `company_id` checked with `app_in_scope()`.
+
+### Agreed deviations from the SRS
+
+The SRS was written for a standalone single-tenant app. These four changes were
+agreed with the project owner; everything else follows the SRS exactly.
+
+| # | SRS says | This repo does | Why |
+|---|---|---|---|
+| 1 | Single tenant, no `company_id` (A-10) | every Fish MRP table has `company_id`, every policy scoped by it | the host app is multi-tenant and sells to several companies |
+| 2 | create `profiles` + `handle_new_user` | reuse `user_profiles` (v9/v11); SRS `app_role` lives in `user_module_roles` | one user table, one trigger; avoids widening the platform role enum |
+| 3 | table `audit_log` | table `fish_audit_log` | `audit_log` already exists for platform login auditing with an incompatible shape |
+| 4 | `supabase/migrations/*.sql` | `supabase/migration_vNN.sql` | the convention this repo already uses |
+
+### Phase status
+
+| Phase | Scope | State |
+|---|---|---|
+| P1 | Foundation: role guard, master data, `doc_sequences`, audit, notifications, error mapping | done (`migration_v13.sql`) |
+| P2 | Module 1.0 — `auction_lots`, `pool_ledger`, `v_pool_balance`, `/fish/lots`, `/fish/pool` | not started |
+| P3 | Module 2.0 — pricing and approval | not started |
+| P4 | Module 3.0 — demands and allocations | not started |
+| P5 | Module 4.0 — sales orders | not started |
+| P6 | Module 5.0 — production | not started |
+| P7 | Module 6.0 — deliveries | not started |
+| P8 | Module 7.0 — executive dashboard, close-out | not started |
+
+Locked sidebar entries in `src/pages/fish/FishLayout.tsx` are tagged with the
+phase that unlocks them. Unlock an entry in the same PR as its phase.
+
+### Definition of done (every phase)
+
+- Migration + tests (RPC, RLS, constraints) + UI, all green.
+- No INSERT/UPDATE/DELETE RLS policy for `authenticated` on transaction tables.
+- Update `docs/CHANGELOG.md`.
+- Stop and ask when the SRS is ambiguous or contradictory — do not guess.
+
+## Running migrations
+
+Migrations are applied by hand in the Supabase SQL Editor, in order. They are
+idempotent, so re-running one is safe. To check a migration before applying it,
+a throwaway local Postgres 17 cluster plus a stub of `auth.users`,
+`auth.uid()`, `companies` and `user_profiles` is enough to exercise the DDL,
+the RPCs and the policies.
+
+Applied through v14 on the `inventory` project (`abhrghwszegwgkparkgb`).
+
+### After every migration that adds a function
+
+Postgres grants `EXECUTE` on a new function to `PUBLIC`, which in Supabase means
+the `anon` role can call it at `/rest/v1/rpc/<name>` **before signing in**. This
+bit v13 (see v14). So for each new function:
+
+1. `REVOKE ALL ON FUNCTION ... FROM PUBLIC, anon;`
+2. `GRANT EXECUTE ... TO authenticated;` only if the client really calls it
+3. For an internal helper, grant nothing — a `SECURITY DEFINER` caller runs as
+   the definer and needs no grant — and add a
+   `current_user IN ('anon','authenticated')` guard as a second line of defence
+4. Set `SET search_path = public` on every function, trigger functions included
+5. Run the security advisor and read the result, rather than assuming
+
+A `SECURITY DEFINER` function with no `auth.uid()` check is a hole the moment it
+is reachable from the API. Write the caller check even when the function is only
+meant to be called from elsewhere in the database.

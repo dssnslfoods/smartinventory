@@ -3,6 +3,7 @@ import type { User, Session } from '@supabase/supabase-js';
 import { supabase, isSupabaseConfigured } from '@/lib/supabase';
 import type { UserProfile, Company, PermissionKey } from '@/types/auth';
 import { DEFAULT_ROLE_PERMISSIONS, PERMISSIONS } from '@/types/auth';
+import type { ModuleDef, ModuleKey } from '@/types/modules';
 
 interface AuthState {
   user:        User | null;
@@ -10,6 +11,10 @@ interface AuthState {
   profile:     UserProfile | null;
   company:     Company | null;
   permissions: Set<string>;
+  /** Modules this user may open, from the v12 two-tier grant. Sorted for display. */
+  modules:     ModuleDef[];
+  /** module_key -> the role this user holds inside that module (v12). */
+  moduleRoles: Record<string, string>;
   loading:     boolean;
   /** Timestamp (ms) at which the current user successfully cleared their
    *  must_change_password flag. Used to suppress stale reads from a
@@ -29,6 +34,10 @@ interface AuthState {
    *  won't re-flip it back to true. */
   markPasswordChanged: () => void;
   hasPermission: (key: PermissionKey) => boolean;
+  /** TRUE when the user may open this module (already resolved server-side). */
+  hasModule: (key: ModuleKey) => boolean;
+  /** The user's role inside a module, or null when none is assigned. */
+  moduleRole: (key: ModuleKey) => string | null;
 }
 
 export const useAuthStore = create<AuthState>((set, get) => ({
@@ -37,6 +46,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   profile:      null,
   company:      null,
   permissions:  new Set(),
+  modules:      [],
+  moduleRoles:  {},
   loading:      true,
   pwdClearedAt: null,
 
@@ -64,6 +75,17 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     return permissions.has(key);
   },
 
+  hasModule: (key: ModuleKey) => {
+    // modules already holds only what can_access_module() allowed, so presence
+    // in the list IS the answer. When Supabase isn't configured (local demo)
+    // the list is empty and every module is treated as open.
+    const { modules } = get();
+    if (!isSupabaseConfigured()) return true;
+    return modules.some(m => m.key === key);
+  },
+
+  moduleRole: (key: ModuleKey) => get().moduleRoles[key] ?? null,
+
   loadProfile: async (userId: string) => {
     try {
       const { data: profile } = await supabase
@@ -73,7 +95,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         .single();
 
       if (!profile) {
-        set({ profile: null, company: null, permissions: new Set() });
+        set({ profile: null, company: null, permissions: new Set(), modules: [], moduleRoles: {} });
         return;
       }
 
@@ -133,7 +155,90 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         }
       }
 
-      set({ profile: { ...profile, company: company ?? undefined }, company, permissions: permSet });
+      // ── Modules this user may open (migration_v12) ─────────────────────────
+      // Resolved client-side from the same three tables can_access_module()
+      // uses, so the launcher needs one round of parallel reads instead of one
+      // RPC per module. The server still enforces access through RLS, which
+      // calls can_access_module()/app_current_role() — this is display only.
+      const [
+        { data: allModules, error: modulesError },
+        { data: companyModules },
+        { data: roleModules },
+        { data: myModuleRoles },
+      ] = await Promise.all([
+        supabase.from('modules')
+          .select('*').eq('is_active', true).order('sort_order'),
+        profile.company_id
+          ? supabase.from('company_modules')
+              .select('module_key, is_enabled').eq('company_id', profile.company_id)
+          : Promise.resolve({ data: [] as { module_key: string; is_enabled: boolean }[] }),
+        profile.company_id
+          ? supabase.from('role_modules')
+              .select('module_key, is_enabled')
+              .eq('company_id', profile.company_id)
+              .eq('role', profile.role)
+          : Promise.resolve({ data: [] as { module_key: string; is_enabled: boolean }[] }),
+        supabase.from('user_module_roles')
+          .select('module_key, module_role').eq('user_id', userId),
+      ]);
+
+      const grantedToCompany = new Set(
+        (companyModules ?? []).filter(r => r.is_enabled).map(r => r.module_key)
+      );
+      const grantedToRole = new Set(
+        (roleModules ?? []).filter(r => r.is_enabled).map(r => r.module_key)
+      );
+
+      // Fail open to Smart Inventory alone when the module catalog cannot be
+      // read — most likely migration_v12 has not been applied to this project
+      // yet. Without this, RequireModule would lock every existing user out of
+      // the app they already use, which the module platform must never do.
+      // Access inside Smart Inventory is still governed by v9 permissions.
+      const modules: ModuleDef[] = modulesError || !allModules
+        ? [{
+            id:          'inventory',
+            key:         'inventory',
+            name:        'Smart Inventory',
+            name_th:     'สมาร์ทอินเวนทอรี',
+            description: null,
+            icon:        'Package',
+            color:       '#2563eb',
+            base_path:   '/',
+            sort_order:  10,
+            is_active:   true,
+            created_at:  '',
+            updated_at:  '',
+          }]
+        // super_admin bypasses both tiers, matching can_access_module().
+        : (allModules as ModuleDef[]).filter(m =>
+            profile.role === 'super_admin'
+              ? true
+              : grantedToCompany.has(m.key) && grantedToRole.has(m.key)
+          );
+
+      if (modulesError) {
+        console.warn(
+          '[modules] catalog unavailable, falling back to Smart Inventory only.',
+          'Apply supabase/migration_v12.sql to enable the module platform.',
+          modulesError.message,
+        );
+      }
+
+      const moduleRoles: Record<string, string> = {};
+      (myModuleRoles ?? []).forEach(r => { moduleRoles[r.module_key] = r.module_role; });
+      // Mirror get_my_module_role(): platform super_admin/admin act as the
+      // module's own 'admin' when no explicit assignment exists.
+      if (profile.role === 'super_admin' || profile.role === 'admin') {
+        modules.forEach(m => { moduleRoles[m.key] ??= 'admin'; });
+      }
+
+      set({
+        profile: { ...profile, company: company ?? undefined },
+        company,
+        permissions: permSet,
+        modules,
+        moduleRoles,
+      });
     } catch (err) {
       console.error('Failed to load user profile:', err);
     }
@@ -156,7 +261,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     }
 
     // Clear in-memory state
-    set({ user: null, session: null, profile: null, company: null, permissions: new Set(), pwdClearedAt: null });
+    set({ user: null, session: null, profile: null, company: null, permissions: new Set(), modules: [], moduleRoles: {}, pwdClearedAt: null });
 
     // Belt-and-braces: wipe any persisted Supabase auth tokens that might
     // survive a failed signOut, then hard-redirect to /login.
@@ -194,7 +299,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         if (session?.user) {
           await get().loadProfile(session.user.id);
         } else {
-          set({ profile: null, company: null, permissions: new Set() });
+          set({ profile: null, company: null, permissions: new Set(), modules: [], moduleRoles: {} });
         }
       });
     } catch {

@@ -1,0 +1,74 @@
+// ── RPC error mapping (SRS FR-0.6) ───────────────────────────────────────────
+//
+// Every Fish MRP RPC fails with RAISE EXCEPTION USING MESSAGE = 'E_...'
+// (SRS section 6.6). The UI must show the Thai text for the code and must never
+// show the raw database message.
+
+export const ERROR_CODES = [
+  'E_FORBIDDEN',
+  'E_NOT_FOUND',
+  'E_INVALID_STATE',
+  'E_QTY_INVALID',
+  'E_INSUFFICIENT_STOCK',
+  'E_NO_APPROVED_PRICE',
+  'E_NOT_OWNER',
+  'E_EXPIRED',
+  'E_ALREADY_PROCESSED',
+  'E_DUPLICATE_OPEN_REQUEST',
+] as const;
+
+export type ErrorCode = typeof ERROR_CODES[number];
+
+export const ERROR_MESSAGES: Record<ErrorCode, string> = {
+  E_FORBIDDEN:              'คุณไม่มีสิทธิ์ทำรายการนี้',
+  E_NOT_FOUND:              'ไม่พบข้อมูลที่ต้องการ',
+  E_INVALID_STATE:          'สถานะของรายการไม่ถูกต้องสำหรับการทำรายการนี้',
+  E_QTY_INVALID:            'จำนวนไม่ถูกต้องหรือเกินกว่าที่คงเหลือ',
+  E_INSUFFICIENT_STOCK:     'ปลาคงเหลือไม่เพียงพอ',
+  E_NO_APPROVED_PRICE:      'ล็อตนี้ยังไม่มีราคาขายที่อนุมัติ',
+  E_NOT_OWNER:              'คุณไม่ใช่เจ้าของรายการนี้',
+  E_EXPIRED:                'สิทธิการจองหมดอายุแล้ว',
+  E_ALREADY_PROCESSED:      'รายการนี้ถูกดำเนินการไปแล้ว',
+  E_DUPLICATE_OPEN_REQUEST: 'มีคำขอที่รออนุมัติอยู่แล้วสำหรับล็อตนี้',
+};
+
+const FALLBACK = 'เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง';
+
+function isErrorCode(value: string): value is ErrorCode {
+  return (ERROR_CODES as readonly string[]).includes(value);
+}
+
+/**
+ * Turn anything a Supabase RPC call can reject with into Thai UI text.
+ *
+ * Postgres wraps the raised message, so the code can arrive as the whole
+ * message or embedded in it. Anything that is not a known code becomes the
+ * generic fallback — raw database text never reaches the screen.
+ */
+export function errorMessage(err: unknown): string {
+  const raw =
+    typeof err === 'string'
+      ? err
+      : err && typeof err === 'object' && 'message' in err
+        ? String((err as { message: unknown }).message ?? '')
+        : '';
+
+  if (!raw) return FALLBACK;
+  if (isErrorCode(raw)) return ERROR_MESSAGES[raw];
+
+  const found = ERROR_CODES.find(code => raw.includes(code));
+  return found ? ERROR_MESSAGES[found] : FALLBACK;
+}
+
+/** The error code itself, when the caller needs to branch on it. */
+export function errorCode(err: unknown): ErrorCode | null {
+  const raw =
+    typeof err === 'string'
+      ? err
+      : err && typeof err === 'object' && 'message' in err
+        ? String((err as { message: unknown }).message ?? '')
+        : '';
+  if (!raw) return null;
+  if (isErrorCode(raw)) return raw;
+  return ERROR_CODES.find(code => raw.includes(code)) ?? null;
+}
