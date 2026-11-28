@@ -458,3 +458,36 @@ these six tables; it still does on `user_profiles`, `audit_log`,
 2. v24 — applied
 3. Frontend deployed to Firebase (`smartinventory-2026`)
 4. v23 — applied
+
+## RLS helpers once per query on four more tables — 2026-11-28
+
+`supabase/migration_v25.sql` — the v24 change for `user_profiles`
+(`profiles_write`), `audit_log` (`audit_log_insert`, `audit_log_read`),
+`user_module_roles` (`user_module_roles_select`) and `notifications`
+(`notifications_select`, `notifications_update_own`). `auth.uid()`,
+`get_my_company_id()` and `get_my_role()` are wrapped in `(SELECT ...)`.
+Predicates, commands and roles unchanged.
+
+### Verified
+
+- Rolled-back trial, then again on production after applying, as supervisor
+  and admin: identical row count and hash on all four tables, identical
+  number of `user_profiles` rows each can update (1 and 14), own
+  `audit_log` insert allowed, insert under another `user_id` denied.
+- `notifications` and `audit_log` are empty, so their read predicates were
+  exercised on zero rows.
+- The performance advisor no longer reports `auth_rls_initplan` anywhere.
+
+### Found while doing this — not changed
+
+- `profiles_read` on `user_profiles` is `USING (true)`: any signed-in user
+  can read every profile in every company (email, role, company). Harmless
+  with one tenant; a cross-tenant leak as soon as a second company has users.
+
+## Fish MRP module renamed to SmartFishFlow — 2026-11-28
+
+Display name only; the key `fish_mrp`, the `/fish` routes, tables and grants
+are unchanged. `supabase/migration_v26.sql` updates `modules.name` /
+`name_th`; v12's seed carries the new name so a re-run does not revert it.
+In the UI, `th.fish.moduleName` is the single source; the two hard-coded
+copies (`FishLayout` fallback, `FishAuditLogPage` subtitle) now use it.

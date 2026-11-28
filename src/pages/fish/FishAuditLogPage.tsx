@@ -76,7 +76,7 @@ export function FishAuditLogPage() {
       <div className="mb-5">
         <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>Audit Log</h1>
         <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
-          ทุกการเปลี่ยนแปลงข้อมูลในโมดูล MRP ปลา (SRS BR-12) — เห็นได้เฉพาะผู้ดูแลระบบ
+          ทุกการเปลี่ยนแปลงข้อมูลในโมดูล {th.fish.moduleName} (SRS BR-12) — เห็นได้เฉพาะผู้ดูแลระบบ
         </p>
       </div>
 

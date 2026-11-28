@@ -55,7 +55,7 @@ export const th = {
   },
 
   fish: {
-    moduleName: 'ระบบ MRP ปลา',
+    moduleName: 'SmartFishFlow',
 
     // SRS 1.4 — app_role
     roles: {

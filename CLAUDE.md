@@ -12,7 +12,7 @@ their only module, or back into the module they used last.
 | Module | Key | Routes | Spec |
 |---|---|---|---|
 | Smart Inventory | `inventory` | `/` and everything not claimed below | the original app |
-| Fish MRP | `fish_mrp` | `/fish/*` | `docs/SRS_Fish_MRP.md` |
+| SmartFishFlow (Fish MRP) | `fish_mrp` | `/fish/*` | `docs/SRS_Fish_MRP.md` |
 
 Access is a **two-tier grant**, defined in `supabase/migration_v12.sql`:
 
@@ -116,7 +116,7 @@ a throwaway local Postgres 17 cluster plus a stub of `auth.users`,
 `auth.uid()`, `companies` and `user_profiles` is enough to exercise the DDL,
 the RPCs and the policies.
 
-Applied through v24 on the `inventory` project (`abhrghwszegwgkparkgb`).
+Applied through v26 on the `inventory` project (`abhrghwszegwgkparkgb`).
 Item, warehouse and group codes are unique per company since v23: every
 upsert on those tables must use a `company_id,…` conflict target.
 

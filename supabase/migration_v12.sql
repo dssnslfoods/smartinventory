@@ -250,7 +250,7 @@ $$;
 INSERT INTO modules (key, name, name_th, description, icon, color, base_path, sort_order) VALUES
   ('inventory', 'Smart Inventory', 'สมาร์ทอินเวนทอรี',
    'สต๊อก คงเหลือ ต้นทุน รายงาน และผู้ช่วย AI', 'Package',  '#2563eb', '/',     10),
-  ('fish_mrp',  'Fish MRP',        'ระบบ MRP ปลา',
+  ('fish_mrp',  'SmartFishFlow',   'SmartFishFlow',  -- renamed in v26
    'ปลาประมูล ต้นทุน Lot จัดสรรสิทธิ ใบสั่งขาย ผลิต และขนส่ง', 'Fish', '#0891b2', '/fish', 20)
 ON CONFLICT (key) DO UPDATE SET
   name        = EXCLUDED.name,

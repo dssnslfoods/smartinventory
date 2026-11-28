@@ -146,7 +146,7 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
           </span>
           <div className="min-w-0">
             <p className="text-sm font-semibold text-white truncate">{th.fish.moduleName}</p>
-            <p className="text-[11px] text-white/50 truncate">{company?.name ?? 'Fish MRP'}</p>
+            <p className="text-[11px] text-white/50 truncate">{company?.name ?? th.fish.moduleName}</p>
           </div>
         </div>
 
