@@ -37,6 +37,10 @@ loadEnvFile('.env.local')
 // ─── Config ───────────────────────────────────────────────────────────────────
 const SUPABASE_URL = process.env.VITE_SUPABASE_URL
 const SERVICE_KEY  = process.env.SUPABASE_SERVICE_ROLE_KEY
+// Company the seeded rows belong to. The service role has no company of its
+// own, and since migration_v19 company_id has no hard-coded default, so every
+// row this script writes is stamped with this company explicitly.
+const SEED_COMPANY_SLUG = process.env.SEED_COMPANY_SLUG || 'nsl-food-service'
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 function pad2(n) { return String(n).padStart(2, '0') }
@@ -117,6 +121,18 @@ async function main() {
     process.exit(1)
   }
   log.ok(`Connected to ${SUPABASE_URL}`)
+
+  // ── Resolve the company every seeded row belongs to ─────────────────────────
+  const { data: company, error: compErr } = await supabase
+    .from('companies').select('id, name').eq('slug', SEED_COMPANY_SLUG).maybeSingle()
+  if (compErr || !company) {
+    log.error(`Company with slug "${SEED_COMPANY_SLUG}" not found${compErr ? `: ${compErr.message}` : ''}.`)
+    log.error('Set SEED_COMPANY_SLUG to an existing company slug and try again.')
+    process.exit(1)
+  }
+  const companyId = company.id
+  const withCompany = rows => rows.map(r => ({ ...r, company_id: companyId }))
+  log.ok(`Seeding into company: ${company.name} (${SEED_COMPANY_SLUG})`)
 
   // ─────────────────────────────────────────────────────────────────────────────
   // STEP 1: Pull reference data from the REAL database
@@ -255,7 +271,7 @@ async function main() {
     }
 
     if (sampleItems.length > 0) {
-      const { error } = await supabase.from('items').upsert(sampleItems, { onConflict: 'item_code' })
+      const { error } = await supabase.from('items').upsert(withCompany(sampleItems), { onConflict: 'item_code' })
       if (error) { log.error(`Failed to insert sample items: ${error.message}`); process.exit(1) }
       log.ok(`Inserted ${sampleItems.length} sample items`)
       items = sampleItems
@@ -413,7 +429,7 @@ async function main() {
     const batch = transactions.slice(i, i + BATCH_SIZE)
     const { error } = await supabase
       .from('inventory_transactions')
-      .upsert(batch, { onConflict: 'trans_num,item_code,doc_line_num', ignoreDuplicates: true })
+      .upsert(withCompany(batch), { onConflict: 'trans_num,item_code,doc_line_num', ignoreDuplicates: true })
 
     if (error) {
       log.error(`Batch ${Math.floor(i / BATCH_SIZE) + 1} failed: ${error.message}`)
@@ -467,7 +483,7 @@ async function main() {
   if (thresholds.length > 0) {
     const { error } = await supabase
       .from('stock_thresholds')
-      .upsert(thresholds, { onConflict: 'item_code,warehouse' })
+      .upsert(withCompany(thresholds), { onConflict: 'item_code,warehouse' })
     if (error) { log.warn(`Thresholds upsert warning: ${error.message}`) }
     else log.ok(`Upserted ${thresholds.length} stock thresholds`)
   }
@@ -485,7 +501,7 @@ async function main() {
       { supplier_code: 'SUP-TH-002', supplier_name: 'SiamSpice Products Co., Ltd.',    country: 'Thailand', default_lead_days: 14, contact_name: 'คุณวิภา พริกสยาม',  contact_email: 'wipa@siamspice.co.th', is_active: true },
       { supplier_code: 'SUP-CN-001', supplier_name: 'Jiangsu Packaging International', country: 'China',    default_lead_days: 45, contact_name: 'Mr. Wang Lei',        contact_email: 'wanglei@jspkg.com',   is_active: true },
     ]
-    const { error } = await supabase.from('suppliers').upsert(suppliers, { onConflict: 'supplier_code' })
+    const { error } = await supabase.from('suppliers').upsert(withCompany(suppliers), { onConflict: 'supplier_code' })
     if (error) log.warn(`Suppliers: ${error.message}`)
     else log.ok('Inserted 3 sample suppliers')
   } else {
@@ -511,7 +527,7 @@ async function main() {
         { po_number: 'PO-DEMO-002', supplier_code: sup1, order_date: '2026-03-01', expected_arrival: '2026-03-28', status: 'confirmed',  shipping_method: 'Land', tracking_number: null,           notes: 'Urgent RM restock' },
         { po_number: 'PO-DEMO-003', supplier_code: sup2, order_date: '2026-03-05', expected_arrival: '2026-04-10', status: 'in_transit', shipping_method: 'Land', tracking_number: 'TRK-DEMO991',  notes: 'Q2/2026 materials' },
       ]
-      const { error: poErr } = await supabase.from('purchase_orders').upsert(pos, { onConflict: 'po_number' })
+      const { error: poErr } = await supabase.from('purchase_orders').upsert(withCompany(pos), { onConflict: 'po_number' })
       if (poErr) { log.warn(`POs: ${poErr.message}`) }
       else {
         log.ok('Inserted 3 sample purchase orders')
@@ -546,7 +562,7 @@ async function main() {
         if (poLines.length > 0) {
           const { error: lineErr } = await supabase
             .from('purchase_order_lines')
-            .upsert(poLines, { onConflict: 'po_number,item_code,warehouse' })
+            .upsert(withCompany(poLines), { onConflict: 'po_number,item_code,warehouse' })
           if (lineErr) log.warn(`PO lines: ${lineErr.message}`)
           else log.ok(`Inserted ${poLines.length} PO lines`)
         }
@@ -560,6 +576,7 @@ async function main() {
   // STEP 9: Import log
   // ─────────────────────────────────────────────────────────────────────────────
   await supabase.from('import_logs').insert({
+    company_id:          companyId,
     file_name:           'seed-transactions.js (dynamic seed)',
     items_count:         targetItems.length,
     transactions_count:  transactions.length,

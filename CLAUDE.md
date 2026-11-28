@@ -116,7 +116,7 @@ a throwaway local Postgres 17 cluster plus a stub of `auth.users`,
 `auth.uid()`, `companies` and `user_profiles` is enough to exercise the DDL,
 the RPCs and the policies.
 
-Applied through v18 on the `inventory` project (`abhrghwszegwgkparkgb`).
+Applied through v19 on the `inventory` project (`abhrghwszegwgkparkgb`).
 
 ### After every migration that adds a function
 
@@ -148,6 +148,13 @@ meant to be called from elsewhere in the database.
   every tenant (fixed in v17). When an importer cannot supply `company_id`,
   derive it in a `BEFORE INSERT` trigger, the way
   `fn_inventory_lots_company()` takes it from the owning item.
+- **Never default `company_id` to a literal company id.** New tenant tables
+  get `DEFAULT public.get_my_company_id()` plus `NOT NULL` — the same value the
+  write policies check, so an ordinary user's insert always lands in, and
+  passes RLS for, their own company. Until v19, eleven tables defaulted to
+  NSL's id, which blocked every write from a second tenant. Scripts using the
+  service role have no company of their own and must set `company_id`
+  explicitly (see `SEED_COMPANY_SLUG` in `scripts/seed-transactions.js`).
 - Changing a view's security mode: capture per-view row counts as a real
   user under RLS before, compare after, then hash full view contents against
   `postgres`. Equal counts alone do not prove equal values.

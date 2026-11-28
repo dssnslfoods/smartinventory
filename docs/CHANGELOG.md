@@ -299,9 +299,18 @@ On production, as a real supervisor and a real admin under RLS:
 
 Blockers for onboarding a second company, worth fixing before that happens:
 
-- `items`, `inventory_transactions`, `warehouses` and `item_groups` default
-  `company_id` to the hard-coded NSL id. The import never sets it, so a second
-  tenant's import would be stamped as NSL — invisible to them, visible to NSL
+- Eleven tables default `company_id` to the hard-coded NSL id (`audit_log`,
+  `import_logs`, `inventory_transactions`, `item_groups`, `items`,
+  `purchase_order_lines`, `purchase_orders`, `stock_thresholds`, `suppliers`,
+  `system_config`, `warehouses`). The app never sends `company_id`, so the
+  default picks the owner. Measured on a test cluster with the live policies:
+  an admin of a second company is **refused** on insert (their row gets NSL's
+  id, which `WITH CHECK company_id = get_my_company_id()` rejects) — the second
+  tenant cannot import or save at all. Only super_admin and the service role
+  write successfully, and their rows are filed under NSL. *(An earlier version
+  of this note said the second tenant's rows would land under NSL silently;
+  that was wrong for ordinary users.)* Fixed in `migration_v19.sql` — see
+  below
 - `items.item_code` is globally unique and `inventory_lots_unique` is
   `(item_code, warehouse, batch_num, snapshot_date)` without `company_id`, so
   two tenants cannot hold the same item or batch codes
@@ -314,3 +323,48 @@ Still open, untouched — none at ERROR level:
 - 8 functions have a mutable `search_path`, including `get_my_role`,
   `get_my_company_id` and `handle_new_user`
 - Auth leaked-password protection is disabled (a dashboard setting)
+
+## company_id defaults to the caller's company — 2026-11-28
+
+`supabase/migration_v19.sql` — applied to the `inventory` project. The
+request named 4 tables; the same defect was on 11, and the owner approved
+fixing all 11 plus adding `NOT NULL` to 10 of them.
+
+What it does:
+
+- sets the default on all 11 tables to `get_my_company_id()` — the same value
+  every write policy already requires
+- `company_id NOT NULL` on 10 of them (production has 0 NULL rows in all 10);
+  `audit_log` stays nullable because `recordAudit()` sends `company_id`
+  explicitly and an audit row should not be lost to a constraint error
+- aborts with the table name if any NULL row appears before the constraint
+
+`scripts/seed-transactions.js` updated alongside it: it writes 7 of these
+tables with the service role and never set `company_id`, relying on the NSL
+default. It now resolves a company by slug (`SEED_COMPANY_SLUG`, default
+`nsl-food-service`) and stamps every row. With `NOT NULL` and no hard-coded
+default, it would otherwise fail.
+
+Measured on a test cluster with the live policies, before → after:
+
+| case | before | after |
+|---|---|---|
+| admin of a second company inserts an item | **refused** (RLS) | lands in their company |
+| NSL admin inserts an item | NSL | NSL |
+| super_admin inserts an item | NSL | NSL (their own company) |
+| service role, no `company_id` | silently NSL | **refused** (`NOT NULL`) |
+| service role, explicit `company_id` | allowed | allowed |
+| second company's user writes an audit row | **refused** (RLS) | lands in their company |
+| `audit_log` with explicit NULL (service role) | allowed | allowed |
+
+Nothing changes for NSL users. Re-running v19 is a no-op.
+
+After applying, on production: all 11 tables default to
+`get_my_company_id()`, none still default to the NSL id, `NOT NULL` on all 10
+intended tables, `audit_log` nullable. A real NSL admin inserting a
+`system_config` row without `company_id` got `nsl-food-service`; the probe row
+was removed. Row counts unchanged (2,012 items / 288,715 transactions /
+24,416 lots / 23 system_config).
+
+Not run: `scripts/seed-transactions.js` was syntax-checked only — it writes
+sample data and should not be pointed at production.
