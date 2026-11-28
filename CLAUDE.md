@@ -116,7 +116,7 @@ a throwaway local Postgres 17 cluster plus a stub of `auth.users`,
 `auth.uid()`, `companies` and `user_profiles` is enough to exercise the DDL,
 the RPCs and the policies.
 
-Applied through v14 on the `inventory` project (`abhrghwszegwgkparkgb`).
+Applied through v15 on the `inventory` project (`abhrghwszegwgkparkgb`).
 
 ### After every migration that adds a function
 

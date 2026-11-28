@@ -108,14 +108,62 @@ v12, v13 and v14 are applied to the `inventory` Supabase project
 - The 6 supervisors have no Fish MRP role yet — assign at `/admin/modules` if
   they should use the module
 
+## Lock down clear_all_data() — 2026-11-28
+
+`supabase/migration_v15.sql` — applied to the `inventory` project.
+
+A pre-existing hole, found by the security advisor while verifying v12–v14.
+`public.clear_all_data()` was `SECURITY DEFINER` and:
+
+- had **no caller check of any kind**
+- was granted to `PUBLIC`, so the `anon` role could call it at
+  `/rest/v1/rpc/clear_all_data`. The anon key ships in the JS bundle, so this
+  needed no login and no stolen credentials
+- ignored `company_id` entirely, deleting **every tenant's** rows — a
+  cross-tenant wipe on a multi-tenant deployment
+- had no `SET search_path`
+
+At the time it was reachable, the tables held 2,012 items, 288,715
+transactions and 24,416 lots.
+
+Fixed, keeping the Import → Dangerous Zone feature working:
+
+- caller must be signed in and active; then `super_admin`/`admin`, or any role
+  whose company has explicitly granted `action.import.clear` in
+  `role_permissions`. No default role carries that key, so a supervisor may
+  import but not wipe
+- deletes only `company_id = get_my_company_id()`
+- `search_path` pinned; `anon` and `PUBLIC` lose `EXECUTE`, `authenticated`
+  keeps it
+- `inventory_lots` moved into the function, so the whole wipe is one
+  transaction behind one authorization check
+
+Client (`src/pages/admin/ImportPage.tsx`):
+
+- the Dangerous Zone block is now gated on `action.import.clear`. It had **no
+  permission check at all** — any user who could open the Import page saw it
+- the RPC's error was being discarded. supabase-js returns rather than throws,
+  so a refused `clear_all_data()` fell through to the raw `.delete()` calls
+  that follow, which RLS would have carried out. Now checked and re-thrown
+
+Verified on a throwaway Postgres 17 cluster with two companies before applying:
+
+| caller | outcome |
+|---|---|
+| not signed in (`anon`) | `E_FORBIDDEN` |
+| supervisor, no grant | `E_FORBIDDEN` |
+| admin with `is_active = false` | `E_FORBIDDEN` |
+| supervisor after admin grants `action.import.clear` | allowed |
+| company A admin | allowed — company B kept all 10 rows in every table |
+
+After applying: live data intact (2,012 / 288,715 / 24,416),
+`anon` EXECUTE false, `authenticated` EXECUTE true, `search_path` pinned.
+
 ### Pre-existing security findings (not from this work)
 
 Surfaced by the advisor while checking the migrations. Flagged, not changed.
 
-- **`clear_all_data()` is callable by `anon`** — a `SECURITY DEFINER` function
-  that wipes inventory data, reachable at `/rest/v1/rpc/clear_all_data` without
-  signing in. Worth revoking first.
-- `rls_auto_enable()` and `receive_po_line()` are likewise `anon`-callable
+- `rls_auto_enable()` and `receive_po_line()` are `anon`-callable
 - 14 views are `SECURITY DEFINER` (advisor level ERROR)
 - 10 functions have a mutable `search_path`, including `get_my_role`,
   `get_my_company_id` and `handle_new_user`

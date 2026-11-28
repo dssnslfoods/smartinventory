@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { recordAudit } from '@/lib/auditLog';
+import { useAuthStore } from '@/stores/authStore';
+import { PERMISSIONS } from '@/types/auth';
 import { useImportLogs } from '@/hooks/useSupabaseQuery';
 import { formatNumber } from '@/utils/format';
 import { useQueryClient } from '@tanstack/react-query';
@@ -167,6 +169,8 @@ export function ImportPage() {
 
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
+  const canClearData = useAuthStore(s => s.hasPermission)(PERMISSIONS.ACTION_IMPORT_CLEAR);
+
   const performResetAll = async () => {
     setImporting(true);
 
@@ -181,7 +185,13 @@ export function ImportPage() {
     ]);
 
     try {
-      await supabase.rpc('clear_all_data');
+      // clear_all_data() enforces the permission server-side and deletes only
+      // this company's rows. supabase-js returns the error rather than throwing,
+      // so check it: on a refusal we must stop here, not fall through to the
+      // raw deletes below, which RLS would happily carry out.
+      const { error: rpcError } = await supabase.rpc('clear_all_data');
+      if (rpcError) throw new Error(rpcError.message);
+
       await supabase.from('inventory_lots').delete().neq('id', 0);
       await supabase.from('inventory_transactions').delete().neq('id', 0);
       await supabase.from('stock_thresholds').delete().neq('id', 0);
@@ -511,7 +521,11 @@ export function ImportPage() {
              )}
           </div>
           
-          {!importing && (
+          {/* Dangerous Zone is gated on action.import.clear. No default role
+              carries that key (see DEFAULT_ROLE_PERMISSIONS), so a supervisor
+              can import but not wipe unless an admin grants it explicitly.
+              clear_all_data() re-checks the same permission server-side. */}
+          {!importing && canClearData && (
             <div className="card border-red-200">
                <h4 className="text-sm font-semibold text-red-600 mb-3 flex items-center gap-2"><AlertTriangle size={15}/> Dangerous Zone</h4>
                <div className="p-4 flex items-center justify-between border border-red-200 bg-red-50 rounded-xl">
