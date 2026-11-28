@@ -402,11 +402,15 @@ Correct, but did **not** remove the slowdown v20 caused on the stock views
 reverted within minutes; an `ANY(ARRAY)` prefilter was rejected in a
 rolled-back trial (`v_reorder_suggestions` 18.5 s). The file holds what is live.
 
-### v23 — contract (run only after the new frontend is deployed)
+### v23 — contract (applied after the frontend deploy)
 
 Drops the `_transitional` keys and the old thresholds key, and swaps the
-transactions dedupe index to the company-scoped one. Until it runs, two
-companies still cannot share a code.
+transactions dedupe index to the company-scoped one. Applied after the
+frontend from `a4e6ab6` was deployed and the owner confirmed import and
+thresholds worked. Checked in a rolled-back trial afterwards: a second
+company can insert NSL's item, warehouse and group codes, an upsert on
+`(company_id, item_code)` leaves NSL's row alone, the supervisor still sees
+only NSL's row, and seven views hash identical to before.
 
 ### v24 — RLS helpers evaluated once per query (applied)
 
@@ -452,5 +456,5 @@ these six tables; it still does on `user_profiles`, `audit_log`,
 
 1. v20, v21, v22 — applied
 2. v24 — applied
-3. Deploy the frontend (Firebase)
-4. v23
+3. Frontend deployed to Firebase (`smartinventory-2026`)
+4. v23 — applied

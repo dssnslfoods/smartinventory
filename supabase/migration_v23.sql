@@ -2,6 +2,8 @@
 -- NSL-IIP Migration v23: drop the transitional single-code keys (contract)
 -- ============================================================
 --
+-- Applied 2026-11-28, after the frontend deploy.
+--
 -- ⚠ RUN ONLY AFTER the frontend with company-scoped upserts is deployed
 --    (importService.ts / AlertsPage.tsx / seed-transactions.js using
 --    onConflict 'company_id,…'). The old frontend upserts with
