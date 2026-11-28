@@ -10,29 +10,28 @@ import { th } from '@/i18n/th';
 /**
  * Post-login dispatcher, mounted at /home.
  *
- * "Smart" launcher behaviour:
+ * Launcher behaviour:
  *   no module   -> /modules, which explains that nothing is granted
  *   one module  -> straight in, the launcher would be a pointless click
- *   many        -> resume the last module if it is still granted, else /modules
+ *   many        -> /modules every time, so the user picks the module
+ *                  deliberately. "Last used" is only a hint on the card.
  */
 export function ModuleLanding() {
   const { modules, loading } = useAuthStore();
-  const { lastModule } = useAppStore();
 
   if (!isSupabaseConfigured()) return <Navigate to="/" replace />;
   if (loading) return null;
 
-  if (modules.length === 0) return <Navigate to="/modules" replace />;
   if (modules.length === 1) return <Navigate to={modules[0].base_path} replace />;
 
-  const resume = modules.find(m => m.key === lastModule);
-  return <Navigate to={resume ? resume.base_path : '/modules'} replace />;
+  // Nothing granted, or more than one module: the launcher is the right place.
+  return <Navigate to="/modules" replace />;
 }
 
 /**
  * Guards a module's route subtree. The real boundary is RLS and the RPCs —
  * this only keeps someone from staring at an empty screen, and records the
- * module as "last used" so /home can resume it.
+ * module as "last used" so the launcher can mark it on the card.
  */
 export function RequireModule({
   module,
@@ -56,8 +55,10 @@ export function RequireModule({
   if (loading) return null;
 
   if (!allowed) {
-    // With other modules available, the launcher is the useful place to land.
-    if (modules.length > 0) return <Navigate to="/modules" replace />;
+    // A user with exactly one module never needs the launcher — send them
+    // into it. With several, the launcher is the useful place to land.
+    if (modules.length === 1) return <Navigate to={modules[0].base_path} replace />;
+    if (modules.length > 1) return <Navigate to="/modules" replace />;
 
     return (
       <div
