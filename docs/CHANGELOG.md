@@ -1013,3 +1013,99 @@ v30 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
 - No signed-in walkthrough (SmartFishFlow is off for NSL; no real `sales`
   user)
 - Vitest and Playwright still not set up
+
+## SmartFishFlow P6 — Module 5.0 production — 2026-11-29
+
+SRS section 9.2 phase P6: FR-5.1–5.4, BR-09, A-08. Applied to the
+`inventory` project on 2026-11-29 (see "Applied to production" below). The D6
+tables and PO creation (FR-5.1) came with P5.
+
+### Database
+
+`supabase/migration_v31.sql` — functions and one view, no new tables
+
+- `v_so_for_production` (SRS 6.3): one row per production-order line of a
+  live SO with lot, customer, planned / issued / output and the lot's on-hand;
+  no price or cost. production, ho_sales, executive, admin, through
+  `fn_so_for_production_rows()`
+- `fn_issue_fish` (production, admin): `CONSUME` ledger row, `issued_kg` on
+  the allocation and `issued_qty_kg` on the line; first issue moves the PO to
+  IN_PROGRESS and the SO to IN_PRODUCTION. Locks lot, allocation, PO, line in
+  that order (BR-09)
+- `fn_record_output`: output kg and note, once something is issued,
+  correctable until the order closes
+- `fn_complete_production`: allocations CONSUMED, PO COMPLETED, SO
+  READY_TO_SHIP, logistics notified (SRS 5.8)
+
+Decisions agreed with the project owner:
+
+1. **Closing** needs every line issued (> 0) and its output recorded; a line
+   may be issued below plan, and the unissued rest returns to available
+2. **SO amount** is not changed by a short issue; what was really issued
+   stays on the production lines and in the ledger, for P8's cost
+3. **Yield above 100 %** is allowed; the UI warns
+
+### Frontend
+
+- `/fish/production`: order cards with progress bar, search and status
+  filter, open work first by delivery date, overdue in red
+- `/fish/production/:id`: one card per line with large issue / output
+  buttons, yield per line, close at the bottom when every line is ready;
+  read-only for ho_sales and executive
+- Sidebar entry unlocked; overview marks P6 done
+- `src/hooks/useFishProduction.ts`, `ProdStatusBadge` in `FishUi.tsx`,
+  strings in `src/i18n/th.ts`
+
+### Verified
+
+- `supabase/tests/fish/run.sh`: v27–v31 each apply twice cleanly;
+  **404 passed, 0 failed** (343 P2–P5 + 61 P6), covering
+  - FR-5.2 / BR-09: role checks, quantity limits, ledger row and its
+    reference, PO / SO transitions, available unchanged by an issue, partial
+    issues, `E_INSUFFICIENT_STOCK` when the lot itself is short
+  - FR-5.3: output after issue only, correctable, above 100 % allowed
+  - FR-5.4: not closable while a line is missing; closing returns the unissued
+    2 kg to available, leaves the SO amount at 5,600, sets SO READY_TO_SHIP,
+    notifies logistics; nothing changes afterwards
+  - BR-11: an issued SO cannot be cancelled; a cancelled order cannot issue
+  - view: no price / cost columns, hidden from sales, purchase, logistics and
+    other tenants; production still cannot read `sales_orders`
+  - **concurrency:** two sessions issue 25 kg each against a 40 kg line; the
+    second waits, then fails with `E_QTY_INVALID`
+- The test runner now prints every concurrency check, so a race that did not
+  run is visible
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+- Dev server: both pages load, signed-out visits redirect to `/login`, no
+  console errors
+
+### Applied to production
+
+v31 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- `v_so_for_production` is `security_invoker=on` with no price or cost
+  column; `anon` holds nothing; `search_path` pinned on all four functions.
+  Existing data and the 8 Fish roles untouched
+- Rolled-back trial (200 ms; afterwards nothing remained and the NSL toggle
+  was still off). With no real sales or production user, the SO and two
+  CONFIRMED allocations (40 + 30 kg of a 100 kg lot) were written as the
+  table owner, and admin drove the real RPCs:
+  - view shows both lines, to executive too; executive issue → `E_FORBIDDEN`
+  - output before issue → `E_INVALID_STATE`; 40.001 kg → `E_QTY_INVALID`
+  - issue 38: on-hand / held / available 62 / 32 / 30, PO IN_PROGRESS, SO
+    IN_PRODUCTION; cancelling the SO → `E_INVALID_STATE`; closing early →
+    `E_INVALID_STATE`
+  - after issuing 30 and recording 35 and 33: closed COMPLETED, 32 / 0 / 32,
+    SO READY_TO_SHIP at 5,600, both allocations CONSUMED, ledger RECEIVE 100,
+    CONSUME −38, CONSUME −30; issuing again → `E_ALREADY_PROCESSED`
+- Not exercised on production: calls made as `production`, and the logistics
+  notification reaching anyone (no user holds either role)
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 41 → 45, the four new entries being exactly
+  `fn_issue_fish`, `fn_record_output`, `fn_complete_production` and
+  `fn_so_for_production_rows`. No new `search_path` or RLS findings
+
+### Not yet done
+
+- The tablet layout has not been seen signed in (SmartFishFlow is off for
+  NSL; no real `production` user)
+- Vitest and Playwright still not set up

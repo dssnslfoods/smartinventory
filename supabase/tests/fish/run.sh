@@ -31,7 +31,7 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
@@ -73,8 +73,26 @@ P -c "SELECT t_as('admin')" \
       FROM fn_pool_balance_rows() WHERE lot_id = '$CLOT'" >/dev/null
 
 P -f "$HERE/p5_orders.sql" >/dev/null
+P -f "$HERE/p6_production.sql" >/dev/null
+
+# Concurrency (BR-09): two production sessions each issue 25 kg against one
+# 40 kg line. A holds the locks for 2 s; B must wait, then fail with
+# E_QTY_INVALID (only 15 kg left), so the line never exceeds its plan.
+PLINE=$(P -At -c "SELECT pol.id FROM production_order_lines pol JOIN auction_lots l ON l.id = pol.lot_id WHERE l.source_name = 'p6-concurrency'")
+P -At -c "SET ROLE authenticated" -c "SELECT t_as('production')" \
+  -c "BEGIN; SELECT fn_issue_fish('$PLINE', 25); SELECT pg_sleep(2); COMMIT;" >/dev/null &
+sleep 0.5
+B_OUT=$(P -At -c "SET ROLE authenticated" -c "SELECT t_as('admin')" \
+  -c "SELECT fn_issue_fish('$PLINE', 25)" 2>&1 || true)
+wait
+if printf '%s' "$B_OUT" | grep -q E_QTY_INVALID; then B_OK=true; else B_OK=false; fi
+P -c "SELECT t_ok('CONCURRENCY second 25 kg issue refused', $B_OK)" >/dev/null
+P -c "SELECT t_ok('CONCURRENCY line issued 25, ledger −25 once',
+        (SELECT issued_qty_kg = 25 FROM production_order_lines WHERE id = '$PLINE')
+        AND (SELECT count(*) = 1 AND sum(qty_kg) = -25 FROM pool_ledger WHERE ref_id = '$PLINE'))" >/dev/null
 
 P -c "SELECT n, name, left(detail, 70) AS detail FROM t_results WHERE NOT ok ORDER BY n"
+P -At -c "SELECT name || ' = ' || ok FROM t_results WHERE name LIKE 'CONCURRENCY%' ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")
 echo "$SUMMARY"
 [[ "$SUMMARY" == *" 0 failed" ]]

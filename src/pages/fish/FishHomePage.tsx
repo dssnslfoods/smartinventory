@@ -13,7 +13,7 @@ const PHASES: { id: string; scope: string; done: boolean }[] = [
   { id: 'P3', scope: 'โมดูล 2.0 กำหนดราคาขายและอนุมัติ',                            done: true  },
   { id: 'P4', scope: 'โมดูล 3.0 ความต้องการปลาและสิทธิการจอง',                      done: true  },
   { id: 'P5', scope: 'โมดูล 4.0 ใบสั่งขาย (SO)',                                     done: true  },
-  { id: 'P6', scope: 'โมดูล 5.0 ผลิตและเบิกปลา',                                     done: false },
+  { id: 'P6', scope: 'โมดูล 5.0 ผลิตและเบิกปลา',                                     done: true  },
   { id: 'P7', scope: 'โมดูล 6.0 ขนส่งและใบจัดส่ง',                                   done: false },
   { id: 'P8', scope: 'โมดูล 7.0 Executive Dashboard และปิดงาน',                      done: false },
 ];

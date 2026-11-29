@@ -2,7 +2,7 @@
 //
 // SRS section 2: all user-facing text lives here. Code comments stay English.
 // Scope so far: the module platform, Fish MRP P1 foundation, P2 lots/pool,
-// P3 pricing, P4 demands/allocations and P5 sales orders.
+// P3 pricing, P4 demands/allocations, P5 sales orders and P6 production.
 // Later phases add their own sections.
 
 export const th = {
@@ -435,6 +435,52 @@ export const th = {
       cancelReason:   'เหตุผลที่ยกเลิก',
       production:     'ใบสั่งผลิต',
       confirmedAt:    'ยืนยันเมื่อ',
+    },
+
+    // P6 — Module 5.0 production (FR-5.1–5.4)
+    production: {
+      title:         'ใบสั่งผลิต',
+      subtitle:      'เบิกปลาจาก Pool บันทึกผลผลิตจริง และปิดใบสั่งผลิตเพื่อส่งต่อฝ่ายขนส่ง',
+      poNo:          'ใบสั่งผลิต',
+      soNo:          'ใบสั่งขาย',
+      customer:      'ลูกค้า',
+      deliveryDate:  'วันที่ต้องส่ง',
+      status:        'สถานะ',
+      openOnly:      'งานที่ยังไม่ปิด',
+      allStatus:     'ทุกสถานะ',
+      progress:      (issued: string, planned: string) => `เบิกแล้ว ${issued} / ${planned} กก.`,
+      lines:         (n: number) => `${n} รายการ`,
+      empty:         'ไม่มีใบสั่งผลิต',
+      notFound:      'ไม่พบใบสั่งผลิตนี้ หรือคุณไม่มีสิทธิ์ดู',
+      back:          'กลับไปรายการใบสั่งผลิต',
+      open:          'เปิด',
+
+      lot:           'ล็อต',
+      species:       'ชนิดปลา',
+      planned:       'ต้องใช้ (กก.)',
+      issued:        'เบิกแล้ว (กก.)',
+      remaining:     'คงเหลือให้เบิก',
+      lotOnHand:     (kg: string) => `ล็อตคงคลัง ${kg} กก.`,
+      output:        'ผลผลิต (กก.)',
+      outputNote:    'หมายเหตุผลผลิต',
+      yieldPct:      'Yield',
+      yieldHigh:     'ผลผลิตมากกว่าปลาที่เบิก ตรวจสอบก่อนบันทึก',
+      noOutput:      'ยังไม่บันทึก',
+
+      actIssue:      'เบิกปลา',
+      actOutput:     'บันทึกผลผลิต',
+      actComplete:   'ปิดใบสั่งผลิต',
+      issueQty:      'จำนวนที่เบิก (กก.)',
+      issueTitle:    'เบิกปลาจาก Pool',
+      issueBody:     'ระบบตัดสต๊อกของล็อตทันที เบิกได้หลายครั้งจนถึงจำนวนที่ต้องใช้',
+      outputTitle:   'บันทึกผลผลิตจริง',
+      completeTitle: 'ปิดใบสั่งผลิต',
+      completeBody:  'ทุกรายการต้องเบิกและบันทึกผลผลิตแล้ว ปลาที่เบิกไม่ครบจะคืนสู่ยอดพร้อมจัดสรร ใบสั่งขายจะเปลี่ยนเป็นรอจัดส่งและแจ้งฝ่ายขนส่ง',
+      notReady:      'ยังปิดไม่ได้: ทุกรายการต้องเบิกปลาและบันทึกผลผลิตก่อน',
+      qtyPositive:   'จำนวนต้องมากกว่า 0',
+      qtyOver:       'เกินจำนวนที่ยังเบิกได้',
+      outputNonNeg:  'ผลผลิตต้องไม่ติดลบ',
+      readOnly:      'คุณดูได้อย่างเดียว การเบิก/บันทึก/ปิด ทำได้โดยฝ่ายผลิตหรือผู้ดูแลระบบ',
     },
 
     // P3 — FR-2.4 sellable lots (sales view, no cost)

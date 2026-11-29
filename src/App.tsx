@@ -61,6 +61,8 @@ const FishAllocateNewPage    = lazy(() => import('@/pages/fish/FishAllocateNewPa
 const FishOrdersPage         = lazy(() => import('@/pages/fish/FishOrdersPage'));
 const FishOrderNewPage       = lazy(() => import('@/pages/fish/FishOrderNewPage'));
 const FishOrderDetailPage    = lazy(() => import('@/pages/fish/FishOrderDetailPage'));
+const FishProductionPage     = lazy(() => import('@/pages/fish/FishProductionPage'));
+const FishProductionDetailPage = lazy(() => import('@/pages/fish/FishProductionDetailPage'));
 
 import type { PermissionKey } from '@/types/auth';
 import { ModuleLanding, RequireModule } from '@/components/ModuleGate';
@@ -330,7 +332,16 @@ function App() {
                                 path="/orders/:id"
                                 element={<RequireFishRole roles={['sales', 'ho_sales', 'executive', 'admin']}><FishOrderDetailPage /></RequireFishRole>}
                               />
-                              {/* P6+ pages land here; until then fall back to the overview. */}
+                              {/* P6 — Module 5.0 (SRS section 7) */}
+                              <Route
+                                path="/production"
+                                element={<RequireFishRole roles={['production', 'ho_sales', 'executive', 'admin']}><FishProductionPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/production/:id"
+                                element={<RequireFishRole roles={['production', 'ho_sales', 'executive', 'admin']}><FishProductionDetailPage /></RequireFishRole>}
+                              />
+                              {/* P7+ pages land here; until then fall back to the overview. */}
                               <Route path="*" element={<Navigate to="/fish" replace />} />
                             </Routes>
                           </Suspense>

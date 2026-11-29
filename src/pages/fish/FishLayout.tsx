@@ -54,8 +54,9 @@ const fishNav: FishNav[] = [
 
   { path: '/fish/orders',             label: th.fish.orders.title, icon: ClipboardList, roles: ['sales', 'ho_sales', 'executive', 'admin'] },
 
-  // P6+ — routes exist once their phase lands.
-  { path: '/fish/production',         label: 'ใบสั่งผลิต',         icon: Factory,     roles: ['production', 'ho_sales', 'executive', 'admin'], phase: 'P6' },
+  { path: '/fish/production',         label: th.fish.production.title, icon: Factory, roles: ['production', 'ho_sales', 'executive', 'admin'] },
+
+  // P7+ — routes exist once their phase lands.
   { path: '/fish/deliveries',         label: 'การขนส่ง',           icon: Truck,       roles: ['logistics', 'ho_sales', 'executive', 'admin', 'sales'], phase: 'P7' },
   { path: '/fish/dashboard',          label: 'Dashboard ผู้บริหาร', icon: BarChart2,  roles: ['executive', 'ho_sales', 'admin'], phase: 'P8' },
 ];

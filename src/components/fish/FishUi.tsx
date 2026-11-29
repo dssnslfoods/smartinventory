@@ -5,6 +5,7 @@ import type { LotStatus } from '@/hooks/useFishLots';
 import type { PriceReqStatus } from '@/hooks/useFishPricing';
 import type { AllocStatus, DemandStatus } from '@/hooks/useFishAllocations';
 import type { SoStatus } from '@/hooks/useFishOrders';
+import type { ProdStatus } from '@/hooks/useFishProduction';
 import { ACCENT, type SortDir } from './fishUiShared';
 
 // ── Shared building blocks for Fish MRP pages ────────────────────────────────
@@ -189,6 +190,21 @@ export function SoStatusBadge({ status }: { status: SoStatus }) {
   return (
     <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', SO_STATUS_CLS[status])}>
       {th.fish.soStatus[status]}
+    </span>
+  );
+}
+
+const PROD_STATUS_CLS: Record<ProdStatus, string> = {
+  PLANNED:     'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  IN_PROGRESS: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+  COMPLETED:   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  CANCELLED:   'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+};
+
+export function ProdStatusBadge({ status }: { status: ProdStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', PROD_STATUS_CLS[status])}>
+      {th.fish.prodStatus[status]}
     </span>
   );
 }
