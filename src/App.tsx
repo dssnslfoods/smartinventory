@@ -52,6 +52,9 @@ const FishLotsPage           = lazy(() => import('@/pages/fish/FishLotsPage'));
 const FishLotNewPage         = lazy(() => import('@/pages/fish/FishLotNewPage'));
 const FishLotDetailPage      = lazy(() => import('@/pages/fish/FishLotDetailPage'));
 const FishPoolPage           = lazy(() => import('@/pages/fish/FishPoolPage'));
+const FishPricingPage        = lazy(() => import('@/pages/fish/FishPricingPage'));
+const FishPriceRulesPage     = lazy(() => import('@/pages/fish/FishPriceRulesPage'));
+const FishSellablePage       = lazy(() => import('@/pages/fish/FishSellablePage'));
 
 import type { PermissionKey } from '@/types/auth';
 import { ModuleLanding, RequireModule } from '@/components/ModuleGate';
@@ -282,7 +285,20 @@ function App() {
                                 path="/pool"
                                 element={<RequireFishRole roles={['purchase', 'ho_sales', 'production', 'executive', 'admin']}><FishPoolPage /></RequireFishRole>}
                               />
-                              {/* P3+ pages land here; until then fall back to the overview. */}
+                              {/* P3 — Module 2.0 (SRS section 7; /sellable added, migration_v28 decision 2) */}
+                              <Route
+                                path="/pricing"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishPricingPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/pricing/rules"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishPriceRulesPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/sellable"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'sales', 'executive', 'admin']}><FishSellablePage /></RequireFishRole>}
+                              />
+                              {/* P4+ pages land here; until then fall back to the overview. */}
                               <Route path="*" element={<Navigate to="/fish" replace />} />
                             </Routes>
                           </Suspense>

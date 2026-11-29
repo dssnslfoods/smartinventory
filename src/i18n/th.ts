@@ -1,7 +1,8 @@
 // ── Thai UI strings ──────────────────────────────────────────────────────────
 //
 // SRS section 2: all user-facing text lives here. Code comments stay English.
-// Scope so far: the module platform, Fish MRP P1 foundation and P2 lots/pool.
+// Scope so far: the module platform, Fish MRP P1 foundation, P2 lots/pool and
+// P3 pricing.
 // Later phases add their own sections.
 
 export const th = {
@@ -223,6 +224,97 @@ export const th = {
       heldNote:    'ยอด "กันไว้" จะเริ่มมีค่าเมื่อเปิดใช้สิทธิการจอง (เฟส P4)',
       total:       'รวม',
       unitKg:      'กก.',
+    },
+
+    // P3 — Module 2.0 pricing (FR-2.1–2.6)
+    pricing: {
+      title:           'ราคาขาย',
+      subtitle:        'คำขอราคา การอนุมัติ และราคาขายปัจจุบันของแต่ละล็อต',
+      tabPending:      'รออนุมัติ',
+      tabLots:         'ราคาต่อล็อต',
+      tabHistory:      'ประวัติทั้งหมด',
+      rulesLink:       'หลักเกณฑ์ราคา',
+      emptyPending:    'ไม่มีคำขอที่รออนุมัติ',
+      emptyLots:       'ยังไม่มีล็อตใน Pool',
+      emptyHistory:    'ยังไม่มีประวัติราคา',
+      lot:             'ล็อต',
+      species:         'ชนิดปลา',
+      costSnapshot:    'ต้นทุน/กก. ขณะขอ',
+      suggested:       'ราคาแนะนำ/กก.',
+      rule:            'หลักเกณฑ์',
+      noRule:          'ไม่มีหลักเกณฑ์ที่ตรง',
+      requestedAt:     'ขอเมื่อ',
+      currentPrice:    'ราคาปัจจุบัน/กก.',
+      noPrice:         'ยังไม่มีราคา',
+      available:       'พร้อมจัดสรร (กก.)',
+      status:          'สถานะ',
+      source:          'ที่มา',
+      sourceRequest:   'คำขอ',
+      sourceDirect:    'กำหนดโดยตรง',
+      price:           'ราคา/กก. (บาท)',
+      decidedAt:       'ตัดสินเมื่อ',
+      note:            'หมายเหตุ/เหตุผล',
+      margin:          'ส่วนต่างจากต้นทุน',
+      pendingBadge:    'มีคำขอรออนุมัติ',
+
+      actRequest:      'ขอราคา',
+      actApprove:      'อนุมัติ',
+      actReject:       'ปฏิเสธ',
+      actSetPrice:     'กำหนดราคา',
+      actHistory:      'ประวัติ',
+
+      requestTitle:    'ส่งคำขอราคา',
+      requestBody:     'ระบบจะดึงต้นทุน/กก. ของล็อตและคำนวณราคาแนะนำจากหลักเกณฑ์ที่ใช้งานอยู่ แล้วแจ้ง HO Sales และผู้บริหาร',
+      approveTitle:    'อนุมัติราคา',
+      approveNote:     'หมายเหตุ (ไม่บังคับ)',
+      rejectTitle:     'ปฏิเสธคำขอราคา',
+      rejectReason:    'เหตุผลที่ปฏิเสธ',
+      setTitle:        'กำหนดราคาขายโดยตรง',
+      setBody:         'ราคามีผลทันที คำขอที่รออนุมัติและราคาเดิมของล็อตนี้จะถูกแทนที่ และแจ้งฝ่ายจัดซื้อกับ HO Sales',
+      setReason:       'เหตุผล',
+      priceNonNeg:     'ราคาต้องไม่ติดลบ',
+      priceRequired:   'กรุณาระบุราคา',
+      historyTitle:    'ประวัติราคา',
+    },
+
+    // P3 — FR-2.2 price rules
+    rules: {
+      title:       'หลักเกณฑ์ราคา',
+      subtitle:    'ใช้คำนวณราคาแนะนำเมื่อมีคำขอราคา หลักเกณฑ์ของชนิดปลาใช้ก่อนหลักเกณฑ์ทุกชนิด',
+      newRule:     'เพิ่มหลักเกณฑ์',
+      editRule:    'แก้ไขหลักเกณฑ์',
+      name:        'ชื่อหลักเกณฑ์',
+      species:     'ชนิดปลา',
+      allSpecies:  'ทุกชนิดปลา',
+      method:      'วิธีคำนวณ',
+      value:       'ค่า',
+      valuePct:    'เปอร์เซ็นต์ที่บวกเพิ่ม',
+      valueKg:     'บาทที่บวกเพิ่มต่อกก.',
+      validFrom:   'ใช้ได้ตั้งแต่',
+      validTo:     'ถึง (ว่าง = ไม่มีกำหนด)',
+      active:      'ใช้งาน',
+      inactive:    'ปิดใช้งาน',
+      example:     (cost: string, price: string) => `ตัวอย่าง: ต้นทุน ${cost} → ราคาแนะนำ ${price}`,
+      empty:       'ยังไม่มีหลักเกณฑ์ราคา',
+      readOnly:    'คุณดูหลักเกณฑ์ได้อย่างเดียว การแก้ไขทำได้โดย HO Sales ผู้บริหาร หรือผู้ดูแลระบบ',
+      required:    'กรอกชื่อ ค่า และวันที่เริ่มใช้ให้ครบ',
+      valueNonNeg: 'ค่าต้องไม่ติดลบ',
+      datesOrder:  'วันที่สิ้นสุดต้องไม่ก่อนวันที่เริ่ม',
+      deleteTitle: 'ลบหลักเกณฑ์',
+      deleteBody:  'คำขอราคาเดิมที่อ้างอิงหลักเกณฑ์นี้จะยังอยู่ แต่จะไม่แสดงชื่อหลักเกณฑ์ หากต้องการเก็บไว้ให้ปิดใช้งานแทน',
+      delete:      'ลบ',
+      saveFailed:  'บันทึกไม่สำเร็จ ตรวจสอบสิทธิ์และข้อมูลอีกครั้ง',
+      noEnd:       'ไม่มีกำหนด',
+    },
+
+    // P3 — FR-2.4 sellable lots (sales view, no cost)
+    sellable: {
+      title:     'ล็อตที่ขายได้',
+      subtitle:  'ล็อตที่มีราคาอนุมัติแล้วและยังมีปลาพร้อมจัดสรร อัปเดตทันทีเมื่อราคาเปลี่ยน',
+      empty:     'ยังไม่มีล็อตที่ขายได้',
+      price:     'ราคาขาย/กก. (บาท)',
+      approvedAt:'ราคามีผลเมื่อ',
+      updatedAt: (t: string) => `อัปเดตล่าสุด ${t}`,
     },
   },
 } as const;

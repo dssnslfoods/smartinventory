@@ -14,6 +14,7 @@ import { LotForm } from '@/components/fish/LotForm';
 import { draftFromLot, parseDraft, type LotDraft } from '@/components/fish/lotDraft';
 import { Modal, Field, PrimaryButton, SecondaryButton, LotStatusBadge } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { PriceHistory } from '@/components/fish/PriceHistory';
 
 // FR-1.2–1.4 on one lot. Buttons follow SRS 3.2 and the lot's state; the RPCs
 // enforce the same rules, so a stale button only ever earns a Thai error.
@@ -166,6 +167,18 @@ export function FishLotDetailPage() {
               </table>
             </div>
           )}
+        </div>
+      )}
+
+      {lot.status === 'IN_POOL' && (
+        <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
+          <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{th.fish.pricing.historyTitle}</h2>
+            <Link to="/fish/pricing" className="text-xs hover:underline" style={{ color: '#0891b2' }}>{th.fish.pricing.title}</Link>
+          </div>
+          <div className="px-1">
+            <PriceHistory lotId={lot.id} />
+          </div>
         </div>
       )}
 

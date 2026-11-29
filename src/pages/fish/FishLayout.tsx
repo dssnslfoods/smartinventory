@@ -14,6 +14,7 @@ import {
   Truck,
   BarChart2,
   Lock,
+  Store,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useFishNotifications, useFishRole } from '@/hooks/useFishQuery';
@@ -45,8 +46,10 @@ const fishNav: FishNav[] = [
   { path: '/fish/lots',               label: th.fish.lots.title,  icon: Boxes,       roles: ['purchase', 'ho_sales', 'executive', 'admin'] },
   { path: '/fish/pool',               label: th.fish.pool.title,  icon: Fish,        roles: ['purchase', 'ho_sales', 'production', 'executive', 'admin'] },
 
-  // P3+ — routes exist once their phase lands.
-  { path: '/fish/pricing',            label: 'ราคาขาย',            icon: Tag,         roles: ['purchase', 'ho_sales', 'executive', 'admin'], phase: 'P3' },
+  { path: '/fish/pricing',            label: th.fish.pricing.title,  icon: Tag,      roles: ['purchase', 'ho_sales', 'executive', 'admin'] },
+  { path: '/fish/sellable',           label: th.fish.sellable.title, icon: Store,    roles: ['purchase', 'ho_sales', 'sales', 'executive', 'admin'] },
+
+  // P4+ — routes exist once their phase lands.
   { path: '/fish/demands',            label: 'ความต้องการปลา',    icon: ClipboardList, roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'], phase: 'P4' },
   { path: '/fish/allocations',        label: 'สิทธิการจอง',        icon: Handshake,   roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'], phase: 'P4' },
   { path: '/fish/orders',             label: 'ใบสั่งขาย',          icon: ClipboardList, roles: ['sales', 'ho_sales', 'executive', 'admin'], phase: 'P5' },

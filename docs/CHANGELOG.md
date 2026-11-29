@@ -618,3 +618,142 @@ transaction; the setting was not changed.
   production need users at `/admin/modules` before lots can be recorded by
   anyone other than admin
 - Vitest and Playwright are still not set up (carried over from P1)
+
+## SmartFishFlow P3 — Module 2.0 pricing and approval — 2026-11-28
+
+SRS section 9.2 phase P3: FR-2.1–2.6, BR-14, A-16, A-17. Applied to the
+`inventory` project on 2026-11-28 (see "Applied to production" below).
+
+### Database
+
+`supabase/migration_v28.sql`
+
+- `price_rules`: master table, written directly by ho_sales / executive /
+  admin under RLS (species must belong to the same company); `value ≥ 0`,
+  `valid_to ≥ valid_from`
+- `price_requests`: one `PENDING` and one `APPROVED` per lot, enforced by
+  partial unique indexes (BR-14); checks that a `DIRECT` row has no requester
+  and is never pending, an `APPROVED` row has a price and a decision time, a
+  `REJECTED` row has a reason
+- `v_lot_current_price` (invoker, cost roles only) and `v_sellable_lots`
+  (cost-free, through `fn_sellable_lots_rows()`; purchase, ho_sales, sales,
+  executive, admin)
+- RPCs `fn_request_price`, `fn_decide_price`, `fn_set_lot_price`; internal
+  `fn_price_suggestion` (no grant, `current_user` guard)
+- Notifications per SRS 5.8: new request → ho_sales + executive; decision →
+  requester; direct price → purchase + ho_sales
+- `trg_audit` and `trg_set_updated_at` on both tables
+
+Decisions agreed with the project owner:
+
+1. **Rule choice (A-16):** a species rule beats an all-species rule, then the
+   latest `valid_from`, then the newest. Validity uses today in Asia/Bangkok;
+   the chosen `rule_id` is stored on the request
+2. **`/fish/sellable`** is added for sales (no P3 route in SRS section 7)
+3. **Realtime (FR-2.4):** a trigger sends a private Broadcast on
+   `fish:prices:<company_id>` carrying only the lot id. One SELECT policy on
+   `realtime.messages` lets the five sellable-reading roles of that company
+   receive it; there is no INSERT policy, so clients cannot send on it. The
+   page refetches on the signal and polls every 60 s as a fallback
+4. **purchase** reads price rules (no write) and every price request of its
+   company, DIRECT ones included (FR-2.5 over SRS 3.1's "own")
+
+Schema addition to SRS 6.2: `price_requests.decision_note`, which holds the
+reason given to `fn_set_lot_price` and the optional note on an approval
+(`reject_reason` keeps its SRS meaning).
+
+P4 note: `fn_sellable_lots_rows()` computes the balance itself, because
+`fn_pool_balance_rows()` filters to the pool roles and sales is not one. P4
+must subtract held stock in both.
+
+### Frontend
+
+- `/fish/pricing`: pending requests with approve / reject (cost snapshot,
+  suggested price, rule and margin shown); price per lot with request, direct
+  price and history; full history with paging
+- `/fish/pricing/rules`: CRUD for ho_sales / executive / admin, read-only for
+  purchase, with a worked example of each rule
+- `/fish/sellable`: cost-free list for sales, live via the broadcast
+- Lot page shows the lot's price history (FR-2.5)
+- Sidebar: pricing unlocked, "ล็อตที่ขายได้" added; overview marks P3 done
+- `src/hooks/useFishPricing.ts`, `src/components/fish/PriceHistory.tsx`,
+  strings in `src/i18n/th.ts`
+
+### Verified
+
+- `supabase/tests/fish/run.sh`: v27 and v28 each apply twice cleanly;
+  **161 passed, 0 failed** (75 P2 + 86 P3), covering
+  - FR-2.1: snapshot, specific-rule choice, suggested price, duplicate →
+    `E_DUPLICATE_OPEN_REQUEST`, AUCTIONED lot → `E_INVALID_STATE`, only
+    purchase and admin may request
+  - FR-2.2: rule writes allowed for ho_sales / executive, refused for
+    purchase and for another tenant's species; reads per role
+  - FR-2.3: purchase / sales / production / logistics → `E_FORBIDDEN`;
+    approve, reject with reason, decide twice → `E_ALREADY_PROCESSED`; an
+    approval supersedes the previous one, exactly one `APPROVED` remains
+  - FR-2.4: sales sees the price in `v_sellable_lots` and no
+    `price_requests`, `v_lot_current_price` or cost column; production,
+    logistics, another tenant and an inactive user see nothing; a sold-out
+    lot drops out
+  - FR-2.6: DIRECT price supersedes both the pending request and the old
+    price, has no requester, and sales sees it at once; ho_sales cannot use it
+  - FR-2.5: purchase sees the whole lot history including DIRECT
+  - every notification in SRS 5.8 for P3
+  - broadcast: one private message, payload the lot id plus the random `id`
+    that `realtime.send` adds (the stub now mirrors that); sales receives
+    its own company's topic, cannot send, cannot join another company's;
+    production and another tenant receive nothing
+  - direct writes to `price_requests` refused; `anon` reaches nothing
+- The runner now stops on any migration error (it used to filter output in
+  a way that could hide one)
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+- Dev server: the new pages load, signed-out visits redirect to `/login`, no
+  console errors
+
+### Applied to production
+
+v28 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- Structure as designed: RLS on both tables; policies `price_rules_select`,
+  `price_rules_write`, `price_requests_select`, and
+  `fish_prices_broadcast_read` on `realtime.messages` (the first policy on
+  that table); both views `security_invoker=on`; five triggers; both BR-14
+  unique indexes; `anon` holds nothing; `fn_price_suggestion` and
+  `fn_trg_price_broadcast` have no grant; `search_path` pinned on all six
+  new functions. Existing data untouched (2,012 items, 24,416 inventory lots,
+  14 profiles)
+- Rolled-back trial as real users (66 ms; afterwards no lot, rule, request,
+  notification, doc number or trial species remained, and both module
+  toggles were still off): admin requested a price for a 50.00/kg lot and
+  got suggestion 55.00 from the species rule over a newer all-species +10 %
+  rule; duplicate → `E_DUPLICATE_OPEN_REQUEST`; direct UPDATE → `42501`;
+  executive request → `E_FORBIDDEN`; executive approved 58, then set 65
+  directly, leaving history `SUPERSEDED/REQUEST, APPROVED/DIRECT`; the
+  requester got the approval notification and the 4 executives the
+  new-request one; 6 audit rows
+- The sales-side trial (temporarily giving a supervisor the `sales` role
+  inside the rolled-back transaction) timed out twice in the MCP connection
+  and was not retried; the database showed no running or waiting query and
+  nothing left behind. The sales path is covered by the local suite only
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 23 → 27, the four new entries being exactly
+  `fn_request_price`, `fn_decide_price`, `fn_set_lot_price` and
+  `fn_sellable_lots_rows`. No new `search_path` or RLS findings
+
+**Broadcast does not deliver yet on this project.** `realtime.messages` is
+partitioned and has no partitions, so `realtime.send` fails its insert and
+downgrades it to a WARNING (by Supabase's design, and again by
+`fn_trg_price_broadcast`); price decisions are unaffected. Partitions are
+created by the Supabase Realtime service, not by migrations, and none exist
+because Broadcast has never been used here. Until it delivers,
+`/fish/sellable` falls back to its 60 s poll. Check
+`pg_inherits` for `realtime.messages` partitions once a signed-in client
+has joined the channel; if none appear, Realtime needs enabling for the
+project in the Supabase dashboard.
+
+### Not yet done
+
+- Broadcast delivery on production (see above) and a two-browser check
+- No real user holds `purchase`, `ho_sales` or `sales` yet, so only admin
+  and executive can use pricing; SmartFishFlow is still switched off for NSL
+- Vitest and Playwright still not set up

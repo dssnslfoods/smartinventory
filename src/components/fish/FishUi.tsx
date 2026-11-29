@@ -2,6 +2,7 @@ import { X, Loader2, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, Chevro
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
 import type { LotStatus } from '@/hooks/useFishLots';
+import type { PriceReqStatus } from '@/hooks/useFishPricing';
 import { ACCENT, type SortDir } from './fishUiShared';
 
 // ── Shared building blocks for Fish MRP pages ────────────────────────────────
@@ -123,6 +124,21 @@ export function LotStatusBadge({ status }: { status: LotStatus }) {
   return (
     <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', LOT_STATUS_CLS[status])}>
       {th.fish.lotStatus[status]}
+    </span>
+  );
+}
+
+const PRICE_STATUS_CLS: Record<PriceReqStatus, string> = {
+  PENDING:    'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  APPROVED:   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  REJECTED:   'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+  SUPERSEDED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+};
+
+export function PriceStatusBadge({ status }: { status: PriceReqStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', PRICE_STATUS_CLS[status])}>
+      {th.fish.priceReqStatus[status]}
     </span>
   );
 }

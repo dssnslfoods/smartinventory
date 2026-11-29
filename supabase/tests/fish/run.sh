@@ -4,8 +4,9 @@
 #   supabase/tests/fish/run.sh
 #
 # Stubs the Supabase pieces the migrations need (00_stub.sql), applies v12,
-# v13, v14 and v27 (v27 twice, to prove it is idempotent), seeds two tenants
-# with one user per Fish MRP role (01_seed.sql), then runs the phase tests.
+# v13, v14, v27 and v28 (each phase migration twice, to prove it is
+# idempotent), seeds two tenants with one user per Fish MRP role
+# (01_seed.sql), then runs the phase tests.
 # Each test records a row in t_results; the script fails if any row is false.
 # Nothing here touches a real Supabase project.
 #
@@ -29,8 +30,9 @@ createdb -h "$WORK" -p "$PORT" -U postgres fish
 P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@"; }
 
 P -f "$HERE/00_stub.sql"
-for m in v12 v13 v14 v27 v27; do
-  P -f "$ROOT/supabase/migration_$m.sql" 2>&1 | grep -v NOTICE || true
+# NOTICEs are silenced, errors are not: a migration that fails stops the run.
+for m in v12 v13 v14 v27 v27 v28 v28; do
+  PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
 P -f "$HERE/p2_lots.sql" >/dev/null
@@ -49,6 +51,8 @@ if printf '%s' "$B_OUT" | grep -q E_INSUFFICIENT_STOCK; then B_OK=true; else B_O
 P -c "SELECT t_ok('CONCURRENCY second -50 refused', $B_OK)" >/dev/null
 P -c "SELECT t_ok('CONCURRENCY on_hand never negative', sum(qty_kg) = 40, sum(qty_kg)::text)
       FROM pool_ledger WHERE lot_id = '$LOT'" >/dev/null
+
+P -f "$HERE/p3_pricing.sql" >/dev/null
 
 P -c "SELECT n, name, left(detail, 70) AS detail FROM t_results WHERE NOT ok ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")

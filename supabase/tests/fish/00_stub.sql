@@ -23,3 +23,24 @@ CREATE FUNCTION public.update_updated_at() RETURNS TRIGGER LANGUAGE plpgsql AS
 ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated;
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
 GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated;
+
+-- Realtime (v28): the pieces the price broadcast uses. realtime.send mirrors
+-- Supabase's own: it adds a random "id" to the payload unless one is there,
+-- and writes the row. realtime.topic() reads the channel a test "joins".
+CREATE SCHEMA realtime;
+GRANT USAGE ON SCHEMA realtime TO anon, authenticated;
+CREATE TABLE realtime.messages (
+  id UUID DEFAULT gen_random_uuid(), topic TEXT, extension TEXT, payload JSONB,
+  event TEXT, private BOOLEAN, inserted_at TIMESTAMP DEFAULT now());
+ALTER TABLE realtime.messages ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE ON realtime.messages TO anon, authenticated;
+CREATE FUNCTION realtime.topic() RETURNS TEXT LANGUAGE sql STABLE AS
+  $$ SELECT NULLIF(current_setting('realtime.topic', true), '') $$;
+GRANT EXECUTE ON FUNCTION realtime.topic() TO anon, authenticated;
+CREATE FUNCTION realtime.send(payload JSONB, event TEXT, topic TEXT, private BOOLEAN DEFAULT true)
+RETURNS VOID LANGUAGE sql SECURITY DEFINER AS
+  $$ INSERT INTO realtime.messages (topic, extension, payload, event, private)
+     VALUES (topic, 'broadcast',
+             CASE WHEN payload ? 'id' THEN payload
+                  ELSE jsonb_set(payload, '{id}', to_jsonb(gen_random_uuid())) END,
+             event, private) $$;
