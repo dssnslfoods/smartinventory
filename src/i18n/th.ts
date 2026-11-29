@@ -2,7 +2,7 @@
 //
 // SRS section 2: all user-facing text lives here. Code comments stay English.
 // Scope so far: the module platform, Fish MRP P1 foundation, P2 lots/pool,
-// P3 pricing and P4 demands/allocations.
+// P3 pricing, P4 demands/allocations and P5 sales orders.
 // Later phases add their own sections.
 
 export const th = {
@@ -381,6 +381,60 @@ export const th = {
       noSales:       'ยังไม่มีผู้ใช้ที่มีบทบาทฝ่ายขาย',
       demandHint:    'แสดงเฉพาะความต้องการที่ยังเปิดอยู่ ของพนักงานขายและชนิดปลาเดียวกับล็อต',
       back:          'กลับไปรายการสิทธิการจอง',
+    },
+
+    // P5 — Module 4.0 sales orders (FR-4.1–4.5)
+    orders: {
+      title:          'ใบสั่งขาย',
+      subtitleSales:  'สร้างใบสั่งขายจากสิทธิที่คุณยืนยันแล้ว ยืนยันแล้วระบบสร้างใบสั่งผลิตให้อัตโนมัติ',
+      subtitleAll:    'ใบสั่งขายทั้งหมดของบริษัท',
+      newOrder:       'สร้างใบสั่งขาย',
+      soNo:           'เลขที่',
+      customer:       'ลูกค้า',
+      sales:          'พนักงานขาย',
+      orderDate:      'วันที่สั่ง',
+      deliveryDate:   'วันที่ต้องส่ง',
+      address:        'ที่อยู่/ปลายทางจัดส่ง',
+      addressHint:    'เว้นว่างเพื่อใช้ที่อยู่ของลูกค้า',
+      note:           'หมายเหตุ',
+      total:          'ยอดรวม (บาท)',
+      status:         'สถานะ',
+      allStatus:      'ทุกสถานะ',
+      dateFrom:       'ส่งตั้งแต่',
+      dateTo:         'ถึง',
+      empty:          'ยังไม่มีใบสั่งขาย',
+      notFound:       'ไม่พบใบสั่งขายนี้ หรือคุณไม่มีสิทธิ์ดู',
+      back:           'กลับไปรายการใบสั่งขาย',
+      required:       'เลือกลูกค้าและวันที่ต้องส่ง',
+      pickSales:      'สร้างแทนพนักงานขาย',
+      noCustomers:    'ยังไม่มีลูกค้า — เพิ่มที่เมนูลูกค้าก่อน',
+
+      lines:          'รายการปลา',
+      lineNo:         '#',
+      lot:            'ล็อต',
+      species:        'ชนิดปลา',
+      allocation:     'สิทธิการจอง',
+      qty:            'จำนวน (กก.)',
+      price:          'ราคา/กก.',
+      amount:         'จำนวนเงิน',
+      noLines:        'ยังไม่มีรายการ — เพิ่มจากสิทธิที่ยืนยันแล้ว',
+      addLine:        'เพิ่มรายการ',
+      addTitle:       'เพิ่มรายการจากสิทธิที่ยืนยันแล้ว',
+      addHint:        'จำนวนเท่ากับสิทธิการจอง และราคาคือราคาที่อนุมัติล่าสุดของล็อต แก้ไม่ได้',
+      noAllocations:  'ไม่มีสิทธิที่ยืนยันแล้วและยังไม่ได้ผูกใบสั่งขาย',
+      noPrice:        'ยังไม่มีราคาอนุมัติ',
+      priceChanged:   (now: string) => `ราคาปัจจุบัน ${now} — จะใช้ราคานี้เมื่อยืนยัน`,
+      removeLine:     'ลบรายการ',
+
+      actConfirm:     'ยืนยันใบสั่งขาย',
+      actCancel:      'ยกเลิกใบสั่งขาย',
+      confirmTitle:   'ยืนยันใบสั่งขาย',
+      confirmBody:    'ระบบจะใช้ราคาอนุมัติล่าสุดของทุกล็อต คำนวณยอดรวม และสร้างใบสั่งผลิตให้ฝ่ายผลิตทันที แก้ไขรายการไม่ได้อีก',
+      cancelTitle:    'ยกเลิกใบสั่งขาย',
+      cancelBody:     'สิทธิการจองในใบนี้จะถูกยกเลิกและปลาคืนสู่ยอดพร้อมจัดสรร ใบสั่งผลิตที่ยังไม่เริ่มจะถูกยกเลิกด้วย',
+      cancelReason:   'เหตุผลที่ยกเลิก',
+      production:     'ใบสั่งผลิต',
+      confirmedAt:    'ยืนยันเมื่อ',
     },
 
     // P3 — FR-2.4 sellable lots (sales view, no cost)

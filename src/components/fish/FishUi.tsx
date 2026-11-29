@@ -4,6 +4,7 @@ import { th } from '@/i18n/th';
 import type { LotStatus } from '@/hooks/useFishLots';
 import type { PriceReqStatus } from '@/hooks/useFishPricing';
 import type { AllocStatus, DemandStatus } from '@/hooks/useFishAllocations';
+import type { SoStatus } from '@/hooks/useFishOrders';
 import { ACCENT, type SortDir } from './fishUiShared';
 
 // ── Shared building blocks for Fish MRP pages ────────────────────────────────
@@ -170,6 +171,24 @@ export function DemandStatusBadge({ status }: { status: DemandStatus }) {
   return (
     <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', DEMAND_STATUS_CLS[status])}>
       {th.fish.demandStatus[status]}
+    </span>
+  );
+}
+
+const SO_STATUS_CLS: Record<SoStatus, string> = {
+  DRAFT:         'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+  CONFIRMED:     'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  IN_PRODUCTION: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+  READY_TO_SHIP: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300',
+  IN_DELIVERY:   'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
+  DELIVERED:     'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  CANCELLED:     'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+};
+
+export function SoStatusBadge({ status }: { status: SoStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', SO_STATUS_CLS[status])}>
+      {th.fish.soStatus[status]}
     </span>
   );
 }

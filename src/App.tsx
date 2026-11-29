@@ -58,6 +58,9 @@ const FishSellablePage       = lazy(() => import('@/pages/fish/FishSellablePage'
 const FishDemandsPage        = lazy(() => import('@/pages/fish/FishDemandsPage'));
 const FishAllocationsPage    = lazy(() => import('@/pages/fish/FishAllocationsPage'));
 const FishAllocateNewPage    = lazy(() => import('@/pages/fish/FishAllocateNewPage'));
+const FishOrdersPage         = lazy(() => import('@/pages/fish/FishOrdersPage'));
+const FishOrderNewPage       = lazy(() => import('@/pages/fish/FishOrderNewPage'));
+const FishOrderDetailPage    = lazy(() => import('@/pages/fish/FishOrderDetailPage'));
 
 import type { PermissionKey } from '@/types/auth';
 import { ModuleLanding, RequireModule } from '@/components/ModuleGate';
@@ -314,7 +317,20 @@ function App() {
                                 path="/allocations/new"
                                 element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishAllocateNewPage /></RequireFishRole>}
                               />
-                              {/* P5+ pages land here; until then fall back to the overview. */}
+                              {/* P5 — Module 4.0 (SRS section 7) */}
+                              <Route
+                                path="/orders"
+                                element={<RequireFishRole roles={['sales', 'ho_sales', 'executive', 'admin']}><FishOrdersPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/orders/new"
+                                element={<RequireFishRole roles={['sales', 'admin']}><FishOrderNewPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/orders/:id"
+                                element={<RequireFishRole roles={['sales', 'ho_sales', 'executive', 'admin']}><FishOrderDetailPage /></RequireFishRole>}
+                              />
+                              {/* P6+ pages land here; until then fall back to the overview. */}
                               <Route path="*" element={<Navigate to="/fish" replace />} />
                             </Routes>
                           </Suspense>

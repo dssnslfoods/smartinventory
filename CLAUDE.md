@@ -95,7 +95,7 @@ agreed with the project owner; everything else follows the SRS exactly.
 | P2 | Module 1.0 — `auction_lots`, `pool_ledger`, `v_pool_balance`, `/fish/lots`, `/fish/pool` | done (`migration_v27.sql`, applied); tests in `supabase/tests/fish/` |
 | P3 | Module 2.0 — pricing and approval | done (`migration_v28.sql`, applied); adds `/fish/sellable` |
 | P4 | Module 3.0 — demands and allocations | done (`migration_v29.sql`, applied) |
-| P5 | Module 4.0 — sales orders | not started |
+| P5 | Module 4.0 — sales orders | done (`migration_v30.sql`, applied); also creates the D6 tables |
 | P6 | Module 5.0 — production | not started |
 | P7 | Module 6.0 — deliveries | not started |
 | P8 | Module 7.0 — executive dashboard, close-out | not started |
@@ -118,7 +118,7 @@ a throwaway local Postgres 17 cluster plus a stub of `auth.users`,
 `auth.uid()`, `companies` and `user_profiles` is enough to exercise the DDL,
 the RPCs and the policies.
 
-Applied through v29 on the `inventory` project (`abhrghwszegwgkparkgb`).
+Applied through v30 on the `inventory` project (`abhrghwszegwgkparkgb`).
 `supabase/tests/fish/run.sh` builds that throwaway cluster and runs the
 Fish MRP database tests; extend it in each phase.
 Item, warehouse and group codes are unique per company since v23: every

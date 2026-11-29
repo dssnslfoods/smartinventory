@@ -31,7 +31,7 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
@@ -71,6 +71,8 @@ P -c "SELECT t_ok('CONCURRENCY second 60 kg allocation refused', $B_OK)" >/dev/n
 P -c "SELECT t_as('admin')" \
   -c "SELECT t_ok('CONCURRENCY held never exceeds on-hand', held_kg = 60 AND available_kg = 40, held_kg || '/' || available_kg)
       FROM fn_pool_balance_rows() WHERE lot_id = '$CLOT'" >/dev/null
+
+P -f "$HERE/p5_orders.sql" >/dev/null
 
 P -c "SELECT n, name, left(detail, 70) AS detail FROM t_results WHERE NOT ok ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")

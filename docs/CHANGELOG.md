@@ -896,3 +896,120 @@ v29 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
 - No signed-in walkthrough: SmartFishFlow is still off for NSL, and no real
   user holds `sales`, `purchase` or `ho_sales`
 - Vitest and Playwright still not set up
+
+## SmartFishFlow P5 — Module 4.0 sales orders — 2026-11-29
+
+SRS section 9.2 phase P5: FR-4.1–4.5, BR-07, BR-08, BR-11, A-06, A-13.
+Applied to the `inventory` project on 2026-11-29 (see "Applied to production"
+below).
+
+### Database
+
+`supabase/migration_v30.sql`
+
+- `sales_orders` and `sales_order_lines` (D5), RPC-only writes; `SO-YYYYMM-NNNN`
+  per company; `line_amount` generated; one SO line per allocation (unique
+  key); checks for delivery ≥ order date, a confirmation time once
+  confirmed, a reason when cancelled
+- `production_orders` and `production_order_lines` (D6 tables, see decision
+  1) with `PO-YYYYMM-NNNN`, issued ≤ planned
+- RPCs `fn_create_so`, `fn_add_so_line`, `fn_remove_so_line`, `fn_confirm_so`,
+  `fn_cancel_so`; internal `fn_so_for_write` and `fn_lot_approved_price`
+- `fn_confirm_so` re-prices every line from the lot's current approved
+  price, totals the SO, creates the PLANNED production order and its lines
+  in the same transaction, and notifies production (SRS 5.8)
+- `fn_cancel_so` (DRAFT or CONFIRMED, before production starts): the SO's
+  allocations become CANCELLED and return to available, their demands are
+  refreshed, and a PLANNED production order is cancelled (BR-11, A-13)
+- `fn_cancel_allocation` (v29) now refuses an allocation held by a live SO
+  line; cancel the SO instead
+- RLS: SO and lines — sales its own, ho_sales / executive / admin the
+  company's; production orders and lines — production, ho_sales, executive,
+  admin
+
+Decisions agreed with the project owner:
+
+1. **Phase boundary:** P5's definition of done needs the production order
+   (BR-08), so the D6 tables are created here. Issue, output, close,
+   `v_so_for_production` and the `/production` pages remain P6
+2. **Price** is taken when a line is added and again at confirmation, so it
+   is fixed at confirmation; the SO page warns when the two differ
+3. **Ownership:** sales creates SOs for itself; admin may create one for a
+   named sales user, who owns it, and may edit, confirm or cancel any SO of
+   its company
+
+BR-07 checks on a line: allocation CONFIRMED, owned by the SO's owner
+(`E_NOT_OWNER`), on no other SO (`E_INVALID_STATE`), lot has an approved price
+(`E_NO_APPROVED_PRICE`); quantity is the allocation's, never typed in.
+
+### Frontend
+
+- `/fish/orders`: list with search, status filter, delivery-date range,
+  overdue dates in red; the owner column for non-sales roles
+- `/fish/orders/new`: customer, delivery date, address (blank = the
+  customer's), note; admin also picks the sales user
+- `/fish/orders/:id`: header, lines with lot and allocation, add from the
+  owner's confirmed, unbound allocations, remove, confirm, cancel; the
+  production order number and status for roles that can read it
+- Sidebar entry unlocked; overview marks P5 done
+- `src/hooks/useFishOrders.ts`, `SoStatusBadge` in `FishUi.tsx`, strings in
+  `src/i18n/th.ts`
+
+### Verified
+
+- `supabase/tests/fish/run.sh`: v27–v30 each apply twice cleanly;
+  **343 passed, 0 failed** (268 P2–P4 + 75 P5), covering
+  - FR-4.1: numbering, owner and creator, default address, delivery date,
+    role checks, admin creating on behalf
+  - FR-4.2 / BR-07: every refusal above, removal in DRAFT, totals, no
+    changes after confirmation
+  - FR-4.3 / BR-08: empty SO refused, re-pricing at confirmation (80 → 85),
+    total 5,950, one PLANNED PO with matching lines, production notified,
+    confirm twice → `E_ALREADY_PROCESSED`
+  - FR-4.4 / BR-11 / A-13: owner check, reason, allocations back to available,
+    PO cancelled, DRAFT cancel, no cancel once production started, demand back
+    to OPEN
+  - FR-4.5 / SRS 3.1: SO, line, PO and PO-line visibility for every role
+  - admin cannot cancel an allocation an SO holds; direct writes, internal
+    helpers and `anon` all refused; audit includes a line DELETE
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+- Dev server: the three pages load, signed-out visits redirect to `/login`,
+  no console errors
+
+### Applied to production
+
+v30 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- Structure as designed: RLS on all four tables with one SELECT policy each;
+  eight triggers; `authenticated` holds SELECT only; `anon` nothing;
+  `fn_so_for_write` and `fn_lot_approved_price` have no grant; `search_path`
+  pinned; the replaced `fn_cancel_allocation` carries the SO check. Existing
+  data and the 8 Fish roles untouched
+- Rolled-back trial (197 ms; afterwards no lot, allocation, SO, line, PO,
+  price, customer, doc number, audit row or notification remained and the
+  NSL toggle was still off). With no real sales user, the SO, a customer and
+  two CONFIRMED allocations (40 kg, 30 kg) were written as the table owner
+  inside the transaction; admin then drove the real RPCs:
+  - admin `fn_create_so` with no sales user → `E_INVALID_STATE`, naming a
+    non-sales user → `E_NOT_FOUND`; executive create / confirm →
+    `E_FORBIDDEN`
+  - line 1 = 40 × 80 = 3,200; same allocation again → `E_INVALID_STATE`;
+    admin cancelling an allocation the SO holds → `E_INVALID_STATE`
+  - price moved to 85, then confirm → CONFIRMED, total 5,950;
+    `PO-202611-0001` PLANNED with 2 lines / 70 kg; confirm twice →
+    `E_ALREADY_PROCESSED`; direct UPDATE → `42501`
+  - cancel → SO CANCELLED, PO CANCELLED, both allocations CANCELLED, pool
+    held 70 → 0, available 30 → 100; 13 audit rows
+- Not exercised on production: `fn_create_so` succeeding and any call made
+  as a sales user, which need a real sales user. The local suite covers them
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 36 → 41, the five new entries being exactly `fn_create_so`,
+  `fn_add_so_line`, `fn_remove_so_line`, `fn_confirm_so`, `fn_cancel_so`. No
+  new `search_path` or RLS findings
+
+### Not yet done
+
+- P6 must add issue / output / close, `v_so_for_production` and `/production`
+- No signed-in walkthrough (SmartFishFlow is off for NSL; no real `sales`
+  user)
+- Vitest and Playwright still not set up
