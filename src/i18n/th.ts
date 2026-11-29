@@ -1,8 +1,8 @@
 // ── Thai UI strings ──────────────────────────────────────────────────────────
 //
 // SRS section 2: all user-facing text lives here. Code comments stay English.
-// Scope so far: the module platform, Fish MRP P1 foundation, P2 lots/pool and
-// P3 pricing.
+// Scope so far: the module platform, Fish MRP P1 foundation, P2 lots/pool,
+// P3 pricing and P4 demands/allocations.
 // Later phases add their own sections.
 
 export const th = {
@@ -305,6 +305,82 @@ export const th = {
       delete:      'ลบ',
       saveFailed:  'บันทึกไม่สำเร็จ ตรวจสอบสิทธิ์และข้อมูลอีกครั้ง',
       noEnd:       'ไม่มีกำหนด',
+    },
+
+    // P4 — Module 3.0 demands (FR-3.1, FR-3.6)
+    demands: {
+      title:        'ความต้องการปลา',
+      subtitleSales:'บันทึกความต้องการของลูกค้า แล้วรอฝ่าย Allocate จัดสรรสิทธิให้',
+      subtitleAll:  'ความต้องการปลาของฝ่ายขาย และยอดที่จัดสรรแล้ว',
+      newDemand:    'บันทึกความต้องการ',
+      demandNo:     'เลขที่',
+      sales:        'พนักงานขาย',
+      species:      'ชนิดปลา',
+      customer:     'ลูกค้า',
+      noCustomer:   'ไม่ระบุ',
+      qty:          'ต้องการ (กก.)',
+      covered:      'จัดสรรแล้ว (กก.)',
+      remaining:    'ยังขาด (กก.)',
+      neededDate:   'วันที่ต้องการ',
+      status:       'สถานะ',
+      note:         'หมายเหตุ',
+      cancelReason: 'เหตุผลที่ยกเลิก',
+      allStatus:    'ทุกสถานะ',
+      empty:        'ยังไม่มีความต้องการปลา',
+      actAllocate:  'Allocate',
+      actCancel:    'ยกเลิก',
+      cancelTitle:  'ยกเลิกความต้องการ',
+      cancelBody:   'สิทธิการจองที่จัดสรรให้ความต้องการนี้แล้วจะยังอยู่ตามเดิม',
+      required:     'กรอกชนิดปลา จำนวน และวันที่ต้องการให้ครบ',
+      qtyPositive:  'จำนวนต้องมากกว่า 0',
+      noSpecies:    'ยังไม่มีชนิดปลาที่ใช้งาน',
+    },
+
+    // P4 — Module 3.0 allocations (FR-3.2–3.5)
+    allocations: {
+      title:         'สิทธิการจอง',
+      subtitleSales: 'สิทธิที่ได้รับ Allocate — ยืนยันเพื่อจองปลา หรือปฏิเสธพร้อมเหตุผล',
+      subtitleAll:   'การ Allocate ปลาให้พนักงานขาย และสถานะการยืนยัน',
+      newAllocation: 'Allocate สิทธิ',
+      allocationNo:  'เลขที่',
+      lot:           'ล็อต',
+      species:       'ชนิดปลา',
+      sales:         'พนักงานขาย',
+      demand:        'อ้างอิงความต้องการ',
+      noDemand:      'ไม่อ้างอิง',
+      qty:           'จำนวน (กก.)',
+      price:         'ราคาขาย/กก.',
+      status:        'สถานะ',
+      allocatedBy:   'ผู้ Allocate',
+      allocatedAt:   'Allocate เมื่อ',
+      expiresAt:     'หมดอายุ',
+      noExpiry:      'ไม่หมดอายุ',
+      reason:        'เหตุผล',
+      allStatus:     'ทุกสถานะ',
+      pendingMine:   'รอคุณยืนยัน',
+      empty:         'ยังไม่มีสิทธิการจอง',
+      emptyPending:  'ไม่มีสิทธิที่รอยืนยัน',
+      actConfirm:    'ยืนยันรับสิทธิ',
+      actReject:     'ปฏิเสธ',
+      actCancel:     'ยกเลิกสิทธิ',
+      actExpire:     'ตรวจสิทธิหมดอายุ',
+      expired:       (n: number) => `เปลี่ยนเป็นหมดอายุ ${n} รายการ`,
+      confirmTitle:  'ยืนยันรับสิทธิการจอง',
+      confirmBody:   'เมื่อยืนยันแล้วปลาจำนวนนี้จะถูกจองไว้ให้คุณ และนำไปออกใบสั่งขายได้',
+      rejectTitle:   'ปฏิเสธสิทธิการจอง',
+      rejectBody:    'ปลาจะกลับสู่ยอดพร้อมจัดสรร และแจ้งผู้ Allocate',
+      cancelTitle:   'ยกเลิกสิทธิการจอง',
+      cancelBody:    'ยกเลิกได้จนกว่าจะเบิกปลา ปลาจะกลับสู่ยอดพร้อมจัดสรร',
+      notAllocator:  'บทบาทของคุณยังไม่ได้รับสิทธิ Allocate (ตั้งค่าที่ allocator_roles)',
+      pickLot:       'เลือกล็อต',
+      pickSales:     'เลือกพนักงานขาย',
+      available:     (kg: string) => `พร้อมจัดสรร ${kg} กก.`,
+      overAvailable: 'จำนวนเกินยอดพร้อมจัดสรรของล็อต',
+      required:      'เลือกล็อต พนักงานขาย และระบุจำนวน',
+      noLots:        'ไม่มีล็อตที่มีปลาพร้อมจัดสรร',
+      noSales:       'ยังไม่มีผู้ใช้ที่มีบทบาทฝ่ายขาย',
+      demandHint:    'แสดงเฉพาะความต้องการที่ยังเปิดอยู่ ของพนักงานขายและชนิดปลาเดียวกับล็อต',
+      back:          'กลับไปรายการสิทธิการจอง',
     },
 
     // P3 — FR-2.4 sellable lots (sales view, no cost)

@@ -4,7 +4,7 @@
 #   supabase/tests/fish/run.sh
 #
 # Stubs the Supabase pieces the migrations need (00_stub.sql), applies v12,
-# v13, v14, v27 and v28 (each phase migration twice, to prove it is
+# v13, v14 and every phase migration (each twice, to prove it is
 # idempotent), seeds two tenants with one user per Fish MRP role
 # (01_seed.sql), then runs the phase tests.
 # Each test records a row in t_results; the script fails if any row is false.
@@ -31,7 +31,7 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
@@ -53,6 +53,24 @@ P -c "SELECT t_ok('CONCURRENCY on_hand never negative', sum(qty_kg) = 40, sum(qt
       FROM pool_ledger WHERE lot_id = '$LOT'" >/dev/null
 
 P -f "$HERE/p3_pricing.sql" >/dev/null
+P -f "$HERE/p4_allocations.sql" >/dev/null
+
+# Concurrency (P4 DoD, BR-03): two allocators each allocate 60 kg of a lot
+# holding 100 kg. A holds the lot lock for 2 s; B must wait, then fail with
+# E_INSUFFICIENT_STOCK, so the two never exceed available_kg together.
+CLOT=$(P -At -c "SELECT id FROM auction_lots WHERE source_name = 'p4-concurrency'")
+SALES=10000000-0000-0000-0000-000000000003
+P -At -c "SET ROLE authenticated" -c "SELECT t_as('ho_sales')" \
+  -c "BEGIN; SELECT fn_allocate('$CLOT', '$SALES', 60); SELECT pg_sleep(2); COMMIT;" >/dev/null &
+sleep 0.5
+B_OUT=$(P -At -c "SET ROLE authenticated" -c "SELECT t_as('purchase')" \
+  -c "SELECT fn_allocate('$CLOT', '$SALES', 60)" 2>&1 || true)
+wait
+if printf '%s' "$B_OUT" | grep -q E_INSUFFICIENT_STOCK; then B_OK=true; else B_OK=false; fi
+P -c "SELECT t_ok('CONCURRENCY second 60 kg allocation refused', $B_OK)" >/dev/null
+P -c "SELECT t_as('admin')" \
+  -c "SELECT t_ok('CONCURRENCY held never exceeds on-hand', held_kg = 60 AND available_kg = 40, held_kg || '/' || available_kg)
+      FROM fn_pool_balance_rows() WHERE lot_id = '$CLOT'" >/dev/null
 
 P -c "SELECT n, name, left(detail, 70) AS detail FROM t_results WHERE NOT ok ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")

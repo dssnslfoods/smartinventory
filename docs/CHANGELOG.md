@@ -757,3 +757,142 @@ project in the Supabase dashboard.
 - No real user holds `purchase`, `ho_sales` or `sales` yet, so only admin
   and executive can use pricing; SmartFishFlow is still switched off for NSL
 - Vitest and Playwright still not set up
+
+## SmartFishFlow P4 — Module 3.0 demands and allocations — 2026-11-29
+
+SRS section 9.2 phase P4: FR-3.1–3.6, BR-02–BR-06, A-01–A-03, A-15. Applied
+to the `inventory` project on 2026-11-29 (see "Applied to production" below).
+
+### Database
+
+`supabase/migration_v29.sql`
+
+- `fish_demands` and `allocations` (D4), RPC-only writes; numbers per company
+  (`DMD-…`, `ALC-…`); checks for issued ≤ qty, a confirmation time on
+  CONFIRMED/CONSUMED and a reason on CANCELLED
+- Held stock (BR-02/BR-04): `fn_pool_balance_rows()` and
+  `fn_sellable_lots_rows()` now subtract Σ(qty − issued) of allocations that
+  are CONFIRMED, or ALLOCATED and not past expiry. Column lists unchanged
+- RPCs `fn_create_demand` (sales), `fn_allocate` (allocator roles + admin),
+  `fn_confirm_allocation` / `fn_reject_allocation` (owning sales user),
+  `fn_cancel_allocation` (admin, before issue), `fn_expire_allocations`,
+  plus the added `fn_cancel_demand`
+- `fn_allocate` locks the lot row, so allocations of one lot are serialised
+  and can never together exceed `available_kg` (BR-03)
+- `v_user_directory` (SRS 6.3) and `v_allocations` (allocations with lot,
+  species, approved price and names; same row rules as the table; no cost),
+  both through SECURITY DEFINER row functions behind invoker views
+- Notifications per SRS 5.8: allocation → the sales user; confirm / reject →
+  the allocator
+- RLS: purchase / ho_sales / executive / admin read the company's demands and
+  allocations, sales its own; production and logistics none
+
+Decisions agreed with the project owner:
+
+1. **Demand status** follows its allocations: FULFILLED once the counting
+   allocations reach the quantity, back to OPEN if a reject, cancel or expiry
+   takes it below. `fn_cancel_demand` (owner or admin, OPEN only, reason
+   required) is added; it leaves the demand's allocations alone
+2. **Allocation against a demand** must match its species and sales user,
+   and the demand must be OPEN. Over-allocating a demand is allowed; only the
+   lot's `available_kg` limits quantity
+3. **Expiry is lazy** (A-15; `pg_cron` is available but not installed): past
+   `expires_at` an ALLOCATED row stops holding stock at once, confirm /
+   reject raise `E_EXPIRED`, allocation RPCs mark stale rows EXPIRED before
+   acting, and admin can run `fn_expire_allocations()`. Called with no JWT
+   (a future scheduler) it sweeps every company
+
+Allocator roles come from `app_settings.allocator_roles`, defaulting to
+`ho_sales`, `purchase` when the setting is missing (A-01); admin always.
+
+Notes for later phases:
+
+- P5 must stop `fn_cancel_allocation` on an allocation that an SO line holds
+- `fish_demands.sales_user_id` and `allocations.sales_user_id` reference
+  `auth.users` with `ON DELETE RESTRICT`: deleting a user who has demands or
+  allocations fails. Deactivate such users instead
+
+Found while testing — not changed: the P1 tables `fish_species`,
+`customers` and `app_settings` have no `DEFAULT get_my_company_id()` on
+`company_id` (CLAUDE.md asks for one on new tenant tables). The UI always
+sends `company_id`, so nothing is broken, but a direct insert without it
+fails RLS. A small additive migration could add the defaults.
+
+### Frontend
+
+- `/fish/demands`: sales records and cancels its own demands; others see all
+  with covered and remaining kg, overdue dates in red, and allocators get an
+  "Allocate" button per open demand
+- `/fish/allocations`: sales gets large confirm / reject cards for what is
+  waiting on it, then its full list; others see the company's with filters;
+  admin can cancel and run expiry
+- `/fish/allocations/new`: lot (only with stock available), sales user,
+  matching open demand and quantity, with the lot's available kg shown;
+  pre-filled from `?demand=`
+- Sidebar entries unlocked; overview marks P4 done
+- `src/hooks/useFishAllocations.ts`, status badges in `FishUi.tsx`, strings
+  in `src/i18n/th.ts`
+
+### Verified
+
+- `supabase/tests/fish/run.sh`: v27, v28, v29 each apply twice cleanly;
+  **268 passed, 0 failed** (161 P2–P3 + 107 P4), covering
+  - FR-3.1: numbering, validation, sales-only, RLS per role
+  - FR-3.2: allocator roles (and the setting), over-available →
+    `E_INSUFFICIENT_STOCK`, receiver must be a sales user, demand matching,
+    held stock visible at once in `v_pool_balance` and `v_sellable_lots`
+  - FR-3.3: `E_NOT_OWNER` for sales B, confirm, confirm twice →
+    `E_ALREADY_PROCESSED`, reject with reason, notifications both ways
+  - FR-3.4: balances after every transition; held stock cannot be adjusted
+    away
+  - FR-3.5: admin cancel returns stock; lazy expiry, `E_EXPIRED`, admin and
+    scheduler sweeps, stale rows marked by `fn_allocate`
+  - demand OPEN ↔ FULFILLED transitions; `fn_cancel_demand` rules
+  - views: sales sees its own with lot and price, no cost column; directory
+    for allocators only; production, logistics, another tenant and an
+    inactive user see nothing
+  - **concurrency (P4 DoD):** two allocators each take 60 kg of a 100 kg lot
+    at once; the second waits for the lock and fails with
+    `E_INSUFFICIENT_STOCK`, leaving held 60 / available 40
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+- Dev server: the three pages load, signed-out visits redirect to `/login`,
+  no console errors
+
+### Applied to production
+
+v29 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- Structure as designed: RLS on both tables with one SELECT policy each; all
+  four views (`v_allocations`, `v_user_directory`, and the redefined
+  `v_pool_balance`, `v_sellable_lots`) still `security_invoker=on`; four
+  triggers; `authenticated` holds SELECT only; `anon` nothing; the four
+  internal helpers have no grant; `search_path` pinned on all 15 functions
+  created or replaced. Existing data and the 8 Fish roles untouched
+- Rolled-back trial (149 ms; afterwards no lot, allocation, demand, price,
+  doc number, audit row or trial species remained and the NSL toggle was
+  still off). No real user holds `sales`, and changing role tables on
+  production timed out during the v28 trial, so one allocation row was
+  written as the table owner inside the transaction instead:
+  - admin allocating to a non-sales user → `E_NOT_FOUND`; admin creating a
+    demand → `E_FORBIDDEN`; executive allocating or running expiry →
+    `E_FORBIDDEN`; admin expiry → 0 rows
+  - with 30 kg allocated on a 100 kg lot: `v_pool_balance` 100 / 30 / 70,
+    `v_sellable_lots` 70, `v_allocations` returns the row with names and
+    price; adjusting 71 kg off → `E_INSUFFICIENT_STOCK`; direct UPDATE →
+    `42501`; admin confirm → `E_FORBIDDEN` (sales only)
+  - admin cancel → CANCELLED, stock back to 0 held / 100 available; cancel
+    again → `E_ALREADY_PROCESSED`; audit rows written
+  - `v_user_directory` lists the 8 Fish users for admin
+- Not exercised on production: the sales-side paths (create demand,
+  confirm, reject, E_NOT_OWNER) and `fn_allocate` succeeding, which all need
+  a real sales user. The local suite covers them
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 27 → 36, the nine new entries being exactly the seven
+  client RPCs plus `fn_allocation_rows` and `fn_user_directory_rows`. No new
+  `search_path` or RLS findings
+
+### Not yet done
+
+- No signed-in walkthrough: SmartFishFlow is still off for NSL, and no real
+  user holds `sales`, `purchase` or `ho_sales`
+- Vitest and Playwright still not set up

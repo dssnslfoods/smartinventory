@@ -55,6 +55,9 @@ const FishPoolPage           = lazy(() => import('@/pages/fish/FishPoolPage'));
 const FishPricingPage        = lazy(() => import('@/pages/fish/FishPricingPage'));
 const FishPriceRulesPage     = lazy(() => import('@/pages/fish/FishPriceRulesPage'));
 const FishSellablePage       = lazy(() => import('@/pages/fish/FishSellablePage'));
+const FishDemandsPage        = lazy(() => import('@/pages/fish/FishDemandsPage'));
+const FishAllocationsPage    = lazy(() => import('@/pages/fish/FishAllocationsPage'));
+const FishAllocateNewPage    = lazy(() => import('@/pages/fish/FishAllocateNewPage'));
 
 import type { PermissionKey } from '@/types/auth';
 import { ModuleLanding, RequireModule } from '@/components/ModuleGate';
@@ -298,7 +301,20 @@ function App() {
                                 path="/sellable"
                                 element={<RequireFishRole roles={['purchase', 'ho_sales', 'sales', 'executive', 'admin']}><FishSellablePage /></RequireFishRole>}
                               />
-                              {/* P4+ pages land here; until then fall back to the overview. */}
+                              {/* P4 — Module 3.0 (SRS section 7). /allocations/new checks allocator_roles itself. */}
+                              <Route
+                                path="/demands"
+                                element={<RequireFishRole roles={['sales', 'purchase', 'ho_sales', 'executive', 'admin']}><FishDemandsPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/allocations"
+                                element={<RequireFishRole roles={['sales', 'purchase', 'ho_sales', 'executive', 'admin']}><FishAllocationsPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/allocations/new"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishAllocateNewPage /></RequireFishRole>}
+                              />
+                              {/* P5+ pages land here; until then fall back to the overview. */}
                               <Route path="*" element={<Navigate to="/fish" replace />} />
                             </Routes>
                           </Suspense>

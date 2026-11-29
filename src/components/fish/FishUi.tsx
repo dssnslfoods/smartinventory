@@ -3,6 +3,7 @@ import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
 import type { LotStatus } from '@/hooks/useFishLots';
 import type { PriceReqStatus } from '@/hooks/useFishPricing';
+import type { AllocStatus, DemandStatus } from '@/hooks/useFishAllocations';
 import { ACCENT, type SortDir } from './fishUiShared';
 
 // ── Shared building blocks for Fish MRP pages ────────────────────────────────
@@ -139,6 +140,36 @@ export function PriceStatusBadge({ status }: { status: PriceReqStatus }) {
   return (
     <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', PRICE_STATUS_CLS[status])}>
       {th.fish.priceReqStatus[status]}
+    </span>
+  );
+}
+
+const ALLOC_STATUS_CLS: Record<AllocStatus, string> = {
+  ALLOCATED: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  CONFIRMED: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  CONSUMED:  'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+  CANCELLED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  EXPIRED:   'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+};
+
+export function AllocStatusBadge({ status }: { status: AllocStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', ALLOC_STATUS_CLS[status])}>
+      {th.fish.allocStatus[status]}
+    </span>
+  );
+}
+
+const DEMAND_STATUS_CLS: Record<DemandStatus, string> = {
+  OPEN:      'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  FULFILLED: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  CANCELLED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+};
+
+export function DemandStatusBadge({ status }: { status: DemandStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', DEMAND_STATUS_CLS[status])}>
+      {th.fish.demandStatus[status]}
     </span>
   );
 }

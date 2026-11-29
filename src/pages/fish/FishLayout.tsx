@@ -49,9 +49,10 @@ const fishNav: FishNav[] = [
   { path: '/fish/pricing',            label: th.fish.pricing.title,  icon: Tag,      roles: ['purchase', 'ho_sales', 'executive', 'admin'] },
   { path: '/fish/sellable',           label: th.fish.sellable.title, icon: Store,    roles: ['purchase', 'ho_sales', 'sales', 'executive', 'admin'] },
 
-  // P4+ — routes exist once their phase lands.
-  { path: '/fish/demands',            label: 'ความต้องการปลา',    icon: ClipboardList, roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'], phase: 'P4' },
-  { path: '/fish/allocations',        label: 'สิทธิการจอง',        icon: Handshake,   roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'], phase: 'P4' },
+  { path: '/fish/demands',            label: th.fish.demands.title,     icon: ClipboardList, roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'] },
+  { path: '/fish/allocations',        label: th.fish.allocations.title, icon: Handshake,     roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'] },
+
+  // P5+ — routes exist once their phase lands.
   { path: '/fish/orders',             label: 'ใบสั่งขาย',          icon: ClipboardList, roles: ['sales', 'ho_sales', 'executive', 'admin'], phase: 'P5' },
   { path: '/fish/production',         label: 'ใบสั่งผลิต',         icon: Factory,     roles: ['production', 'ho_sales', 'executive', 'admin'], phase: 'P6' },
   { path: '/fish/deliveries',         label: 'การขนส่ง',           icon: Truck,       roles: ['logistics', 'ho_sales', 'executive', 'admin', 'sales'], phase: 'P7' },

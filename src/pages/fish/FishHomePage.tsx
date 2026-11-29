@@ -11,7 +11,7 @@ const PHASES: { id: string; scope: string; done: boolean }[] = [
   { id: 'P1', scope: 'พื้นฐาน: สิทธิ์, ข้อมูลหลัก, เลขที่เอกสาร, Audit, แจ้งเตือน', done: true  },
   { id: 'P2', scope: 'โมดูล 1.0 ล็อตปลาประมูลและต้นทุน, Pool ปลากลาง',             done: true  },
   { id: 'P3', scope: 'โมดูล 2.0 กำหนดราคาขายและอนุมัติ',                            done: true  },
-  { id: 'P4', scope: 'โมดูล 3.0 ความต้องการปลาและสิทธิการจอง',                      done: false },
+  { id: 'P4', scope: 'โมดูล 3.0 ความต้องการปลาและสิทธิการจอง',                      done: true  },
   { id: 'P5', scope: 'โมดูล 4.0 ใบสั่งขาย (SO)',                                     done: false },
   { id: 'P6', scope: 'โมดูล 5.0 ผลิตและเบิกปลา',                                     done: false },
   { id: 'P7', scope: 'โมดูล 6.0 ขนส่งและใบจัดส่ง',                                   done: false },
