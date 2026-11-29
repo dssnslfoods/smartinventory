@@ -1,0 +1,237 @@
+import { useEffect, useMemo } from 'react';
+import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { supabase } from '@/lib/supabase';
+import { useAuthStore } from '@/stores/authStore';
+
+// ── Fish MRP P7: Module 6.0 deliveries (migration_v32) ───────────────────────
+//
+// deliveries / delivery_events follow RLS: logistics, ho_sales, executive,
+// admin see the company's, sales the deliveries of its own SOs.
+// v_so_for_delivery adds customer, address and lines without price or cost.
+// Every change is an RPC; the proof photo goes to a private bucket.
+
+export type DeliveryStatus = 'PLANNED' | 'DISPATCHED' | 'IN_TRANSIT' | 'DELIVERED' | 'FAILED';
+
+export interface Delivery {
+  id:            string;
+  company_id:    string;
+  delivery_no:   string;
+  so_id:         string;
+  route_name:    string | null;
+  vehicle_plate: string | null;
+  driver_name:   string | null;
+  stop_seq:      number | null;
+  planned_date:  string;
+  status:        DeliveryStatus;
+  dispatched_at: string | null;
+  delivered_at:  string | null;
+  received_by:   string | null;
+  fail_reason:   string | null;
+  proof_path:    string | null;
+  created_at:    string;
+}
+
+export interface DeliveryEvent {
+  id:          string;
+  delivery_id: string;
+  status:      DeliveryStatus;
+  note:        string | null;
+  event_at:    string;
+}
+
+interface SoDeliveryRow {
+  so_id:            string;
+  so_no:            string;
+  so_status:        'READY_TO_SHIP' | 'IN_DELIVERY' | 'DELIVERED';
+  customer_name:    string;
+  contact_name:     string | null;
+  phone:            string | null;
+  delivery_address: string | null;
+  delivery_date:    string;
+  so_note:          string | null;
+  so_line_id:       string;
+  line_no:          number;
+  species:          string;
+  lot_no:           string;
+  ordered_qty_kg:   number;
+  output_qty_kg:    number | null;
+  output_note:      string | null;
+}
+
+export interface SoForDelivery extends Omit<SoDeliveryRow,
+  'so_line_id' | 'line_no' | 'species' | 'lot_no' | 'ordered_qty_kg' | 'output_qty_kg' | 'output_note'> {
+  lines: SoDeliveryRow[];
+}
+
+const KEY = ['fish', 'deliveries'] as const;
+
+export const PROOF_BUCKET = 'delivery-proof';
+export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
+const PROOF_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
+
+/** Mirrors the bucket's own limits, so a bad file is caught before upload. */
+export function isValidProof(f: Pick<File, 'type' | 'size'>): boolean {
+  return f.type in PROOF_EXT && f.size <= PROOF_MAX_BYTES;
+}
+
+// ── Reads ─────────────────────────────────────────────────────────────────────
+
+/** FR-6.3 — live status: postgres_changes under the table's RLS. */
+export function useDeliveryFeed() {
+  const qc = useQueryClient();
+  const companyId = useAuthStore(s => s.profile?.company_id ?? null);
+  useEffect(() => {
+    if (!companyId) return;
+    // A fresh topic per mount: callbacks cannot be added to a joined channel.
+    const channel = supabase
+      .channel(`fish-deliveries-${crypto.randomUUID()}`)
+      .on('postgres_changes',
+        { event: '*', schema: 'public', table: 'deliveries', filter: `company_id=eq.${companyId}` },
+        () => {
+          qc.invalidateQueries({ queryKey: KEY });
+          qc.invalidateQueries({ queryKey: ['fish', 'orders'] });
+        })
+      .subscribe();
+    return () => { supabase.removeChannel(channel); };
+  }, [companyId, qc]);
+}
+
+export function useDeliveries() {
+  return useQuery({
+    queryKey: [...KEY, 'list'],
+    refetchInterval: 60_000,            // fallback when the socket drops
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('deliveries').select('*').order('planned_date', { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as Delivery[];
+    },
+  });
+}
+
+export function useDeliveryEvents(id: string | undefined) {
+  return useQuery({
+    queryKey: [...KEY, 'events', id],
+    enabled: !!id,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('delivery_events').select('*').eq('delivery_id', id!).order('event_at');
+      if (error) throw error;
+      return (data ?? []) as DeliveryEvent[];
+    },
+  });
+}
+
+/** v_so_for_delivery grouped per SO. */
+export function useSosForDelivery() {
+  const q = useQuery({
+    queryKey: [...KEY, 'sos'],
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from('v_so_for_delivery').select('*').order('line_no');
+      if (error) throw error;
+      return (data ?? []).map(r => {
+        const x = r as SoDeliveryRow;
+        return {
+          ...x,
+          ordered_qty_kg: Number(x.ordered_qty_kg),
+          output_qty_kg: x.output_qty_kg === null ? null : Number(x.output_qty_kg),
+        };
+      });
+    },
+  });
+  const sos = useMemo(() => {
+    const m = new Map<string, SoForDelivery>();
+    for (const r of q.data ?? []) {
+      const so = m.get(r.so_id);
+      if (so) so.lines.push(r);
+      else m.set(r.so_id, {
+        so_id: r.so_id, so_no: r.so_no, so_status: r.so_status, customer_name: r.customer_name,
+        contact_name: r.contact_name, phone: r.phone, delivery_address: r.delivery_address,
+        delivery_date: r.delivery_date, so_note: r.so_note, lines: [r],
+      });
+    }
+    return m;
+  }, [q.data]);
+  return { ...q, sos };
+}
+
+/** Short-lived link to a private proof photo. */
+export async function proofUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from(PROOF_BUCKET).createSignedUrl(path, 120);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+// ── Writes ────────────────────────────────────────────────────────────────────
+
+function useDeliveryMutation<TVars, TResult = void>(fn: (vars: TVars) => Promise<TResult>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: fn,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+      qc.invalidateQueries({ queryKey: ['fish', 'orders'] });
+    },
+  });
+}
+
+export interface PlanInput {
+  planned_date:  string;
+  route_name:    string;
+  vehicle_plate: string;
+  driver_name:   string;
+  stop_seq:      number | null;
+}
+
+/** FR-6.1 plan a new delivery, or correct one that is still PLANNED. */
+export function useSavePlan() {
+  return useDeliveryMutation(async (v: PlanInput & { soId?: string; deliveryId?: string }) => {
+    const plan = {
+      p_planned_date: v.planned_date, p_route_name: v.route_name,
+      p_vehicle_plate: v.vehicle_plate, p_driver_name: v.driver_name, p_stop_seq: v.stop_seq,
+    };
+    const { data, error } = v.deliveryId
+      ? await supabase.rpc('fn_update_delivery_plan', { p_delivery_id: v.deliveryId, ...plan })
+      : await supabase.rpc('fn_plan_delivery', { p_so_id: v.soId, ...plan });
+    if (error) throw error;
+    return data as Delivery;
+  });
+}
+
+/** FR-6.3 */
+export function useUpdateDeliveryStatus() {
+  return useDeliveryMutation(async (v: { id: string; status: 'DISPATCHED' | 'IN_TRANSIT'; note: string }) => {
+    const { error } = await supabase.rpc('fn_update_delivery_status', {
+      p_delivery_id: v.id, p_status: v.status, p_note: v.note,
+    });
+    if (error) throw error;
+  });
+}
+
+/** Thrown when the photo itself could not be stored, so the UI can say so. */
+export class ProofUploadError extends Error {}
+
+/** FR-6.4 — uploads the photo first, then confirms with its path. */
+export function useConfirmDelivery() {
+  return useDeliveryMutation(async (v: { delivery: Delivery; received_by: string; proof: File | null }) => {
+    let path: string | null = null;
+    if (v.proof) {
+      path = `${v.delivery.company_id}/${v.delivery.id}/${crypto.randomUUID()}.${PROOF_EXT[v.proof.type]}`;
+      const up = await supabase.storage.from(PROOF_BUCKET).upload(path, v.proof, { contentType: v.proof.type });
+      if (up.error) throw new ProofUploadError(up.error.message);
+    }
+    const { error } = await supabase.rpc('fn_confirm_delivery', {
+      p_delivery_id: v.delivery.id, p_received_by: v.received_by, p_proof_path: path,
+    });
+    if (error) throw error;
+  });
+}
+
+/** FR-6.4 */
+export function useFailDelivery() {
+  return useDeliveryMutation(async (v: { id: string; reason: string }) => {
+    const { error } = await supabase.rpc('fn_fail_delivery', { p_delivery_id: v.id, p_reason: v.reason });
+    if (error) throw error;
+  });
+}

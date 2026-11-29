@@ -1109,3 +1109,93 @@ v31 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
 - The tablet layout has not been seen signed in (SmartFishFlow is off for
   NSL; no real `production` user)
 - Vitest and Playwright still not set up
+
+## SmartFishFlow P7 — Module 6.0 deliveries — 2026-11-29
+
+SRS section 9.2 phase P7: FR-6.1–6.4, BR-10. Applied to the `inventory`
+project on 2026-11-29 (see "Applied to production" below).
+
+### Database
+
+`supabase/migration_v32.sql`
+
+- `deliveries` and `delivery_events` (D7), RPC-only writes; one delivery that
+  has not FAILED per SO (BR-10, partial unique index + SO row lock)
+- `v_so_for_delivery`: customer, address, lines with ordered and output
+  weight; no price or cost. logistics, ho_sales, executive, admin, and sales
+  for its own SOs
+- `fn_plan_delivery`, `fn_update_delivery_status` (PLANNED → DISPATCHED →
+  IN_TRANSIT), `fn_confirm_delivery`, `fn_fail_delivery`, and the added
+  `fn_update_delivery_plan`; every status change writes a `delivery_events`
+  row; SO follows (IN_DELIVERY / DELIVERED / back to READY_TO_SHIP); the
+  sales user is notified of success and failure (SRS 5.8)
+- Private Storage bucket `delivery-proof` (JPG / PNG / WebP, 5 MB) with a
+  SELECT and an INSERT policy on `storage.objects`, the first on this project.
+  `fn_confirm_delivery` accepts a proof path only if that photo was really
+  uploaded for that delivery
+- `deliveries` joins the `supabase_realtime` publication (FR-6.3)
+
+Decisions agreed with the project owner:
+
+1. **Delivery note** shows the production output, with the ordered quantity
+   beside it; the SO amount is untouched
+2. **`fn_update_delivery_plan`** is added: logistics / admin correct a
+   delivery while PLANNED. Without it a wrong plan would block the SO (BR-10)
+3. **Proof photos** are visible to whoever can see the delivery; logistics
+   and admin upload while IN_TRANSIT; nobody replaces or deletes
+
+Known limit: a photo uploaded just before a failed confirmation stays in the
+bucket unreferenced, because nobody may delete.
+
+### Frontend
+
+- `/fish/deliveries`: SOs waiting for a plan, then every delivery with search,
+  status and date filters, sorting and paging; live through `postgres_changes`,
+  60 s poll as fallback
+- `/fish/deliveries/:id`: large next-step buttons, plan edit, confirm with
+  receiver and photo, fail with reason, timeline, proof viewer
+- `/fish/deliveries/:id/print`: fixed A4 sheets (794 × 1123, `@page` margin 0)
+  outside the module shell, 14 lines a sheet
+- Sidebar entry unlocked; overview marks P7 done
+
+### Verified
+
+- `supabase/tests/fish/run.sh`: v27–v32 each apply twice cleanly;
+  **498 passed, 0 failed** (404 P2–P6 + 94 P7): planning, the full status
+  chain and every skipped step refused, fail and re-plan, confirm, SO
+  transitions, events, notifications, table / view / photo visibility for every
+  role, photo upload rules, and a two-session planning race
+- Delivery note rendered in the browser with sample data: both sheets
+  794 × 1123 without overflow, no price or cost
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+
+### Applied to production
+
+v32 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- Structure as designed: RLS and one SELECT policy on each table, four
+  triggers, invoker view without price or cost, `anon` nothing,
+  `fn_delivery_for_write` without a grant, `search_path` pinned on all seven
+  functions; bucket `delivery-proof` private, 5 MB, three image types, with its
+  two policies; `deliveries` the only table in `supabase_realtime`. Existing
+  data untouched
+- Rolled-back trial (217 ms; nothing remained and the NSL toggle was still
+  off), admin driving the real RPCs and the real `storage.objects` policies,
+  with the SO and allocation written as the table owner:
+  - planning before production closes, a second live delivery and skipping a
+    status → `E_INVALID_STATE`; view 40 ordered / 35 output; plan edited;
+    failed → SO READY_TO_SHIP; re-planned as `DL-…-002`
+  - photo row before IN_TRANSIT, or by executive → `42501`; confirming with a
+    photo that is not there → `E_NOT_FOUND`; with it → DELIVERED, SO
+    DELIVERED, 7 events; no photo row could be updated; executive sees the
+    photo but cannot confirm; both notifications reached the SO owner
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 45 → 51, the six new entries being exactly the P7 functions
+
+### Not yet done
+
+- Not exercised live: a real file upload through the Storage API (the trial
+  wrote metadata rows), a Realtime event reaching a browser, and calls made as
+  `logistics` or `sales` (no user holds either role)
+- The list and detail pages have not been seen signed in
+- Vitest and Playwright still not set up

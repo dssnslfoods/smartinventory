@@ -24,14 +24,14 @@ stop_cluster() { pg_ctl -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || tru
 trap stop_cluster EXIT
 
 initdb -D "$WORK/data" -U postgres --auth=trust --locale=C --encoding=UTF8 >/dev/null
-pg_ctl -D "$WORK/data" -o "-p $PORT -k $WORK" -l "$WORK/log.txt" -w start >/dev/null
+pg_ctl -D "$WORK/data" -o "-p $PORT -k $WORK -c wal_level=logical" -l "$WORK/log.txt" -w start >/dev/null
 createdb -h "$WORK" -p "$PORT" -U postgres fish
 
 P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@"; }
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
@@ -90,6 +90,21 @@ P -c "SELECT t_ok('CONCURRENCY second 25 kg issue refused', $B_OK)" >/dev/null
 P -c "SELECT t_ok('CONCURRENCY line issued 25, ledger −25 once',
         (SELECT issued_qty_kg = 25 FROM production_order_lines WHERE id = '$PLINE')
         AND (SELECT count(*) = 1 AND sum(qty_kg) = -25 FROM pool_ledger WHERE ref_id = '$PLINE'))" >/dev/null
+
+P -f "$HERE/p7_deliveries.sql" >/dev/null
+
+# Concurrency (BR-10): two dispatchers plan a delivery for one SO at once. A
+# holds the SO lock for 2 s; B must wait, then fail with E_INVALID_STATE.
+RSO=$(P -At -c "SELECT id FROM sales_orders WHERE status = 'READY_TO_SHIP'")
+P -At -c "SET ROLE authenticated" -c "SELECT t_as('logistics')" \
+  -c "BEGIN; SELECT fn_plan_delivery('$RSO', current_date); SELECT pg_sleep(2); COMMIT;" >/dev/null &
+sleep 0.5
+B_OUT=$(P -At -c "SET ROLE authenticated" -c "SELECT t_as('admin')" \
+  -c "SELECT fn_plan_delivery('$RSO', current_date)" 2>&1 || true)
+wait
+if printf '%s' "$B_OUT" | grep -q E_INVALID_STATE; then B_OK=true; else B_OK=false; fi
+P -c "SELECT t_ok('CONCURRENCY second delivery plan refused', $B_OK)" >/dev/null
+P -c "SELECT t_ok('CONCURRENCY one live delivery for the SO', count(*) = 1) FROM deliveries WHERE so_id = '$RSO' AND status <> 'FAILED'" >/dev/null
 
 P -c "SELECT n, name, left(detail, 70) AS detail FROM t_results WHERE NOT ok ORDER BY n"
 P -At -c "SELECT name || ' = ' || ok FROM t_results WHERE name LIKE 'CONCURRENCY%' ORDER BY n"

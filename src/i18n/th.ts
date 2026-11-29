@@ -2,7 +2,8 @@
 //
 // SRS section 2: all user-facing text lives here. Code comments stay English.
 // Scope so far: the module platform, Fish MRP P1 foundation, P2 lots/pool,
-// P3 pricing, P4 demands/allocations, P5 sales orders and P6 production.
+// P3 pricing, P4 demands/allocations, P5 sales orders, P6 production and
+// P7 deliveries.
 // Later phases add their own sections.
 
 export const th = {
@@ -481,6 +482,68 @@ export const th = {
       qtyOver:       'เกินจำนวนที่ยังเบิกได้',
       outputNonNeg:  'ผลผลิตต้องไม่ติดลบ',
       readOnly:      'คุณดูได้อย่างเดียว การเบิก/บันทึก/ปิด ทำได้โดยฝ่ายผลิตหรือผู้ดูแลระบบ',
+    },
+
+    // P7 — Module 6.0 deliveries (FR-6.1–6.4)
+    deliveries: {
+      title:         'การขนส่ง',
+      subtitle:      'วางแผนจัดส่ง ติดตามสถานะ และยืนยันส่งมอบ',
+      subtitleSales: 'สถานะการจัดส่งใบสั่งขายของคุณ อัปเดตทันที',
+      queue:         'รอวางแผนจัดส่ง',
+      queueEmpty:    'ไม่มีใบสั่งขายที่รอวางแผน',
+      list:          'ใบจัดส่ง',
+      empty:         'ยังไม่มีใบจัดส่ง',
+      notFound:      'ไม่พบใบจัดส่งนี้ หรือคุณไม่มีสิทธิ์ดู',
+      back:          'กลับไปรายการขนส่ง',
+      deliveryNo:    'เลขที่ใบจัดส่ง',
+      soNo:          'ใบสั่งขาย',
+      customer:      'ลูกค้า',
+      dueDate:       'วันที่ต้องส่ง',
+      plannedDate:   'วันที่ส่ง',
+      route:         'สาย/เส้นทาง',
+      vehicle:       'ทะเบียนรถ',
+      driver:        'พนักงานขับรถ',
+      stopSeq:       'ลำดับจุดส่ง',
+      address:       'ที่อยู่จัดส่ง',
+      contact:       'ผู้ติดต่อ',
+      status:        'สถานะ',
+      allStatus:     'ทุกสถานะ',
+      dateFrom:      'ส่งตั้งแต่',
+      dateTo:        'ถึง',
+      note:          'หมายเหตุ',
+      lines:         'รายการปลา',
+      species:       'ชนิดปลา',
+      lot:           'ล็อต',
+      ordered:       'ตามใบสั่งขาย (กก.)',
+      shipped:       'น้ำหนักส่งจริง (กก.)',
+      total:         'รวม',
+      timeline:      'ประวัติสถานะ',
+      receivedBy:    'ชื่อผู้รับ',
+      deliveredAt:   'ส่งมอบเมื่อ',
+      failReason:    'เหตุผลที่ส่งไม่สำเร็จ',
+      proof:         'รูปหลักฐาน (ถ้ามี)',
+      proofHint:     'JPG, PNG หรือ WebP ไม่เกิน 5 MB',
+      proofInvalid:  'ไฟล์ต้องเป็น JPG, PNG หรือ WebP และไม่เกิน 5 MB',
+      proofFailed:   'อัปโหลดรูปไม่สำเร็จ ลองใหม่อีกครั้ง',
+      viewProof:     'ดูรูปหลักฐาน',
+      actPlan:       'วางแผนจัดส่ง',
+      actEditPlan:   'แก้แผนจัดส่ง',
+      actDispatch:   'ออกจากคลัง',
+      actInTransit:  'กำลังเดินทาง',
+      actConfirm:    'ยืนยันส่งมอบ',
+      actFail:       'ส่งไม่สำเร็จ',
+      actPrint:      'พิมพ์ใบจัดส่ง',
+      dateRequired:  'กรุณาระบุวันที่ส่ง',
+      stopInvalid:   'ลำดับจุดส่งต้องเป็นจำนวนเต็มมากกว่า 0',
+      receiverRequired: 'กรุณาระบุชื่อผู้รับ',
+      statusBody:    (s: string) => `เปลี่ยนสถานะเป็น "${s}" และบันทึกเวลา`,
+      confirmBody:   'ใบสั่งขายจะเป็น "ส่งมอบแล้ว" และแจ้งพนักงานขาย ย้อนกลับไม่ได้',
+      failBody:      'ใบสั่งขายจะกลับเป็น "รอจัดส่ง" เพื่อวางแผนส่งใหม่ และแจ้งพนักงานขาย',
+      printTitle:    'ใบจัดส่งสินค้า',
+      signSender:    'ผู้ส่ง',
+      signReceiver:  'ผู้รับ',
+      signDate:      'วันที่',
+      page:          (p: number, n: number) => `หน้า ${p} / ${n}`,
     },
 
     // P3 — FR-2.4 sellable lots (sales view, no cost)

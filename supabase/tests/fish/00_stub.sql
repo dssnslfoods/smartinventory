@@ -44,3 +44,24 @@ RETURNS VOID LANGUAGE sql SECURITY DEFINER AS
              CASE WHEN payload ? 'id' THEN payload
                   ELSE jsonb_set(payload, '{id}', to_jsonb(gen_random_uuid())) END,
              event, private) $$;
+
+-- Storage and Realtime publication (v32): the pieces the proof-photo policies
+-- and the delivery feed use. storage.foldername mirrors Supabase's own.
+CREATE SCHEMA storage;
+GRANT USAGE ON SCHEMA storage TO anon, authenticated;
+CREATE TABLE storage.buckets (
+  id TEXT PRIMARY KEY, name TEXT, public BOOLEAN DEFAULT false,
+  file_size_limit BIGINT, allowed_mime_types TEXT[]);
+CREATE TABLE storage.objects (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  bucket_id TEXT REFERENCES storage.buckets(id), name TEXT, UNIQUE (bucket_id, name));
+ALTER TABLE storage.objects ENABLE ROW LEVEL SECURITY;
+GRANT SELECT, INSERT, UPDATE, DELETE ON storage.objects TO anon, authenticated;
+CREATE FUNCTION storage.foldername(name TEXT) RETURNS TEXT[] LANGUAGE plpgsql IMMUTABLE AS $$
+DECLARE _parts TEXT[];
+BEGIN
+  SELECT string_to_array(name, '/') INTO _parts;
+  RETURN _parts[1:array_length(_parts, 1) - 1];
+END $$;
+GRANT EXECUTE ON FUNCTION storage.foldername(TEXT) TO anon, authenticated;
+CREATE PUBLICATION supabase_realtime;
