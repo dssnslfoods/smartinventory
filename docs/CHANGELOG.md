@@ -1316,3 +1316,13 @@ Tests: `run.sh` 577 passed, 0 failed (the new race deadlocks without v34);
 - No database change. Smart Inventory keeps its Word manual
 - Tests: 16 Vitest, 4 Playwright (the manual for all seven roles, every link, and
   no sideways scroll at 1,280 and 390 px)
+
+## Smart Inventory — flow manual in the side menu — 2026-11-30
+
+- `/manual` (คู่มือการใช้งาน, everyone in the module): the eight-step flow with links
+  by permission, a worked case from import to turnover, eleven common problems,
+  work by role, formulas and statuses. Text in `src/i18n/inventoryManual.ts`
+- The Word manual stays in the menu, renamed คู่มือฉบับเต็ม (Word)
+- `src/components/manual/` holds what both manuals share. No database change
+- Tests: 19 Vitest (the case figures are recomputed with the live views' formulas),
+  5 Playwright
