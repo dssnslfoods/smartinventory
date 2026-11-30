@@ -1390,7 +1390,7 @@ Tests: inventory 1915 passed, Fish 601 passed.
 ## Smart Inventory — remaining tables follow permission settings; Clear All — 2026-11-30
 
 `supabase/migration_v37.sql` (needs v35; the order relative to v36 and v38 does not
-matter). Applied to production 2026-11-30; the frontend is not deployed yet.
+matter). Applied to production 2026-11-30; the frontend was deployed the same day.
 
 - `items`, `item_groups`, `warehouses`, `inventory_lots`, `import_logs` and
   `system_config` take their write rules from `/admin/permissions` and the company's
