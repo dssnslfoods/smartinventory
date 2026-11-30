@@ -1375,7 +1375,7 @@ PostgREST as each kind of caller.
 
 ## Access helpers — qualify table names; search pg_temp last — 2026-11-30
 
-`supabase/migration_v38.sql`. **Not yet applied to production.** Needs v36; the order
+`supabase/migration_v38.sql`. Applied to production 2026-11-30. Needs v36; the order
 relative to v37 does not matter.
 
 - `my_active_role()` names its table as `public.user_profiles`
