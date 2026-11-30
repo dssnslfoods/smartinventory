@@ -1461,7 +1461,8 @@ Tests: 54 Vitest, 14 Playwright.
 
 ## super_admin adds transaction types — 2026-11-30
 
-`supabase/migration_v41.sql` (needs v36; independent of v37 to v40). Not applied yet.
+`supabase/migration_v41.sql` (needs v36; independent of v37 to v40). Applied to
+production 2026-11-30; the frontend was deployed the same day.
 
 - A super_admin adds a Tx Type at `/superadmin/transaction-types`. The table is shared,
   so the new type is available to every company
