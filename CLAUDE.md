@@ -130,7 +130,7 @@ defaults must match `DEFAULT_ROLE_PERMISSIONS` (a Vitest checks).
 `user_profiles` writes are limited per command and column (v36, guard trigger).
 Never re-run v9 or v25 after it. A new `SECURITY DEFINER` function that writes
 `user_profiles` bypasses both, so it must check its caller itself.
-Applied through v35 on the `inventory` project (`abhrghwszegwgkparkgb`).
+Applied through v36 on the `inventory` project (`abhrghwszegwgkparkgb`).
 `supabase/tests/fish/run.sh` builds that throwaway cluster and runs the
 Fish MRP database tests; extend it in each phase. `npm test` runs Vitest;
 `npm run test:e2e` runs the Playwright golden path against a throwaway local
