@@ -1,7 +1,8 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
 // Clear All, its gate and its audit record. The local backend has no Smart
-// Inventory tables, so their REST answers are supplied here.
+// Inventory tables, so their REST answers are supplied here — except audit_log,
+// which is real there, with production's insert policy.
 const CO = '00000000-0000-0000-0000-000000000001';
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
 const TABLES = /\/rest\/v1\/(inventory_lots|inventory_transactions|stock_thresholds|items|item_groups|warehouses|import_logs|system_config|audit_log|rpc\/clear_all_data|v_stock_alerts)(\?|$)/;
@@ -12,10 +13,16 @@ async function open(browser: Browser, user: string, opts: Opts = {}) {
   await ctx.route(/supabase\.(co|in)|ipify/, r => r.abort());
   const page = await ctx.newPage();
   const calls: { method: string; url: string; body: string }[] = [];
-  await page.route(TABLES, r => {
+  const auditStatus: number[] = [];
+  await page.route(TABLES, async r => {
     const q = r.request(), m = q.method(), name = new URL(q.url()).pathname.replace('/rest/v1/', '');
     if (m === 'OPTIONS') return r.fulfill({ status: 200, headers: cors });
     if (m !== 'GET' && m !== 'HEAD') calls.push({ method: m, url: decodeURIComponent(q.url()), body: q.postData() ?? '' });
+    if (name === 'audit_log' && m === 'POST') {
+      const response = await r.fetch();
+      auditStatus.push(response.status());
+      return r.fulfill({ response });
+    }
     const fk = { status: 409, headers: cors, json: { code: '23503', message: 'update or delete violates foreign key constraint' } };
     if (name === 'rpc/clear_all_data') {
       if (opts.rpc === 'forbidden') return r.fulfill({ status: 400, headers: cors, json: { code: 'P0001', message: 'E_FORBIDDEN' } });
@@ -39,7 +46,7 @@ async function open(browser: Browser, user: string, opts: Opts = {}) {
   const audit = () => calls.filter(c => c.url.includes('/audit_log')).map(c => JSON.parse(c.body));
   const deletes = () => calls.filter(c => c.method === 'DELETE').map(c => c.url);
   const rpcs = () => calls.filter(c => c.url.includes('clear_all_data')).length;
-  return { page, calls, audit, deletes, rpcs };
+  return { page, calls, audit, auditStatus, deletes, rpcs };
 }
 async function confirm(page: Page) {
   await page.getByRole('button', { name: 'Clear All Data' }).click();
@@ -57,34 +64,40 @@ test('Settings hides Clear All without action.import.clear', async ({ browser })
 });
 
 test('Settings clear goes through the RPC only and records success', async ({ browser }) => {
-  const { page, audit, deletes, rpcs } = await open(browser, 'invadmin');
+  const { page, audit, auditStatus, deletes, rpcs } = await open(browser, 'invadmin');
   await page.goto('/admin/settings');
   await confirm(page);
   await expect(page.getByRole('heading', { name: 'ล้างฐานข้อมูลทั้งหมด' })).toHaveCount(0);
   await expect.poll(() => audit().length).toBe(1);
-  expect(audit()[0]).toMatchObject({ status: 'success', action: 'CLEAR_ALL_DATA_FROM_SETTINGS', payload: { deleted_counts: { items: 7 } } });
+  expect(audit()[0]).toMatchObject({ status: 'success', action: 'CLEAR_ALL_DATA_FROM_SETTINGS', payload: { deleted_counts: { items: 7 } },
+    user_role: 'admin', company_id: CO });
+  await expect.poll(() => auditStatus).toEqual([201]);
   expect(rpcs()).toBe(1);
   expect(deletes()).toEqual([]);
 });
 
 for (const [rpc, text] of [['forbidden', 'คุณไม่มีสิทธิ์ทำรายการนี้'], ['fk', 'ใบสั่งซื้อ']] as const) {
   test(`Settings clear refused (${rpc}) is shown and recorded as failed`, async ({ browser }) => {
-    const { page, audit, deletes } = await open(browser, 'invadmin', { rpc });
+    const { page, audit, auditStatus, deletes } = await open(browser, 'invadmin', { rpc });
     await page.goto('/admin/settings');
     await confirm(page);
     await expect(page.getByText(text)).toBeVisible();
     await page.screenshot({ path: `test-results/clear-${rpc}.png` });
-    expect(audit().map(a => a.status)).toEqual(['failed']);
+    expect(audit()).toHaveLength(1);
+    expect(audit()[0]).toMatchObject({ status: 'failed', user_role: 'admin', company_id: CO });
+    expect(auditStatus).toEqual([201]);
     expect(deletes()).toEqual([]);
   });
 }
 
 test('Import clear by a super_admin names the company on every delete', async ({ browser }) => {
-  const { page, audit, deletes } = await open(browser, 'invsuper');
+  const { page, audit, auditStatus, deletes } = await open(browser, 'invsuper');
   await page.goto('/admin/import');
   await confirm(page);
   await expect.poll(() => audit().length).toBe(1);
-  expect(audit()[0]).toMatchObject({ status: 'success', payload: { deleted_counts: { items: 7, item_groups: 2, warehouses: 2 } } });
+  expect(audit()[0]).toMatchObject({ status: 'success', payload: { deleted_counts: { items: 7, item_groups: 2, warehouses: 2 } },
+    user_role: 'super_admin', company_id: CO });
+  await expect.poll(() => auditStatus).toEqual([201]);
   expect(deletes()).toHaveLength(2);
   for (const url of deletes()) expect(url).toContain(`company_id=eq.${CO}`);
 });

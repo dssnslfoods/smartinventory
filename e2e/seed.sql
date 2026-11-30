@@ -4,7 +4,19 @@ CREATE ROLE authenticator LOGIN NOINHERIT;
 GRANT anon, authenticated TO authenticator;
 CREATE TABLE public.company_features (company_id UUID, feature_key TEXT, is_enabled BOOLEAN);
 CREATE TABLE public.role_permissions (company_id UUID, role TEXT, permission_key TEXT, is_enabled BOOLEAN);
-CREATE TABLE public.audit_log (id UUID DEFAULT gen_random_uuid());
+-- audit_log with production's columns and policies, so what the app sends is
+-- checked by the real rule.
+CREATE TABLE public.audit_log (
+  id BIGSERIAL PRIMARY KEY, user_id UUID, user_email TEXT NOT NULL, user_role TEXT, action TEXT NOT NULL, resource TEXT,
+  ip_address TEXT, user_agent TEXT, payload JSONB, status TEXT NOT NULL DEFAULT 'success', error_message TEXT,
+  company_id UUID DEFAULT get_my_company_id(), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+GRANT USAGE ON SEQUENCE audit_log_id_seq TO authenticated;
+ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
+CREATE POLICY audit_log_read ON audit_log FOR SELECT USING (
+  (company_id = (SELECT get_my_company_id()) AND (SELECT get_my_role()) IN ('admin', 'super_admin'))
+  OR (SELECT get_my_role()) = 'super_admin');
+CREATE POLICY audit_log_insert ON audit_log FOR INSERT WITH CHECK (
+  user_id = (SELECT auth.uid()) AND (company_id = (SELECT get_my_company_id()) OR (SELECT get_my_role()) = 'super_admin'));
 -- Smart Inventory users with no Fish role.
 INSERT INTO auth.users (id) VALUES ('10000000-0000-0000-0000-000000000021'), ('10000000-0000-0000-0000-000000000022'),
   ('10000000-0000-0000-0000-000000000023'), ('10000000-0000-0000-0000-000000000024');

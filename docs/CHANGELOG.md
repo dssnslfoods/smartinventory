@@ -1389,8 +1389,8 @@ Tests: inventory 1915 passed, Fish 601 passed.
 
 ## Smart Inventory — remaining tables follow permission settings; Clear All — 2026-11-30
 
-`supabase/migration_v37.sql` (needs v35). **Not yet applied to production.**
-Deploy this frontend first.
+`supabase/migration_v37.sql` (needs v35; the order relative to v36 and v38 does not
+matter). **Not yet applied to production.** Merge, deploy the frontend, then apply.
 
 - `items`, `item_groups`, `warehouses`, `inventory_lots`, `import_logs` and
   `system_config` take their write rules from `/admin/permissions` and the company's
@@ -1407,6 +1407,9 @@ Deploy this frontend first.
   without deleting anything while purchase orders still refer to the items
 - Deletes from Import, the importer, Settings and Low Stock Alerts name the company
 - Settings reports a refused save; a refused shelf-life change used to look saved
+- `clear_all_data()` qualifies names and searches pg_temp last, as v38 does
+- Audit rows carry the user's role and company; without a company no row is written
 - After v37, do not re-run v10, v15, v17 or v24
 
-Tests: `supabase/tests/inventory/run.sh` 1167 passed; 24 Vitest; 14 Playwright.
+Tests: `supabase/tests/inventory/run.sh` runs v37 in both orders: 2842 passed after
+v36 and v38, 3732 passed before them. Fish 601; 33 Vitest; 14 Playwright.

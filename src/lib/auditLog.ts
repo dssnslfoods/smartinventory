@@ -17,6 +17,7 @@
  */
 
 import { supabase } from '@/lib/supabase';
+import { useAuthStore } from '@/stores/authStore';
 
 export type AuditAction =
   | 'CLEAR_ALL_DATA'
@@ -76,11 +77,21 @@ export async function recordAudit(opts: RecordAuditOptions): Promise<void> {
     }
 
     // Get role from profile (denormalized at the time of the action)
-    const { data: profile } = await supabase
+    const { data } = await supabase
       .from('user_profiles')
       .select('role, company_id')
-      .eq('user_id', user.id)
+      .eq('id', user.id)
       .single();
+
+    // If that read failed, use the profile loaded at sign-in.
+    const loaded = useAuthStore.getState().profile;
+    const profile = data ?? (loaded?.id === user.id ? loaded : null);
+
+    // An audit row always belongs to a company: no row rather than a null one.
+    if (!profile?.company_id) {
+      console.error('[audit] cannot record — no company for this user');
+      return;
+    }
 
     // Best-effort IP fetch (may be null if blocked / offline)
     const ip = await getClientIp();
@@ -88,7 +99,7 @@ export async function recordAudit(opts: RecordAuditOptions): Promise<void> {
     const row = {
       user_id:       user.id,
       user_email:    user.email ?? '(unknown)',
-      user_role:     profile?.role ?? null,
+      user_role:     profile.role,
       action:        opts.action,
       resource:      opts.resource ?? null,
       ip_address:    ip,
@@ -96,7 +107,7 @@ export async function recordAudit(opts: RecordAuditOptions): Promise<void> {
       payload:       opts.payload ?? null,
       status:        opts.status ?? 'success',
       error_message: opts.error_message ?? null,
-      company_id:    profile?.company_id ?? null,
+      company_id:    profile.company_id,
     };
 
     const { error } = await supabase.from('audit_log').insert(row);
