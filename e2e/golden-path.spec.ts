@@ -180,3 +180,35 @@ test('production works on a tablet, deliveries on a phone, without sideways scro
     await expect(page.getByRole('link', { name: 'ภาพรวม' })).toBeHidden();
   }
 });
+
+test('every role opens the manual from the side menu', async ({ browser }) => {
+  for (const role of ['purchase', 'ho_sales', 'sales', 'production', 'logistics', 'executive', 'admin']) {
+    const page = await login(browser, role);
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await page.getByRole('link', { name: 'คู่มือการใช้งาน' }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'คู่มือการใช้งาน' })).toBeVisible();
+    if (role === 'admin') {
+      // Every "open this page" link leads where it says (no bounce to /fish).
+      const links = page.getByRole('link', { name: 'เปิดหน้านี้' });
+      expect(await links.count()).toBe(8);
+    }
+    const hrefs = await page.getByRole('link', { name: 'เปิดหน้านี้' }).evaluateAll(a => a.map(x => x.getAttribute('href')!));
+    for (const h of hrefs) {
+      await page.goto(h);
+      await expect(page).toHaveURL(new RegExp(`${h}$`));
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    }
+    await page.goto('/fish/manual');
+    for (const [w, h] of [[1280, 900], [390, 844]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const t of ['ภาพรวม', 'ตัวอย่างใช้งานจริง', 'กรณีที่พบบ่อย', 'งานตามบทบาท', 'สถานะและข้อความแจ้ง']) {
+        await page.getByRole('button', { name: t, exact: true }).click();
+        expect(await page.locator('main').evaluate(m => m.scrollWidth <= m.clientWidth)).toBe(true);
+        if (role === 'sales') await page.screenshot({ path: `test-results/manual-${w}-${t}.png` });
+      }
+    }
+    expect(errors).toEqual([]);
+    await page.context().close();
+  }
+});

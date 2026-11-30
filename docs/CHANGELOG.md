@@ -1306,3 +1306,13 @@ Decisions agreed with the project owner:
 
 Tests: `run.sh` 577 passed, 0 failed (the new race deadlocks without v34);
 13 Vitest; 3 Playwright.
+
+## SmartFishFlow — user manual in the side menu — 2026-11-30
+
+- `/fish/manual` (คู่มือการใช้งาน, every Fish role): the eight-step flow, one worked
+  case from auction to delivery with the SRS section 10 figures, eight common
+  exceptions, work by role, and what statuses and messages mean. Text in
+  `src/i18n/fishManual.ts`; menu, button and status names come from `th.ts`
+- No database change. Smart Inventory keeps its Word manual
+- Tests: 16 Vitest, 4 Playwright (the manual for all seven roles, every link, and
+  no sideways scroll at 1,280 and 390 px)
