@@ -65,6 +65,7 @@ const FishProductionPage     = lazy(() => import('@/pages/fish/FishProductionPag
 const FishProductionDetailPage = lazy(() => import('@/pages/fish/FishProductionDetailPage'));
 const FishDeliveriesPage     = lazy(() => import('@/pages/fish/FishDeliveriesPage'));
 const FishDeliveryDetailPage = lazy(() => import('@/pages/fish/FishDeliveryDetailPage'));
+const FishDashboardPage      = lazy(() => import('@/pages/fish/FishDashboardPage'));
 const FishDeliveryPrintPage  = lazy(() => import('@/pages/fish/FishDeliveryPrintPage'));
 
 import type { PermissionKey } from '@/types/auth';
@@ -373,7 +374,11 @@ function App() {
                                 path="/deliveries/:id"
                                 element={<RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}><FishDeliveryDetailPage /></RequireFishRole>}
                               />
-                              {/* P8 pages land here; until then fall back to the overview. */}
+                              {/* P8 — Module 7.0 (SRS section 7) */}
+                              <Route
+                                path="/dashboard"
+                                element={<RequireFishRole roles={['executive', 'ho_sales', 'admin']}><FishDashboardPage /></RequireFishRole>}
+                              />
                               <Route path="*" element={<Navigate to="/fish" replace />} />
                             </Routes>
                           </Suspense>

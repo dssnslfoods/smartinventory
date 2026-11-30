@@ -15,7 +15,7 @@ const PHASES: { id: string; scope: string; done: boolean }[] = [
   { id: 'P5', scope: 'โมดูล 4.0 ใบสั่งขาย (SO)',                                     done: true  },
   { id: 'P6', scope: 'โมดูล 5.0 ผลิตและเบิกปลา',                                     done: true  },
   { id: 'P7', scope: 'โมดูล 6.0 ขนส่งและใบจัดส่ง',                                   done: true  },
-  { id: 'P8', scope: 'โมดูล 7.0 Executive Dashboard และปิดงาน',                      done: false },
+  { id: 'P8', scope: 'โมดูล 7.0 Executive Dashboard และปิดงาน',                      done: true  },
 ];
 
 export function FishHomePage() {

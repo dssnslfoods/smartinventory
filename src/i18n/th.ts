@@ -2,8 +2,8 @@
 //
 // SRS section 2: all user-facing text lives here. Code comments stay English.
 // Scope so far: the module platform, Fish MRP P1 foundation, P2 lots/pool,
-// P3 pricing, P4 demands/allocations, P5 sales orders, P6 production and
-// P7 deliveries.
+// P3 pricing, P4 demands/allocations, P5 sales orders, P6 production,
+// P7 deliveries and P8 dashboard.
 // Later phases add their own sections.
 
 export const th = {
@@ -58,6 +58,7 @@ export const th = {
 
   fish: {
     moduleName: 'SmartFishFlow',
+    menu:       'เปิดเมนู',
 
     // SRS 1.4 — app_role
     roles: {
@@ -222,7 +223,6 @@ export const th = {
       lots:        'ล็อต',
       ageDays:     'อายุใน Pool (วัน)',
       empty:       'ยังไม่มีปลาใน Pool',
-      heldNote:    'ยอด "กันไว้" จะเริ่มมีค่าเมื่อเปิดใช้สิทธิการจอง (เฟส P4)',
       total:       'รวม',
       unitKg:      'กก.',
     },
@@ -544,6 +544,43 @@ export const th = {
       signReceiver:  'ผู้รับ',
       signDate:      'วันที่',
       page:          (p: number, n: number) => `หน้า ${p} / ${n}`,
+    },
+
+    // P8 — Module 7.0 executive dashboard (FR-7.1–7.5)
+    dashboard: {
+      title:        'Dashboard ผู้บริหาร',
+      subtitle:     'อ่านอย่างเดียว ตัวเลขทุกตัวมาจากรายงานในฐานข้อมูล ไม่รวม VAT',
+      presets:      { day: 'วันนี้', week: 'สัปดาห์นี้', month: 'เดือนนี้', custom: 'กำหนดเอง' },
+      from:         'ตั้งแต่วันที่',
+      to:           'ถึงวันที่',
+      margin:       'ยอดขายเทียบต้นทุน',
+      marginHint:   'นับใบสั่งขายที่ส่งมอบแล้ว ตามวันที่ส่งมอบ ต้นทุน = ต้นทุน/กก. × ปลาที่เบิกจริง',
+      groupBy:      'แยกตาม',
+      groups:       { species: 'ชนิดปลา', customer: 'ลูกค้า', day: 'รายวัน', week: 'รายสัปดาห์', month: 'รายเดือน' },
+      sales:        'ยอดขาย (บาท)',
+      cost:         'ต้นทุนปลา (บาท)',
+      profit:       'กำไรขั้นต้น (บาท)',
+      marginPct:    'อัตรากำไร (%)',
+      issued:       'ปลาที่เบิก (กก.)',
+      orders:       'ใบสั่งขาย',
+      noSales:      'ยังไม่มีการส่งมอบในช่วงนี้',
+      chartTop:     (n: number, all: number) => `กราฟแสดง ${n} จาก ${all} กลุ่ม ดูทั้งหมดในตาราง`,
+      pipeline:     'Pipeline',
+      pipelineHint: 'ตามวันที่สร้างเอกสาร กดตัวเลขเพื่อดูรายการ',
+      docNo:        'เลขที่',
+      party:        'ลูกค้า / ผู้เกี่ยวข้อง',
+      amount:       'จำนวนเงิน',
+      createdOn:    'วันที่สร้าง',
+      delivery:     'สถานะขนส่ง',
+      deliveryHint: 'ตามวันที่ต้องส่งของใบสั่งขาย',
+      late:         'ล่าช้า',
+      noLate:       'ไม่มีรายการล่าช้าในช่วงนี้',
+      daysLate:     'ล่าช้า (วัน)',
+      soStatus:     'สถานะใบสั่งขาย',
+      stock:        'สต๊อกปลา',
+      stockHint:    'ยอดปัจจุบัน ไม่ขึ้นกับช่วงวันที่',
+      stockValue:   'มูลค่าต้นทุน (บาท)',
+      oldest:       'อายุมากสุด (วัน)',
     },
 
     // P3 — FR-2.4 sellable lots (sales view, no cost)

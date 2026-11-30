@@ -31,10 +31,12 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
+# P8 runs its golden path on a copy that no other phase has written to.
+createdb -h "$WORK" -p "$PORT" -U postgres -T fish golden
 P -f "$HERE/p2_lots.sql" >/dev/null
 
 # Concurrency (P2 DoD "stock can never go negative"): two admin sessions each
@@ -105,6 +107,11 @@ wait
 if printf '%s' "$B_OUT" | grep -q E_INVALID_STATE; then B_OK=true; else B_OK=false; fi
 P -c "SELECT t_ok('CONCURRENCY second delivery plan refused', $B_OK)" >/dev/null
 P -c "SELECT t_ok('CONCURRENCY one live delivery for the SO', count(*) = 1) FROM deliveries WHERE so_id = '$RSO' AND status <> 'FAILED'" >/dev/null
+
+# P8 on the clean copy; its results are added to the same table.
+G() { psql -h "$WORK" -p "$PORT" -U postgres -d golden -v ON_ERROR_STOP=1 -q "$@"; }
+G -f "$HERE/p8_dashboard.sql" >/dev/null
+G -c "COPY (SELECT name, ok, detail FROM t_results ORDER BY n) TO STDOUT" | P -c "COPY t_results (name, ok, detail) FROM STDIN"
 
 P -c "SELECT n, name, left(detail, 70) AS detail FROM t_results WHERE NOT ok ORDER BY n"
 P -At -c "SELECT name || ' = ' || ok FROM t_results WHERE name LIKE 'CONCURRENCY%' ORDER BY n"

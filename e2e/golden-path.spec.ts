@@ -1,0 +1,182 @@
+import { expect, test, type Browser, type Page } from '@playwright/test';
+
+// SRS section 10: the golden path through the real UI, one browser context per
+// role, then the visibility rules that a browser user could probe.
+
+const API = 'http://127.0.0.1:55437';
+
+async function login(browser: Browser, role: string): Promise<Page> {
+  const ctx = await browser.newContext();
+  // Nothing may ever leave for a real project.
+  await ctx.route(/supabase\.(co|in)/, r => r.abort());
+  const page = await ctx.newPage();
+  await page.goto('/login');
+  await page.getByPlaceholder('you@company.com').fill(`${role}@e2e.test`);
+  await page.locator('input[type=password]').fill('e2e-fixture');
+  await page.locator('button[type=submit]').first().click();
+  // /home can decide before the module list has loaded and show the launcher.
+  await page.waitForURL(/\/(fish|modules)/);
+  await page.goto('/fish');
+  await expect(page).toHaveURL(/\/fish$/);
+  return page;
+}
+const dialog = (p: Page) => p.getByRole('dialog');
+/** The first document number of a kind on screen. */
+const firstText = async (p: Page, re: RegExp) => (await p.getByText(re).first().textContent())!.match(re)![0];
+
+test('golden path: auction → delivery → dashboard', async ({ browser }) => {
+  // 1. purchase records and receives a lot
+  const purchase = await login(browser, 'purchase');
+  await purchase.goto('/fish/lots/new');
+  await purchase.locator('select').first().selectOption({ label: 'SNAPPER · ปลากะพง' });
+  await purchase.getByLabel('น้ำหนักประมูล (กก.)').fill('100');
+  await purchase.getByLabel('ราคา/กก. (บาท)').fill('50');
+  await purchase.getByLabel('ค่าใช้จ่ายอื่น (บาท)').fill('200');
+  await purchase.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await purchase.waitForURL(/\/fish\/lots\/[0-9a-f-]{36}/);
+  const lotNo = await firstText(purchase, /LOT-\d{8}-\d{3}/);
+  await purchase.getByRole('button', { name: 'รับเข้า Pool' }).click();
+  await dialog(purchase).getByRole('spinbutton').fill('98');
+  await dialog(purchase).getByRole('button', { name: 'ยืนยัน' }).click();
+  await expect(dialog(purchase)).toBeHidden();
+  await expect(purchase.getByText('53.06').first()).toBeVisible();           // 5200 ÷ 98
+
+  // 2. purchase asks for a price, ho_sales approves
+  await purchase.goto('/fish/pricing');
+  await purchase.getByRole('button', { name: 'ขอราคา' }).click();
+  await dialog(purchase).getByRole('button', { name: 'ยืนยัน' }).click();
+  await expect(dialog(purchase)).toBeHidden();
+  const ho = await login(browser, 'ho_sales');
+  await ho.goto('/fish/pricing');
+  await ho.getByRole('button', { name: 'อนุมัติ', exact: true }).click();
+  await dialog(ho).getByRole('spinbutton').fill('80');
+  await dialog(ho).getByRole('button', { name: 'อนุมัติ', exact: true }).click();
+  await expect(dialog(ho)).toBeHidden();
+
+  // FR-2.4 sales sees the price, not the cost
+  const sales = await login(browser, 'sales');
+  await sales.goto('/fish/sellable');
+  await expect(sales.getByText(lotNo)).toBeVisible();
+  await expect(sales.getByText('80.00')).toBeVisible();
+
+  // 3. ho_sales allocates 50 kg → available 48 at once
+  await ho.goto('/fish/allocations/new');
+  await ho.locator('select').nth(0).selectOption({ label: 'sales' });
+  await ho.locator('select').nth(2).selectOption({ index: 1 });
+  await ho.getByRole('spinbutton').fill('50');
+  await ho.getByRole('button', { name: 'Allocate สิทธิ' }).click();
+  await ho.waitForURL(/\/fish\/allocations$/);
+  await ho.goto('/fish/pool');
+  await expect(ho.getByText('48.000').first()).toBeVisible();
+
+  // 4. sales confirms
+  await sales.goto('/fish/allocations');
+  await sales.getByRole('button', { name: 'ยืนยันรับสิทธิ' }).click();
+  await dialog(sales).getByRole('button', { name: 'ยืนยันรับสิทธิ' }).click();
+  await expect(dialog(sales)).toBeHidden();
+
+  // 5. sales creates and confirms the SO → production order
+  await sales.goto('/fish/orders/new');
+  await sales.locator('select').first().selectOption({ label: 'E2E · ลูกค้าทดสอบ' });
+  await sales.getByRole('button', { name: 'สร้างใบสั่งขาย' }).click();
+  await sales.waitForURL(/\/fish\/orders\/[0-9a-f-]{36}/);
+  const soNo = await firstText(sales, /SO-\d{6}-\d{4}/);
+  await sales.getByRole('button', { name: 'เพิ่มรายการ' }).click();
+  await dialog(sales).getByRole('button', { name: new RegExp(lotNo) }).click();
+  await expect(dialog(sales)).toBeHidden();
+  await sales.getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
+  await dialog(sales).getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
+  await expect(dialog(sales)).toBeHidden();
+  await expect(sales.getByText('4,000.00').first()).toBeVisible();
+
+  // 6. production issues, records and closes
+  const prod = await login(browser, 'production');
+  await prod.goto('/fish/production');
+  await prod.getByText(soNo).click();
+  await prod.getByRole('button', { name: /^เบิกปลา/ }).click();
+  await dialog(prod).getByRole('button', { name: 'เบิกปลา' }).click();
+  await expect(dialog(prod)).toBeHidden();
+  await prod.getByRole('button', { name: 'บันทึกผลผลิต' }).click();
+  await dialog(prod).getByRole('spinbutton').fill('45');
+  await dialog(prod).getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await expect(dialog(prod)).toBeHidden();
+  await expect(prod.getByText('Yield 90.0%')).toBeVisible();
+  await prod.getByRole('button', { name: 'ปิดใบสั่งผลิต' }).click();
+  await dialog(prod).getByRole('button', { name: 'ปิดใบสั่งผลิต' }).click();
+  await expect(prod.getByText('ผลิตเสร็จ').first()).toBeVisible();
+
+  // 7. logistics plans, prints, dispatches, confirms with a photo
+  const log = await login(browser, 'logistics');
+  await log.goto('/fish/deliveries');
+  await log.getByRole('button', { name: 'วางแผนจัดส่ง' }).click();
+  await dialog(log).getByLabel('สาย/เส้นทาง').fill('สายเหนือ');
+  await dialog(log).getByRole('button', { name: 'บันทึก' }).click();
+  await log.waitForURL(/\/fish\/deliveries\/[0-9a-f-]{36}/);
+  const deliveryUrl = log.url();
+  await log.goto(`${deliveryUrl}/print`);
+  await expect(log.locator('.dn-sheet')).toHaveCount(1);
+  expect(await log.locator('.dn-sheet').boundingBox()).toMatchObject({ width: 794, height: 1123 });
+  await expect(log.locator('.dn-sheet')).toContainText('45.000');
+  await expect(log.locator('.dn-sheet')).not.toContainText('80.00');
+  await log.goto(deliveryUrl);
+  for (const step of ['ออกจากคลัง', 'กำลังเดินทาง']) {
+    await log.getByRole('button', { name: step }).click();
+    await dialog(log).getByRole('button', { name: 'ยืนยัน' }).click();
+    await expect(dialog(log)).toBeHidden();
+  }
+  await log.getByRole('button', { name: 'ยืนยันส่งมอบ' }).click();
+  await dialog(log).getByLabel('ชื่อผู้รับ').fill('คุณผู้รับ');
+  await dialog(log).locator('input[type=file]').setInputFiles({ name: 'p.png', mimeType: 'image/png', buffer: Buffer.from('iVBORw0KGgo=', 'base64') });
+  await dialog(log).getByRole('button', { name: 'ยืนยันส่งมอบ' }).click();
+  await expect(dialog(log)).toBeHidden();
+  await expect(log.getByRole('button', { name: 'ดูรูปหลักฐาน' })).toBeVisible();
+
+  // 8. executive sees stock, sales, gross profit and delivery status
+  const exec = await login(browser, 'executive');
+  await exec.goto('/fish/dashboard');
+  for (const n of ['4,000.00', '2,653.06', '1,346.94', '33.7%', '2,546.94', '48.000']) {
+    await expect(exec.getByText(n, { exact: true }).first()).toBeVisible();
+  }
+  await exec.screenshot({ path: 'test-results/dashboard.png', fullPage: true });
+  // FR-7.2 a figure opens its documents
+  await exec.locator('section', { hasText: 'Pipeline' }).getByRole('button', { name: /^ส่งมอบแล้ว 1/ }).first().click();
+  await expect(dialog(exec).getByText(soNo)).toBeVisible();
+  // sales got the delivery notification
+  await sales.goto('/fish/notifications');
+  await expect(sales.getByText('ส่งมอบสำเร็จ')).toBeVisible();
+});
+
+test('a role cannot reach what it must not see', async ({ browser, request }) => {
+  const sales = await login(browser, 'sales');
+  for (const p of ['/fish/lots', '/fish/pricing', '/fish/production', '/fish/dashboard', '/fish/audit']) {
+    await sales.goto(p);
+    await expect(sales).toHaveURL(/\/fish$/);
+  }
+  const { access_token } = await (await request.post(`${API}/auth/v1/token?grant_type=password`, { data: { email: 'sales@e2e.test', password: 'e2e-fixture' } })).json();
+  const headers = { authorization: `Bearer ${access_token}` };
+  for (const t of ['auction_lots', 'price_requests', 'pool_ledger', 'v_pool_balance', 'fish_audit_log']) {
+    expect(await (await request.get(`${API}/rest/v1/${t}`, { headers })).json()).toEqual([]);
+  }
+  const patch = await request.patch(`${API}/rest/v1/sales_orders?so_no=not.is.null`, { headers, data: { status: 'CANCELLED' } });
+  expect(patch.status()).toBe(403);
+  const rpt = await request.post(`${API}/rest/v1/rpc/rpt_margin`, { headers, data: {} });
+  expect((await rpt.json()).message).toBe('E_FORBIDDEN');
+  const anon = await request.post(`${API}/rest/v1/rpc/fn_create_so`, { data: {} });
+  expect([401, 403, 404]).toContain(anon.status());
+});
+
+test('production works on a tablet, deliveries on a phone, without sideways scroll', async ({ browser }) => {
+  for (const [role, path, width, height] of [['production', '/fish/production', 768, 1024], ['logistics', '/fish/deliveries', 390, 844]] as const) {
+    const page = await login(browser, role);
+    await page.setViewportSize({ width, height });
+    await page.goto(path);
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    await page.screenshot({ path: `test-results/${role}-${width}.png` });
+    expect(await page.locator('main').evaluate(m => [m.clientWidth, m.scrollWidth])).toEqual([width, width]);
+    // The menu opens as a drawer and closes on navigation.
+    await page.getByRole('button', { name: 'เปิดเมนู' }).click();
+    await page.getByRole('link', { name: 'การแจ้งเตือน' }).first().click();
+    await expect(page).toHaveURL(/notifications/);
+    await expect(page.getByRole('link', { name: 'ภาพรวม' })).toBeHidden();
+  }
+});

@@ -33,3 +33,7 @@ dist-ssr
 
 # Supabase CLI local state (may contain connection details)
 supabase/.temp/
+
+# Playwright
+test-results/
+playwright-report/

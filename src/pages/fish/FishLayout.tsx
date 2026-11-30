@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -15,6 +16,7 @@ import {
   BarChart2,
   Lock,
   Store,
+  Menu,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useFishNotifications, useFishRole } from '@/hooks/useFishQuery';
@@ -58,8 +60,7 @@ const fishNav: FishNav[] = [
 
   { path: '/fish/deliveries',         label: th.fish.deliveries.title, icon: Truck,   roles: ['logistics', 'ho_sales', 'executive', 'admin', 'sales'] },
 
-  // P8 — route exists once the phase lands.
-  { path: '/fish/dashboard',          label: 'Dashboard ผู้บริหาร', icon: BarChart2,  roles: ['executive', 'ho_sales', 'admin'], phase: 'P8' },
+  { path: '/fish/dashboard',          label: th.fish.dashboard.title,  icon: BarChart2, roles: ['executive', 'ho_sales', 'admin'] },
 ];
 
 const fishAdminNav: FishNav[] = [
@@ -131,6 +132,8 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
   const { profile, company } = useAuthStore();
   const fishRole = useFishRole();
   const { data: notifications } = useFishNotifications();
+  // Below lg the sidebar is a drawer, so a phone or tablet gets the full width.
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const unread = notifications?.filter(n => !n.read_at).length ?? 0;
 
@@ -144,8 +147,13 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
     <div className="flex h-screen overflow-hidden" style={{ backgroundColor: 'var(--bg)' }}>
 
       {/* ── Sidebar ── */}
+      {menuOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} />}
       <aside
-        className="w-64 shrink-0 flex flex-col overflow-y-auto"
+        className={cn(
+          'w-64 shrink-0 flex flex-col overflow-y-auto fixed inset-y-0 left-0 z-40 transition-transform lg:static lg:visible lg:translate-x-0',
+          menuOpen ? 'translate-x-0' : '-translate-x-full invisible',
+        )}
+        onClick={e => { if ((e.target as HTMLElement).closest('a')) setMenuOpen(false); }}
         style={{ backgroundColor: '#0e3a4a' }}
       >
         <div className="h-16 flex items-center gap-2.5 px-4 shrink-0 border-b border-white/10">
@@ -196,12 +204,22 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
       </aside>
 
       {/* ── Content ── */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="flex-1 min-w-0 flex flex-col overflow-hidden">
         <header
-          className="h-16 flex items-center justify-between px-6 border-b shrink-0 gap-3"
+          className="h-16 flex items-center justify-between px-4 lg:px-6 border-b shrink-0 gap-3"
           style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
         >
-          <ModuleSwitcher />
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              onClick={() => setMenuOpen(true)}
+              className="p-2 -ml-2 rounded-lg hover:bg-[var(--bg-alt)] lg:hidden"
+              style={{ color: 'var(--text)' }}
+              aria-label={th.fish.menu}
+            >
+              <Menu size={22} />
+            </button>
+            <ModuleSwitcher />
+          </div>
           <Link
             to="/fish/notifications"
             className="relative p-2 rounded-lg transition-colors hover:bg-[var(--bg-alt)]"
@@ -217,7 +235,7 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
           </Link>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-6" style={{ backgroundColor: 'var(--bg-alt)' }}>
+        <main className="flex-1 overflow-y-auto p-4 lg:p-6" style={{ backgroundColor: 'var(--bg-alt)' }}>
           {children}
         </main>
       </div>

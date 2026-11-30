@@ -90,7 +90,6 @@ export function FishPoolPage() {
           </div>
         ))}
       </div>
-      <p className="text-xs -mt-2" style={{ color: 'var(--text-muted)' }}>{P.heldNote}</p>
 
       {/* ── By species ── */}
       {bySpecies.length > 0 && (

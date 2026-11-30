@@ -6,7 +6,8 @@ CREATE SCHEMA auth;
 GRANT USAGE ON SCHEMA auth TO anon, authenticated;
 CREATE TABLE auth.users (id UUID PRIMARY KEY);
 CREATE FUNCTION auth.uid() RETURNS UUID LANGUAGE sql STABLE AS
-  $$ SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::UUID $$;
+  $$ SELECT COALESCE(NULLIF(current_setting('request.jwt.claim.sub', true), ''),
+                     NULLIF(current_setting('request.jwt.claims', true), '')::JSONB ->> 'sub')::UUID $$;
 GRANT EXECUTE ON FUNCTION auth.uid() TO anon, authenticated;
 
 CREATE TABLE public.companies (id UUID PRIMARY KEY DEFAULT gen_random_uuid(), slug TEXT UNIQUE, name TEXT);

@@ -1199,3 +1199,91 @@ v32 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
   `logistics` or `sales` (no user holds either role)
 - The list and detail pages have not been seen signed in
 - Vitest and Playwright still not set up
+
+## SmartFishFlow P8 — Module 7.0 dashboard and close-out — 2026-11-29
+
+SRS section 9.2 phase P8: FR-7.1–7.5, NFR section 8, UAT section 10. Applied to
+the `inventory` project on 2026-11-30 (see "Applied to production" below).
+
+### Database
+
+`supabase/migration_v33.sql`
+
+- `rpt_pool_summary`, `rpt_pipeline_summary`, `rpt_margin`,
+  `rpt_delivery_status`, and the added `rpt_pipeline_documents` (the documents
+  behind a pipeline figure). Each checks executive / ho_sales / admin itself
+  and raises `E_FORBIDDEN` otherwise
+- **Performance fix.** At 10,000 lots every list took 1.0–2.1 s in the database
+  because `app_in_scope(company_id)` ran per row. `app_visible_companies()`
+  applies it once per company; the v27–v32 SELECT policies and row functions
+  are rewritten in place to use it. Same rows: all 498 earlier checks,
+  including every per-role count, pass on the rewritten policies
+
+| 10,000 of each document, local Postgres 17 | before | after |
+|---|---|---|
+| lists (tables and views) | 1,014–2,102 ms | 3–28 ms |
+| reports | – | 10–65 ms |
+
+Decisions agreed with the project owner:
+
+1. **Sales and gross profit** count an SO once DELIVERED, on the delivery date
+   (Asia/Bangkok); cost = `cost_per_kg` × issued kg
+2. **Pipeline** range uses every document's creation date (Asia/Bangkok)
+3. **E2E** runs for real on local Postgres + PostgREST with a test login service
+
+### Frontend
+
+- `/fish/dashboard` (executive, ho_sales, admin; read-only): sales against cost
+  with a bar chart and its table, pipeline with drill-down, delivery status and
+  late SOs, stock by species and lot; day / week / month / custom range
+- **Fixed:** the Fish sidebar left 134 px of content on a 390 px phone. Below
+  1,024 px it is now a drawer
+- **Fixed:** the pool page still said held stock would start in P4
+
+### Tests
+
+- `supabase/tests/fish/run.sh`: **575 passed, 0 failed** (498 + 77), with the SRS
+  section 10 golden path on a clean copy, report access for every role, and the
+  close-out audit: no non-SELECT policy and no API write privilege on any
+  transaction table, every view invoker, `anon` reaches no Fish function,
+  `search_path` pinned everywhere
+- `npm test`: 11 Vitest tests. `npm run test:e2e`: 3 Playwright tests — the
+  golden path through the real pages with seven roles, what `sales` and `anon`
+  cannot reach, and tablet / phone layout. Both tools are new; tests that need a
+  real Supabase project are not among them
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+
+### Found, not changed
+
+- Right after sign-in `/home` can decide before the module list has loaded, so
+  a user with one module lands on the launcher (`ModuleGate.tsx`)
+
+### Applied to production
+
+`migration_v33.sql`, in one transaction, on `abhrghwszegwgkparkgb`, 2026-11-30:
+
+- Before: 11 SELECT policies and 6 row functions, all in the expected form.
+  After: none of them calls `app_in_scope` per row
+- `anon` can run none of the 7 new functions; `authenticated` can run
+  `app_visible_companies` and the five `rpt_*`, not `fn_pipeline_docs`
+- No non-SELECT policy on the 10 transaction tables checked; every public view
+  is still invoker. Items (2,012) and inventory lots (24,416) unchanged
+- Rolled-back trial as real admin and executive users, module enabled only
+  inside it: 98 kg at 5,200, 50 kg sold at 80, delivered → margin
+  4,000 / 2,653.06 / 1,346.94 in all five groupings (nothing before delivery),
+  stock 48 kg / 2,546.94, every pipeline figure equals its documents. A
+  supervisor got `E_FORBIDDEN` from all five reports and 0 rows elsewhere;
+  `anon` was refused. Nothing was left behind
+- Security advisor: `anon` SECURITY DEFINER 7 → 7, `authenticated` 51 → 57 (the
+  six above, intended); no other kind of warning is new
+- The `sales`, `production`, `logistics`, `purchase` and `ho_sales` roles have
+  no users in production yet; they are covered by the local tests only
+
+### Not yet done
+
+- The Fish module is still off for NSL; a super_admin turns it on at
+  `/superadmin/modules`
+- Performance measured in the database, not over the network: the lot list at
+  10,000 lots is about 9 MB of JSON before compression
+- Live Storage upload, live Realtime delivery, and UAT by real users
+- No CI workflow runs these suites yet
