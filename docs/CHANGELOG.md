@@ -1353,7 +1353,7 @@ Tests: `supabase/tests/inventory/run.sh` 274 passed (`npm run test:db:inventory`
 
 ## Platform — who may write and read user profiles — 2026-11-30
 
-`supabase/migration_v36.sql`. **Not yet applied to production.**
+`supabase/migration_v36.sql`. Applied to production 2026-11-30.
 Stand-alone: the order relative to v35 and v37 does not matter.
 
 - `user_profiles` has one policy per command, plus a guard trigger on columns:
