@@ -130,7 +130,8 @@ defaults must match `DEFAULT_ROLE_PERMISSIONS` (a Vitest checks).
 `user_profiles` writes are limited per command and column (v36, guard trigger).
 Never re-run v9 or v25 after it. A new `SECURITY DEFINER` function that writes
 `user_profiles` bypasses both, so it must check its caller itself.
-Applied through v36 on the `inventory` project (`abhrghwszegwgkparkgb`).
+Applied on the `inventory` project (`abhrghwszegwgkparkgb`): through v36, and v38.
+v37 is not applied. Re-run v38 after any re-run of v12, v13, v33, v35 or v36.
 `supabase/tests/fish/run.sh` builds that throwaway cluster and runs the
 Fish MRP database tests; extend it in each phase. `npm test` runs Vitest;
 `npm run test:e2e` runs the Playwright golden path against a throwaway local
@@ -149,7 +150,8 @@ bit v13 (see v14). So for each new function:
 3. For an internal helper, grant nothing — a `SECURITY DEFINER` caller runs as
    the definer and needs no grant — and add a
    `current_user IN ('anon','authenticated')` guard as a second line of defence
-4. Set `SET search_path = public` on every function, trigger functions included
+4. Set `SET search_path = public, pg_temp` on every function, trigger functions
+   included, and qualify table names
 5. Run the security advisor and read the result, rather than assuming
 
 A `SECURITY DEFINER` function with no `auth.uid()` check is a hole the moment it
