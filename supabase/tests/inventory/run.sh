@@ -6,7 +6,7 @@
 # Loads the platform stub, the tables in their pre-v35 shape, v15 and v35, then
 # v12 and user_profiles in its pre-v36 shape, v36 and v38. v37 is loaded after
 # v36 + v38 and, in a second cluster, before them. Each migration runs twice, to
-# prove it is idempotent. Exits non-zero if any test fails. Nothing here touches
+# prove it is idempotent; v39 to v41 come last. Exits non-zero if any test fails. Nothing here touches
 # a real Supabase project.
 set -euo pipefail
 
@@ -213,6 +213,62 @@ sed -n 's/^--   //p' "$ROOT/supabase/migration_v42.sql" | sed -n '/^BEGIN;/,/^CO
 P -c "SELECT t_eq('v42 rollback', (SELECT count(*) FROM pg_proc WHERE proname LIKE 'fn_import_%') + (SELECT count(*) FROM pg_class WHERE relname LIKE 'import_sessions%' OR relname LIKE 'import_chunks%'), 0::bigint);
   SELECT t_eq('v42 rollback keeps the data', t_nums('a'), '10:I2:1.5000')" >/dev/null
 P -f "$ROOT/supabase/migration_v42.sql"
+
+# v40: receive_po_line. Controls first: the answers v40 changes.
+P -f "$HERE/v40_behaviour.sql"
+P -c "SELECT t_eq('v40 control supervisor', t_receive('a_supervisor'), 'ok'::text)" >/dev/null
+for k in action.import.execute menu.procurement.orders; do
+  P -c "INSERT INTO company_features (company_id, feature_key, is_enabled) VALUES ('00000000-0000-0000-0000-00000000000a', '$k', false)"
+  P -c "SELECT t_eq('v40 control $k off', t_receive('a_admin'), 'ok'::text)" >/dev/null
+  P -c "DELETE FROM company_features"
+done
+P -c "CREATE TABLE t_before40 AS SELECT * FROM t_behaviour40"
+P -c "SELECT t_eq('v40 behaviour control covers both outcomes', (SELECT count(*) FROM t_before40 WHERE got LIKE '%ok,%') = 6 AND (SELECT count(*) FROM t_before40 WHERE got LIKE '%E\_%') = 3, true)" >/dev/null
+
+# Until the first session holds its receipt open.
+wait_held40() {
+  for _ in $(seq 100); do
+    [[ "$(P -At -c "SELECT count(*) FROM pg_stat_activity WHERE query LIKE '%pg_sleep(1)%' AND wait_event = 'PgSleep' AND pid <> pg_backend_pid()")" == 1 ]] && break; sleep 0.02
+  done
+}
+# Two receipts at the same time, $1 and $2 being their arguments. The first one
+# keeps its transaction open; the second starts meanwhile. Prints how the second
+# ended, and the state.
+race40() {
+  P -c "SELECT t_reset39()" >/dev/null
+  P -c "INSERT INTO purchase_order_lines (po_number, item_code, warehouse, ordered_qty, company_id) SELECT po, i, 'W1', 5, '00000000-0000-0000-0000-00000000000a' FROM (VALUES ('P_a','I2'), ('Q_a','I1')) v(po, i)" 
+  local sub="SELECT set_config('request.jwt.claim.sub', (SELECT id::text FROM t_users WHERE name = 'a_admin'), true); SET LOCAL ROLE authenticated; SET LOCAL lock_timeout = '10s';"
+  P -At >/dev/null <<< "BEGIN; $sub SELECT receive_po_line($1); SELECT pg_sleep(1); COMMIT;" & local pid=$!
+  wait_held40
+  local out; if out=$(P -At <<< "BEGIN; $sub SELECT receive_po_line($2); COMMIT;" 2>&1); then out=ok; else out=$(grep -oE 'duplicate key|E_[A-Z_]+' <<< "$out" | head -1); fi
+  wait $pid
+  P -At -c "SELECT '$out ' || (SELECT count(DISTINCT trans_num) || '/' || count(*) FROM inventory_transactions WHERE trans_type = 20 AND in_qty > 0) || ' ' || (SELECT status FROM purchase_orders WHERE po_number = 'P_a')"
+}
+R_SAME="'P_a','I1','W1',1"; R_OTHER="'Q_a','I1','W1',1"; R_FULL1="'P_a','I1','W1',10"; R_FULL2="'P_a','I2','W1',5"; R_OVER="'P_a','I1','W1',10"
+check40() { P -c "SELECT t_eq('v40 parallel $1', '$2'::text, '$3'::text)" >/dev/null; }
+check40 "control: same item, two orders" "$(race40 "$R_SAME" "$R_OTHER")" "duplicate key 1/1 draft"
+check40 "control: last two lines" "$(race40 "$R_FULL1" "$R_FULL2")" "ok 1/2 draft"
+P -f "$ROOT/supabase/migration_v40.sql"
+P -f "$ROOT/supabase/migration_v40.sql"
+P -f "$HERE/v40_receive.sql" >/dev/null
+P -c "SELECT t_eq('v40 behaviour ' || n, a.got, b.got) FROM t_before40 b JOIN t_behaviour40 a USING (n)" >/dev/null
+check40 "same item, two orders" "$(race40 "$R_SAME" "$R_OTHER")" "ok 2/2 draft"
+check40 "last two lines" "$(race40 "$R_FULL1" "$R_FULL2")" "ok 2/2 arrived"
+check40 "same line twice over" "$(race40 "$R_FULL1" "$R_OVER")" "E_QTY_INVALID 1/1 draft"
+check40 "same line in two parts" "$(race40 "$R_SAME" "$R_SAME")" "ok 2/2 draft"
+P -c "DO \$\$ BEGIN PERFORM t_reset39(); END \$\$"
+# Another company does not wait.
+P -At >/dev/null <<< "BEGIN; SELECT set_config('request.jwt.claim.sub', (SELECT id::text FROM t_users WHERE name = 'a_admin'), true); SET LOCAL ROLE authenticated; SELECT receive_po_line('P_a','I1','W1',1); SELECT pg_sleep(1); COMMIT;" & PID=$!
+wait_held40
+G=$(P -At <<< "BEGIN; SELECT set_config('request.jwt.claim.sub', (SELECT id::text FROM t_users WHERE name = 'b_admin'), true); SET LOCAL ROLE authenticated; SET LOCAL lock_timeout = '200ms'; SELECT receive_po_line('P_b','I1','W1',1); COMMIT;" >/dev/null 2>&1 && echo ok || echo waited)
+wait $PID
+check40 "other company" "$G" ok
+# The documented rollback restores v16's body, and v40 goes back on.
+sed -n '/^-- ── 1\./,/^-- ── 2\./p' "$ROOT/supabase/migration_v16.sql" | P
+P -c "SELECT t_eq('v40 rollback', (SELECT count(*) FROM t_receive39 t JOIN pg_proc p ON p.proname = 'receive_po_line' AND p.prosrc = t.prosrc AND p.proacl IS NOT DISTINCT FROM t.proacl AND p.proconfig = t.proconfig), 1::bigint)" >/dev/null
+P -f "$ROOT/supabase/migration_v40.sql"
+P -c "DROP VIEW t_behaviour40"
+P -f "$HERE/v40_receive.sql" >/dev/null
 
 P -c "SELECT n, name, detail FROM t_results WHERE NOT ok ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")
