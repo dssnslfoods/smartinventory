@@ -12,6 +12,9 @@ import { BulkResetPasswordModal } from '@/components/BulkResetPasswordModal';
 import { PageHeader } from '@/components/PageHeader';
 import { HelpSection, HelpLegend } from '@/components/HelpButton';
 
+/** Roles a company admin may manage. Enforced by the database and admin-users. */
+const BASIC_ROLES: UserRole[] = ['executive', 'supervisor', 'staff'];
+
 function useCompanyUsers(companyId: string | null) {
   return useQuery({
     queryKey: ['admin_users', companyId],
@@ -51,7 +54,7 @@ function UserRow({
   // Role governance: admin may only assign basic roles (executive/supervisor/
   // staff). Creating/changing admin or super_admin is super_admin-only and is
   // enforced server-side by the user_profiles role-change trigger + edge fn.
-  const allowedRoles: UserRole[] = ['executive', 'supervisor', 'staff'];
+  const allowedRoles = BASIC_ROLES;
 
   const handleSave = async () => {
     setSaving(true);
@@ -319,9 +322,10 @@ export function UsersPage() {
 
   const selectedUsers = users.filter(u => selected.has(u.id));
 
-  /** Activate or deactivate all selected (non-super_admin) users in bulk.
-   *  Single UPDATE statement via the .in() filter — RLS already restricts
-   *  admin to their own company so no per-user permission check needed. */
+  /** Activate or deactivate all selected users in bulk, in a single UPDATE.
+   *  The role filter mirrors the database rule (v36): an admin manages basic
+   *  roles only, and one refused row would fail the whole statement. Rows it
+   *  leaves out are reported as failed. */
   const applyBulkActiveState = async (nextValue: boolean) => {
     if (selected.size === 0) return;
     setBulkSaving(true);
@@ -332,7 +336,7 @@ export function UsersPage() {
         .from('user_profiles')
         .update({ is_active: nextValue }, { count: 'exact' })
         .in('id', ids)
-        .neq('role', 'super_admin');  // defence-in-depth — RLS also blocks
+        .in('role', isSuperAdmin ? ['admin', ...BASIC_ROLES] : BASIC_ROLES);
       if (error) throw error;
       setBulkResult({ ok: count ?? ids.length, failed: ids.length - (count ?? ids.length) });
       qc.invalidateQueries({ queryKey: ['admin_users', company?.id] });
@@ -382,7 +386,7 @@ export function UsersPage() {
               <li><strong>🔑 Reset Password (N)</strong> — สุ่มรหัสร่วม 1 ชุด · ทุกคนต้องเปลี่ยนรหัสตอน login ครั้งถัดไป</li>
             </ul>
             <p className="text-xs mt-2 italic" style={{ color: 'var(--text-muted)' }}>
-              ใช้ได้กับทุก role (admin / supervisor / executive / staff) — super_admin ติ๊กไม่ได้
+              Activate / Deactivate ใช้ได้กับ Executive / Supervisor / Staff เท่านั้น (บัญชี Admin ให้ super_admin จัดการ) · Reset Password ใช้ได้กับทุก role ยกเว้น super_admin
             </p>
           </HelpSection>
           <HelpSection title="Reset Password / Edit Role">
@@ -562,7 +566,7 @@ export function UsersPage() {
                     {bulkActivate ? 'เปิดใช้งานสำเร็จ' : 'ระงับสำเร็จ'} {bulkResult.ok} ผู้ใช้
                   </p>
                   {bulkResult.failed > 0 && (
-                    <p className="text-xs">ล้มเหลว {bulkResult.failed} ราย — ตรวจสอบใน console</p>
+                    <p className="text-xs">ไม่ได้เปลี่ยน {bulkResult.failed} ราย — ไม่มีสิทธิ์จัดการบัญชีนั้น หรือเกิดข้อผิดพลาด</p>
                   )}
                 </div>
               ) : (

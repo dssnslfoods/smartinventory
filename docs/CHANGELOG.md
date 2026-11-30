@@ -1350,3 +1350,23 @@ shows only the new helper (7 / 58).
 
 Tests: `supabase/tests/inventory/run.sh` 274 passed (`npm run test:db:inventory`);
 21 Vitest; 6 Playwright.
+
+## Platform — who may write user profiles — 2026-11-30
+
+`supabase/migration_v36.sql`. **Not yet applied to production.** Apply after v35.
+
+- `user_profiles` has one policy per command, plus a guard trigger on columns:
+  - super_admin: as before
+  - admin: updates executive / supervisor / staff of their own company (role among
+    those three, active, must-change-password, name)
+  - everyone: their own name only. An inactive account writes nothing
+  - creating and deleting a user goes through the `admin-users` edge function
+- Unchanged: reading, sign-up, `admin-users`, `clear_must_change_password`,
+  `fn_set_module_role`, and the SQL Editor and service role
+- `/admin/users`: bulk Activate / Deactivate by an admin covers executive,
+  supervisor and staff only; admin accounts are managed by super_admin. Accounts
+  left out are counted in the result
+- After v36, do not re-run v9 or v25. Rollback steps are in the migration header
+
+Tests: `supabase/tests/inventory/run.sh`, 1015 passed; also checked through
+PostgREST as each kind of caller.

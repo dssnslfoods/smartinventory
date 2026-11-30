@@ -3,8 +3,9 @@
 #
 #   supabase/tests/inventory/run.sh
 #
-# Loads the platform stub, the tables in their pre-v35 shape, v15 and v35 (v35
-# twice, to prove it is idempotent), then runs the tests. Exits non-zero if any
+# Loads the platform stub, the tables in their pre-v35 shape, v15 and v35, then
+# v12 and user_profiles in its pre-v36 shape and v36. v35 and v36 are loaded
+# twice, to prove they are idempotent. Exits non-zero if any
 # fails. Nothing here touches a real Supabase project.
 set -euo pipefail
 
@@ -37,6 +38,22 @@ P -f "$HERE/v35_write_permissions.sql" >/dev/null
 P -c "CREATE POLICY leftover ON stock_thresholds FOR ALL TO authenticated USING (true)"
 if P -f "$ROOT/supabase/migration_v35.sql" >/dev/null 2>&1; then G=false; else G=true; fi
 P -c "SELECT t_eq('v35 refuses a leftover write policy', $G, true)" >/dev/null
+
+P -c "DROP POLICY leftover ON stock_thresholds"
+
+# v36: who may write user_profiles.
+P -f "$ROOT/supabase/migration_v12.sql"
+P -f "$HERE/02_profiles.sql" >/dev/null
+BEFORE=$(P -At -c "SELECT t_try('a_staff', 'UPDATE user_profiles SET is_active = false WHERE id = t_id(''a_staff'')')")
+[[ "$BEFORE" == ok ]] || { echo "baseline does not show the old behaviour ($BEFORE)"; exit 1; }
+P -c "CREATE POLICY leftover ON user_profiles FOR ALL TO authenticated USING (true)"
+if P -f "$ROOT/supabase/migration_v36.sql" >/dev/null 2>&1; then G=false; else G=true; fi
+P -c "SELECT t_eq('v36 refuses a leftover write policy', $G, true)" >/dev/null
+P -c "SELECT t_eq('  and changes nothing', (SELECT count(*) FROM pg_trigger WHERE tgname = 'trg_guard_user_profiles'), 0::bigint)" >/dev/null
+P -c "DROP POLICY leftover ON user_profiles"
+P -f "$ROOT/supabase/migration_v36.sql"
+P -f "$ROOT/supabase/migration_v36.sql"
+P -f "$HERE/v36_user_profiles.sql" >/dev/null
 
 P -c "SELECT n, name, detail FROM t_results WHERE NOT ok ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")
