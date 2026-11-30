@@ -1298,9 +1298,9 @@ Decisions agreed with the project owner:
   could issuing and cancelling the SO. `supabase/migration_v34.sql` gives
   `fn_issue_fish` and `fn_complete_production` the lock order of `fn_cancel_so`.
   **v34 is not yet applied to production**
-- **Open:** `allocator_roles` can be set to `sales`, `production` or `logistics`,
-  but the allocation page's route, and the pool and user directory it reads, do
-  not admit all of them
+- **Changed (agreed with the project owner):** settings offer only `ho_sales` and
+  `purchase` as allocators. The other roles could be chosen but could not open
+  the allocation page or read what it needs. UI only; the database is unchanged
 
 Tests: `run.sh` 577 passed, 0 failed (the new race deadlocks without v34);
 13 Vitest; 3 Playwright.

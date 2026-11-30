@@ -1,16 +1,14 @@
 import { useState } from 'react';
 import { Loader2, Save, Info } from 'lucide-react';
 import { useFishSettings, useSaveSetting } from '@/hooks/useFishQuery';
+import { ALLOCATOR_CANDIDATES } from '@/hooks/useFishAllocations';
 import { errorMessage } from '@/lib/errors';
-import { FISH_ROLES, FISH_ROLE_LABELS, type FishRole } from '@/types/modules';
+import { FISH_ROLE_LABELS } from '@/types/modules';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
 
 // SRS appendix C. Both settings are deliberately adjustable rather than
 // hard-coded, because they are still marked "to confirm" (A-01, A-03).
-const ALLOCATOR_CANDIDATES: readonly FishRole[] = FISH_ROLES.filter(
-  r => r !== 'admin' && r !== 'executive'
-);
 
 export function FishSettingsPage() {
   const { data: settings = [], isLoading } = useFishSettings();
@@ -30,7 +28,7 @@ export function FishSettingsPage() {
   const holdHours = holdEdit
     ?? (serverHold === null || serverHold === undefined ? '' : String(serverHold));
   const allocators = allocEdit
-    ?? (Array.isArray(serverAlloc) ? (serverAlloc as string[]) : []);
+    ?? (Array.isArray(serverAlloc) ? ALLOCATOR_CANDIDATES.filter(r => (serverAlloc as string[]).includes(r)) : []);
 
   const setHoldHours  = (v: string)   => setHoldEdit(v);
   const setAllocators = (v: string[]) => setAllocEdit(v);

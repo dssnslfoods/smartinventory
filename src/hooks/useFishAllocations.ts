@@ -76,7 +76,13 @@ export function countsForDemand(a: Pick<AllocationRow, 'status' | 'is_expired'>)
   return s === 'ALLOCATED' || s === 'CONFIRMED' || s === 'CONSUMED';
 }
 
-/** A-01: admin, or a role listed in app_settings.allocator_roles. */
+/**
+ * Roles an admin may name in allocator_roles. Only these can open the
+ * allocation page and read the pool and user directory it needs.
+ */
+export const ALLOCATOR_CANDIDATES: readonly FishRole[] = ['ho_sales', 'purchase'];
+
+/** A-01: admin, or a candidate role listed in app_settings.allocator_roles. */
 export function useIsAllocator(): boolean {
   const role = useFishRole();
   const { data: settings = [] } = useFishSettings();
@@ -84,7 +90,7 @@ export function useIsAllocator(): boolean {
   if (role === 'admin') return true;
   const v = settings.find(s => s.key === 'allocator_roles')?.value;
   const roles = Array.isArray(v) ? (v as string[]) : ['ho_sales', 'purchase'];
-  return roles.includes(role);
+  return ALLOCATOR_CANDIDATES.includes(role) && roles.includes(role);
 }
 
 // ── Reads ─────────────────────────────────────────────────────────────────────
