@@ -36,9 +36,8 @@
 -- the SQL Editor bypass RLS. After v37 do not re-run v10, v15, v17 or v24:
 -- they restore the policies and the function body replaced here.
 --
--- Order: merge, deploy the frontend, then apply. The older Settings page clears
--- table by table and would stop halfway for a user who may import but not
--- clear. Before or after v36 and v38 makes no difference.
+-- Applied 2026-11-30. Goes with the frontend of the same change: on a new
+-- project, deploy that first. Before or after v36 and v38 makes no difference.
 --
 -- Run in Supabase SQL Editor. Idempotent.
 -- ============================================================
