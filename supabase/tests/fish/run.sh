@@ -31,10 +31,15 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
+P -f "$HERE/../helper_names.sql"
+CONTROL=$(P -At -c "SELECT count(*) > 0 FROM user_profiles WHERE t_helper_drift(id) LIKE '%app_is_super_admin%'")
+for _ in 1 2; do PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_v38.sql"; done
+P -c "SELECT t_ok('v38 control', '$CONTROL' = 't')" >/dev/null
+P -f "$HERE/helper_names.sql" >/dev/null
 # P8 runs its golden path on a copy that no other phase has written to.
 createdb -h "$WORK" -p "$PORT" -U postgres -T fish golden
 createdb -h "$WORK" -p "$PORT" -U postgres -T fish lockrace
