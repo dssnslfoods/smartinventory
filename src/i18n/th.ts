@@ -58,6 +58,7 @@ export const th = {
 
   fish: {
     moduleName: 'SmartFishFlow',
+    manual:     'คู่มือการใช้งาน',
     menu:       'เปิดเมนู',
 
     // SRS 1.4 — app_role

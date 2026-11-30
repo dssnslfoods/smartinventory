@@ -17,6 +17,7 @@ import {
   Lock,
   Store,
   Menu,
+  BookOpen,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useFishNotifications, useFishRole } from '@/hooks/useFishQuery';
@@ -187,6 +188,12 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
               ))}
             </>
           )}
+          {/* Every role, and a user with no module role yet, may read the manual. */}
+          <div className="mx-4 my-3 h-px bg-white/10" />
+          <FishNavLink
+            item={{ path: '/fish/manual', label: th.fish.manual, icon: BookOpen, roles: ALL_ROLES }}
+            isActive={isActive('/fish/manual')}
+          />
         </nav>
 
         <div className="px-4 py-3 border-t border-white/10 shrink-0">

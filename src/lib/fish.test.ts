@@ -7,6 +7,8 @@ import { countsForDemand, effectiveStatus } from '@/hooks/useFishAllocations';
 import { isValidProof } from '@/hooks/useFishDeliveries';
 import { parseDraft, type LotDraft } from '@/components/fish/lotDraft';
 import { fetchAllRows, PAGE_SIZE } from './fetchAllRows';
+import { caseSteps, errorFixes, flowSteps, roleGuides } from '@/i18n/fishManual';
+import { FISH_ROLES } from '@/types/modules';
 import { compareBy } from '@/components/fish/fishUiShared';
 
 describe('formats', () => {
@@ -101,5 +103,21 @@ describe('fetchAllRows', () => {
   });
   it('throws the error of any page', async () => {
     await expect(fetchAllRows(() => Promise.resolve({ data: null, error: new Error('x') }))).rejects.toThrow('x');
+  });
+});
+
+describe('user manual', () => {
+  it('covers every role and every error code', () => {
+    expect(Object.keys(roleGuides).sort()).toEqual([...FISH_ROLES].sort());
+    for (const c of ERROR_CODES) expect(errorFixes[c]).toBeTruthy();
+  });
+  it('who does a step can open its page', () => {
+    for (const s of flowSteps) for (const r of s.roles) expect(s.open, `${s.no} ${r}`).toContain(r);
+  });
+  it('worked example: available = on hand − held, and the figures add up', () => {
+    for (const { pool } of caseSteps) if (pool) expect(Number(pool.available)).toBe(Number(pool.onHand) - Number(pool.held));
+    const cost = Math.round((5200 / 98) * 1e4) / 1e4;
+    const text = caseSteps.map(s => s.result).join(' ');
+    for (const n of [cost.toFixed(2), (cost * 1.5).toFixed(2), fmtBaht(50 * cost), fmtBaht(4000 - Math.round(5000 * cost) / 100), fmtBaht(48 * cost)]) expect(text).toContain(n);
   });
 });
