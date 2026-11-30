@@ -5,7 +5,11 @@ import { HelpSection, HelpFormula, HelpLegend } from '@/components/HelpButton';
 import { PasswordConfirmModal } from '@/components/PasswordConfirmModal';
 import { useSystemConfig, useUpdateSystemConfig, useItemGroups, type AIProvider } from '@/hooks/useSupabaseQuery';
 import { supabase } from '@/lib/supabase';
-import { recordAudit } from '@/lib/auditLog';
+import { currentCompanyId } from '@/lib/companyScope';
+import { tableWriteErrorMessage } from '@/lib/errors';
+import { clearCompanyData } from '@/services/clearDataService';
+import { useAuthStore } from '@/stores/authStore';
+import { PERMISSIONS } from '@/types/auth';
 import { useQueryClient } from '@tanstack/react-query';
 
 const AI_PROVIDERS: { key: AIProvider; label: string; model: string; color: string; secretKey: string; desc: string }[] = [
@@ -13,6 +17,11 @@ const AI_PROVIDERS: { key: AIProvider; label: string; model: string; color: stri
   { key: 'claude',  label: 'Claude Fable 5', model: 'claude-fable-5',  color: '#7c3aed', secretKey: 'ANTHROPIC_API_KEY', desc: 'วิเคราะห์เชิงลึก เหมาะกับ complex reasoning' },
   { key: 'openai',  label: 'GPT-4o',         model: 'gpt-4o',          color: '#10a37f', secretKey: 'OPENAI_API_KEY',    desc: 'สมดุลทุกด้าน รู้จักกันดีในวงการ' },
 ];
+
+/** A database error carries a code and gets a Thai message; our own reads well. */
+function saveErrorMessage(err: unknown): string {
+  return err instanceof Error && !('code' in err) ? err.message : tableWriteErrorMessage(err);
+}
 
 export function SettingsPage() {
   const { data: config } = useSystemConfig();
@@ -54,6 +63,8 @@ export function SettingsPage() {
       await updateConfig.mutateAsync({ key: 'ai_provider', value: provider });
       setAiSaved(true);
       setTimeout(() => setAiSaved(false), 2500);
+    } catch (err) {
+      alert(`บันทึกไม่สำเร็จ: ${saveErrorMessage(err)}`);
     } finally {
       setAiSaving(false);
     }
@@ -154,8 +165,7 @@ export function SettingsPage() {
       setVvSaved(true);
       setTimeout(() => setVvSaved(false), 3000);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      setVvError(`บันทึกไม่สำเร็จ: ${msg}`);
+      setVvError(`บันทึกไม่สำเร็จ: ${saveErrorMessage(err)}`);
     } finally {
       setVvSaving(false);
     }
@@ -172,16 +182,19 @@ export function SettingsPage() {
     if (!val || val <= 0) return;
     setShelfSaving(p => ({ ...p, [groupCode]: true }));
     try {
-      const { error } = await supabase
+      const { error, count } = await supabase
         .from('item_groups')
-        .update({ shelf_life_days: val })
+        .update({ shelf_life_days: val }, { count: 'exact' })
+        .eq('company_id', currentCompanyId())
         .eq('group_code', groupCode);
       if (error) throw error;
+      // RLS refuses an UPDATE by matching no rows, without an error.
+      if (count === 0) throw { code: '42501' };
       queryClient.invalidateQueries({ queryKey: ['itemGroups'] });
       setShelfSaved(p => ({ ...p, [groupCode]: true }));
       setTimeout(() => setShelfSaved(p => ({ ...p, [groupCode]: false })), 2000);
     } catch (err) {
-      alert(`บันทึกไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`);
+      alert(`บันทึกไม่สำเร็จ: ${saveErrorMessage(err)}`);
     } finally {
       setShelfSaving(p => ({ ...p, [groupCode]: false }));
     }
@@ -198,55 +211,24 @@ export function SettingsPage() {
       if (error) throw error;
       queryClient.invalidateQueries({ queryKey: ['systemConfig'] });
     } catch (err) {
-      alert(`บันทึกไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`);
+      alert(`บันทึกไม่สำเร็จ: ${saveErrorMessage(err)}`);
     } finally {
       setGlobalShelfSaving(false);
     }
   };
 
+  const canClearData = useAuthStore(s => s.hasPermission(PERMISSIONS.ACTION_IMPORT_CLEAR));
   const [showClearConfirm, setShowClearConfirm] = useState(false);
 
   const performClearAllData = async () => {
-    // Count what we're about to delete so the audit log captures scope
-    const [{ count: lotsCount }, { count: txCount }, { count: itemsCount }] = await Promise.all([
-      supabase.from('inventory_lots').select('*', { count: 'exact', head: true }),
-      supabase.from('inventory_transactions').select('*', { count: 'exact', head: true }),
-      supabase.from('items').select('*', { count: 'exact', head: true }),
-    ]);
-
     try {
-      await supabase.from('inventory_lots').delete().neq('id', 0);
-      await supabase.from('inventory_transactions').delete().neq('id', 0);
-      await supabase.from('stock_thresholds').delete().neq('id', 0);
-      await supabase.from('items').delete().neq('item_code', '');
-      await supabase.from('system_config').update({ value: '' }).eq('key', 'last_sync_at');
-
-      // Record success
-      await recordAudit({
-        action:   'CLEAR_ALL_DATA_FROM_SETTINGS',
-        resource: 'inventory_lots + inventory_transactions + stock_thresholds + items',
-        payload:  {
-          deleted_counts: {
-            lots:         lotsCount  ?? 0,
-            transactions: txCount    ?? 0,
-            items:        itemsCount ?? 0,
-          },
-          source_page: 'Settings → Danger Zone',
-        },
-        status: 'success',
+      await clearCompanyData({
+        action: 'CLEAR_ALL_DATA_FROM_SETTINGS',
+        sourcePage: 'Settings → Danger Zone',
+        includeMaster: false,
       });
-
+    } finally {
       queryClient.invalidateQueries();
-    } catch (err) {
-      // Record failure too so we know who attempted what
-      await recordAudit({
-        action:   'CLEAR_ALL_DATA_FROM_SETTINGS',
-        resource: 'inventory_lots + inventory_transactions + stock_thresholds + items',
-        status:   'failed',
-        error_message: err instanceof Error ? err.message : String(err),
-        payload:  { source_page: 'Settings → Danger Zone' },
-      });
-      throw err;
     }
   };
 
@@ -275,7 +257,7 @@ export function SettingsPage() {
             ปรับ Threshold ของแต่ละสินค้าได้ที่หน้า <strong>Low Stock Alerts</strong> โดยตรง — จะเห็นจำนวนคงเหลือจริงประกอบการตัดสินใจ
           </HelpSection>
           <HelpSection title="⚠️ Danger Zone">
-            ปุ่ม "Clear All Data" — ลบข้อมูล Transactions / Items / Thresholds / Item Groups / Warehouses ทั้งหมด ห้ามใช้ระหว่างปฏิบัติงาน
+            ปุ่ม "Clear All Data" — ลบ Lots / Transactions / Thresholds / Items และประวัติการนำเข้าของบริษัท (ไม่ลบ Item Groups และ Warehouses) เห็นเฉพาะผู้มีสิทธิ์ลบข้อมูลทั้งหมด ห้ามใช้ระหว่างปฏิบัติงาน
           </HelpSection>
         </>)}
       />
@@ -813,7 +795,8 @@ export function SettingsPage() {
         </div>
       </div>
 
-      {/* Danger Zone */}
+      {/* Danger Zone: same gate as the Import page; clear_all_data() re-checks it */}
+      {canClearData && (
       <div className="card border border-red-200 dark:border-red-900">
         <h3 className="font-semibold text-red-600 mb-2">Danger Zone</h3>
         <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>
@@ -823,6 +806,7 @@ export function SettingsPage() {
           <Trash2 size={16} /> Clear All Data
         </button>
       </div>
+      )}
 
       {showClearConfirm && (
         <PasswordConfirmModal
@@ -833,6 +817,7 @@ export function SettingsPage() {
             'Transactions — การเคลื่อนไหวทุกรายการ',
             'Stock Thresholds — Min/ROP/Max',
             'Items — รายการสินค้าทั้งหมด',
+            'Import Logs — ประวัติการนำเข้า',
             'Last sync timestamp จะถูก reset',
           ]}
           typeToConfirm="CLEAR ALL"

@@ -4,16 +4,31 @@ CREATE ROLE authenticator LOGIN NOINHERIT;
 GRANT anon, authenticated TO authenticator;
 CREATE TABLE public.company_features (company_id UUID, feature_key TEXT, is_enabled BOOLEAN);
 CREATE TABLE public.role_permissions (company_id UUID, role TEXT, permission_key TEXT, is_enabled BOOLEAN);
-CREATE TABLE public.audit_log (id UUID DEFAULT gen_random_uuid());
--- Two Smart Inventory users with no Fish role, for the Smart Inventory manual.
-INSERT INTO auth.users (id) VALUES ('10000000-0000-0000-0000-000000000021'), ('10000000-0000-0000-0000-000000000022');
+-- audit_log with production's columns and policies, so what the app sends is
+-- checked by the real rule.
+CREATE TABLE public.audit_log (
+  id BIGSERIAL PRIMARY KEY, user_id UUID, user_email TEXT NOT NULL, user_role TEXT, action TEXT NOT NULL, resource TEXT,
+  ip_address TEXT, user_agent TEXT, payload JSONB, status TEXT NOT NULL DEFAULT 'success', error_message TEXT,
+  company_id UUID DEFAULT get_my_company_id(), created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+GRANT USAGE ON SEQUENCE audit_log_id_seq TO authenticated;
+ALTER TABLE audit_log ENABLE ROW LEVEL SECURITY;
+CREATE POLICY audit_log_read ON audit_log FOR SELECT USING (
+  (company_id = (SELECT get_my_company_id()) AND (SELECT get_my_role()) IN ('admin', 'super_admin'))
+  OR (SELECT get_my_role()) = 'super_admin');
+CREATE POLICY audit_log_insert ON audit_log FOR INSERT WITH CHECK (
+  user_id = (SELECT auth.uid()) AND (company_id = (SELECT get_my_company_id()) OR (SELECT get_my_role()) = 'super_admin'));
+-- Smart Inventory users with no Fish role.
+INSERT INTO auth.users (id) VALUES ('10000000-0000-0000-0000-000000000021'), ('10000000-0000-0000-0000-000000000022'),
+  ('10000000-0000-0000-0000-000000000023'), ('10000000-0000-0000-0000-000000000024');
 INSERT INTO user_profiles (id, company_id, role, is_active, full_name) VALUES
   ('10000000-0000-0000-0000-000000000021', '00000000-0000-0000-0000-000000000001', 'executive',  true, 'inv executive'),
-  ('10000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000001', 'supervisor', true, 'inv supervisor');
+  ('10000000-0000-0000-0000-000000000022', '00000000-0000-0000-0000-000000000001', 'supervisor', true, 'inv supervisor'),
+  ('10000000-0000-0000-0000-000000000023', '00000000-0000-0000-0000-000000000001', 'admin',      true, 'inv admin'),
+  ('10000000-0000-0000-0000-000000000024', '00000000-0000-0000-0000-000000000001', 'super_admin', true, 'inv super');
 INSERT INTO company_modules (company_id, module_key, is_enabled) VALUES
   ('00000000-0000-0000-0000-000000000001', 'inventory', true) ON CONFLICT (company_id, module_key) DO UPDATE SET is_enabled = true;
 INSERT INTO role_modules (company_id, role, module_key, is_enabled)
-  SELECT '00000000-0000-0000-0000-000000000001', r, 'inventory', true FROM unnest(ARRAY['executive', 'supervisor']) r
+  SELECT '00000000-0000-0000-0000-000000000001', r, 'inventory', true FROM unnest(ARRAY['executive', 'supervisor', 'admin']) r
   ON CONFLICT (company_id, role, module_key) DO UPDATE SET is_enabled = true;
 UPDATE user_profiles SET email = replace(full_name, ' ', '') || '@e2e.test';
 INSERT INTO customers (company_id, code, name, address) VALUES

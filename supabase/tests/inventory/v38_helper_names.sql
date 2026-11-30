@@ -5,7 +5,7 @@ BEGIN
     PERFORM t_eq('v38 helpers stable for ' || u, t_helper_drift(t_id(u)), '');
   END LOOP;
 END $$;
-SELECT t_eq('v38 search_path', (SELECT string_agg(proname, ',' ORDER BY proname) FROM pg_proc WHERE proconfig::text = '{"search_path=public, pg_temp"}'),
+SELECT t_eq('v38 search_path', (SELECT string_agg(proname, ',' ORDER BY proname) FROM pg_proc WHERE proconfig::text = '{"search_path=public, pg_temp"}' AND proname <> 'clear_all_data'),
   'can_access_module,get_my_module_role,my_active_role,user_has_permission');
 SELECT t_eq('v38 bodies and flags unchanged', (SELECT count(*) FROM pg_proc WHERE proname IN ('can_access_module','get_my_module_role','my_active_role','user_has_permission') AND prosecdef AND provolatile = 's'), 4::bigint);
 SELECT t_eq('v38 grants ' || f, has_function_privilege('anon', f, 'EXECUTE')::text || has_function_privilege('authenticated', f, 'EXECUTE')::text, 'falsetrue')
