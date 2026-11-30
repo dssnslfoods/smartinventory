@@ -31,12 +31,13 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
 # P8 runs its golden path on a copy that no other phase has written to.
 createdb -h "$WORK" -p "$PORT" -U postgres -T fish golden
+createdb -h "$WORK" -p "$PORT" -U postgres -T fish lockrace
 P -f "$HERE/p2_lots.sql" >/dev/null
 
 # Concurrency (P2 DoD "stock can never go negative"): two admin sessions each
@@ -107,6 +108,39 @@ wait
 if printf '%s' "$B_OUT" | grep -q E_INVALID_STATE; then B_OK=true; else B_OK=false; fi
 P -c "SELECT t_ok('CONCURRENCY second delivery plan refused', $B_OK)" >/dev/null
 P -c "SELECT t_ok('CONCURRENCY one live delivery for the SO', count(*) = 1) FROM deliveries WHERE so_id = '$RSO' AND status <> 'FAILED'" >/dev/null
+
+# Lock order (v34), on a third copy: one order with output recorded, then a
+# further issue and a close at once. A separate session holds the allocation so
+# that the issue is already part-way when the close starts.
+R() { psql -h "$WORK" -p "$PORT" -U postgres -d lockrace -v ON_ERROR_STOP=1 -q -At "$@"; }
+R >/dev/null <<SQL
+INSERT INTO customers (company_id, code, name) VALUES ('00000000-0000-0000-0000-000000000001', 'R1', 'race');
+SET ROLE authenticated;
+SELECT t_as('admin');
+CREATE TEMP TABLE l AS SELECT * FROM fn_create_lot(current_date, '20000000-0000-0000-0000-000000000001', 'race', 50, 50, 0);
+SELECT fn_receive_lot((SELECT id FROM l), 50);
+SELECT fn_set_lot_price((SELECT id FROM l), 80, 'race');
+CREATE TEMP TABLE a AS SELECT * FROM fn_allocate((SELECT id FROM l), '$SALES', 40);
+SELECT t_as('sales');
+SELECT fn_confirm_allocation((SELECT id FROM a));
+CREATE TEMP TABLE s AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'R1'), current_date);
+SELECT fn_add_so_line((SELECT id FROM s), (SELECT id FROM a));
+SELECT fn_confirm_so((SELECT id FROM s));
+SELECT t_as('production');
+SELECT fn_issue_fish((SELECT po_line_id FROM v_so_for_production), 25);
+SELECT fn_record_output((SELECT po_line_id FROM v_so_for_production), 20);
+SQL
+read -r RLINE RPO RALLOC <<<"$(R -F ' ' -c "SELECT id, po_id, allocation_id FROM production_order_lines")"
+R -c "BEGIN; SELECT 1 FROM allocations WHERE id = '$RALLOC' FOR UPDATE; SELECT pg_sleep(2); COMMIT;" >/dev/null &
+sleep 0.5
+R -c "SET ROLE authenticated" -c "SELECT t_as('production')" -c "SELECT fn_issue_fish('$RLINE', 5)" >"$WORK/issue.txt" 2>&1 &
+sleep 0.5
+R -c "SET ROLE authenticated" -c "SELECT t_as('admin')" -c "SELECT fn_complete_production('$RPO')" >"$WORK/close.txt" 2>&1 || true
+wait || true
+if grep -q deadlock "$WORK/issue.txt" "$WORK/close.txt"; then L_OK=false; else L_OK=true; fi
+P -c "SELECT t_ok('CONCURRENCY issue and close do not deadlock', $L_OK)" >/dev/null
+B_OUT=$(R -c "SELECT (SELECT issued_qty_kg FROM production_order_lines) || ' ' || (SELECT status FROM production_orders) || ' ' || (SELECT status FROM allocations)")
+P -c "SELECT t_ok('CONCURRENCY issue then close both took effect', '$B_OUT' = '30.000 COMPLETED CONSUMED', '$B_OUT')" >/dev/null
 
 # P8 on the clean copy; its results are added to the same table.
 G() { psql -h "$WORK" -p "$PORT" -U postgres -d golden -v ON_ERROR_STOP=1 -q "$@"; }

@@ -1287,3 +1287,20 @@ Decisions agreed with the project owner:
   10,000 lots is about 9 MB of JSON before compression
 - Live Storage upload, live Realtime delivery, and UAT by real users
 - No CI workflow runs these suites yet
+
+## SmartFishFlow — review fixes on the P2–P8 pull request — 2026-11-30
+
+- **Fixed:** lists and reports stopped at 1,000 rows (the PostgREST cap), with no
+  error. Every Fish list that grows, and every `rpt_*`, now reads all pages
+  (`src/lib/fetchAllRows.ts`), and a production order's page asks for that order
+  only
+- **Fixed:** issuing fish and closing the same order at once could deadlock, as
+  could issuing and cancelling the SO. `supabase/migration_v34.sql` gives
+  `fn_issue_fish` and `fn_complete_production` the lock order of `fn_cancel_so`.
+  **v34 is not yet applied to production**
+- **Open:** `allocator_roles` can be set to `sales`, `production` or `logistics`,
+  but the allocation page's route, and the pool and user directory it reads, do
+  not admit all of them
+
+Tests: `run.sh` 577 passed, 0 failed (the new race deadlocks without v34);
+13 Vitest; 3 Playwright.

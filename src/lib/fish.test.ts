@@ -6,6 +6,7 @@ import { groupProduction, remainingToIssue, yieldPct, type ProductionRow } from 
 import { countsForDemand, effectiveStatus } from '@/hooks/useFishAllocations';
 import { isValidProof } from '@/hooks/useFishDeliveries';
 import { parseDraft, type LotDraft } from '@/components/fish/lotDraft';
+import { fetchAllRows, PAGE_SIZE } from './fetchAllRows';
 import { compareBy } from '@/components/fish/fishUiShared';
 
 describe('formats', () => {
@@ -85,5 +86,20 @@ describe('workflow helpers', () => {
     expect(parseDraft({ ...d, auctioned_qty_kg: '0' })).toHaveProperty('error');
     expect(parseDraft({ ...d, unit_price: '-1' })).toHaveProperty('error');
     expect(parseDraft({ ...d, species_id: '' })).toHaveProperty('error');
+  });
+});
+
+describe('fetchAllRows', () => {
+  const server = (n: number) => (from: number, to: number) =>
+    Promise.resolve({ data: Array.from({ length: n }, (_, i) => i).slice(from, to + 1), error: null });
+  it('reads past the row cap, each row once', async () => {
+    for (const n of [0, 1, PAGE_SIZE, PAGE_SIZE + 1, PAGE_SIZE * 2 + 5]) {
+      const rows = await fetchAllRows<number>(server(n));
+      expect(rows.length).toBe(n);
+      expect(new Set(rows).size).toBe(n);
+    }
+  });
+  it('throws the error of any page', async () => {
+    await expect(fetchAllRows(() => Promise.resolve({ data: null, error: new Error('x') }))).rejects.toThrow('x');
   });
 });

@@ -24,7 +24,7 @@ export function FishProductionDetailPage() {
   const { id } = useParams<{ id: string }>();
   const role = useFishRole();
   const canWrite = role === 'production' || role === 'admin';
-  const { orders, isLoading } = useProductionOrders();
+  const { orders, isLoading } = useProductionOrders(id);
   const [dialog, setDialog] = useState<Dialog>(null);
 
   const po = orders.find(o => o.po_id === id);

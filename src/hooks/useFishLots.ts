@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 
 // ── Fish MRP P2: Module 1.0 lots and the D2 pool (migration_v27) ─────────────
 //
@@ -105,13 +106,14 @@ export function useAuctionLots(enabled = true) {
     queryKey: [...KEY, 'list'],
     enabled,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllRows((from, to) => supabase
         .from('auction_lots')
         .select('*, species:fish_species(code, name_th)')
         .order('auction_date', { ascending: false })
-        .order('lot_no', { ascending: false });
-      if (error) throw error;
-      return (data ?? []).map(r => normaliseLot(r as Record<string, unknown>));
+        .order('lot_no', { ascending: false })
+        .order('id')
+        .range(from, to));
+      return data.map(r => normaliseLot(r as Record<string, unknown>));
     },
   });
 }
@@ -153,12 +155,13 @@ export function usePoolBalance() {
   return useQuery({
     queryKey: [...KEY, 'pool'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllRows((from, to) => supabase
         .from('v_pool_balance')
         .select('*')
-        .order('received_at', { ascending: true });
-      if (error) throw error;
-      return (data ?? []).map(r => normaliseBalance(r as Record<string, unknown>));
+        .order('received_at', { ascending: true })
+        .order('lot_id')
+        .range(from, to));
+      return data.map(r => normaliseBalance(r as Record<string, unknown>));
     },
   });
 }

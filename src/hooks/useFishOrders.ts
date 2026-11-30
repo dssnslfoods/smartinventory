@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 
 // ── Fish MRP P5: Module 4.0 sales orders (migration_v30) ─────────────────────
 //
@@ -58,12 +59,13 @@ export function useSalesOrders() {
   return useQuery({
     queryKey: [...KEY, 'list'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllRows((from, to) => supabase
         .from('sales_orders')
         .select('*, customer:customers(code, name)')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return (data ?? []).map(r => ({ ...(r as SalesOrder), total_amount: num((r as SalesOrder).total_amount) }));
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to));
+      return data.map(r => ({ ...(r as SalesOrder), total_amount: num((r as SalesOrder).total_amount) }));
     },
   });
 }
@@ -89,12 +91,13 @@ export function useSoLines() {
   return useQuery({
     queryKey: [...KEY, 'lines'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllRows((from, to) => supabase
         .from('sales_order_lines')
         .select('*, species:fish_species(code, name_th)')
-        .order('line_no');
-      if (error) throw error;
-      return (data ?? []).map(r => {
+        .order('line_no')
+        .order('id')
+        .range(from, to));
+      return data.map(r => {
         const l = r as SoLine;
         return { ...l, qty_kg: num(l.qty_kg), price_per_kg: num(l.price_per_kg), line_amount: num(l.line_amount) };
       });

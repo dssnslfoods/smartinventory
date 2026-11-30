@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 import { useFishRole, useFishSettings } from '@/hooks/useFishQuery';
 import type { FishRole } from '@/types/modules';
 
@@ -92,13 +93,14 @@ export function useFishDemands() {
   return useQuery({
     queryKey: [...KEY, 'demands'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllRows((from, to) => supabase
         .from('fish_demands')
         .select('*, species:fish_species(code, name_th), customer:customers(code, name)')
         .order('needed_date', { ascending: true })
-        .order('demand_no', { ascending: true });
-      if (error) throw error;
-      return (data ?? []).map(r => ({ ...(r as FishDemand), qty_kg: num((r as FishDemand).qty_kg) }));
+        .order('demand_no', { ascending: true })
+        .order('id')
+        .range(from, to));
+      return data.map(r => ({ ...(r as FishDemand), qty_kg: num((r as FishDemand).qty_kg) }));
     },
   });
 }
@@ -107,12 +109,13 @@ export function useAllocations() {
   return useQuery({
     queryKey: [...KEY, 'list'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllRows((from, to) => supabase
         .from('v_allocations')
         .select('*')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return (data ?? []).map(r => {
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to));
+      return data.map(r => {
         const a = r as AllocationRow;
         return {
           ...a,

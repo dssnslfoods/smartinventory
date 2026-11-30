@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 
 // ── Fish MRP P6: Module 5.0 production (migration_v31) ───────────────────────
 //
@@ -89,17 +90,19 @@ export function groupProduction(rows: ProductionRow[]): ProductionOrderView[] {
   return [...m.values()];
 }
 
-export function useProductionRows() {
+/** Every production line, or only those of one order. */
+export function useProductionRows(poId?: string) {
   return useQuery({
-    queryKey: [...KEY, 'rows'],
+    queryKey: [...KEY, 'rows', poId ?? 'all'],
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('v_so_for_production')
-        .select('*')
-        .order('delivery_date', { ascending: true });
-      if (error) throw error;
-      return (data ?? []).map(r => {
-        const x = r as ProductionRow;
+      const data = await fetchAllRows<ProductionRow>((from, to) => {
+        const q = supabase.from('v_so_for_production').select('*');
+        return (poId ? q.eq('po_id', poId) : q)
+          .order('delivery_date', { ascending: true })
+          .order('po_line_id')
+          .range(from, to);
+      });
+      return data.map(x => {
         return {
           ...x,
           planned_qty_kg: num(x.planned_qty_kg),
@@ -112,8 +115,8 @@ export function useProductionRows() {
   });
 }
 
-export function useProductionOrders() {
-  const q = useProductionRows();
+export function useProductionOrders(poId?: string) {
+  const q = useProductionRows(poId);
   const orders = useMemo(() => groupProduction(q.data ?? []), [q.data]);
   return { ...q, orders };
 }

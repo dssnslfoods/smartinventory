@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 import { useAuthStore } from '@/stores/authStore';
 import type { FishRole } from '@/types/modules';
 
@@ -116,12 +117,13 @@ export function useFishCustomers() {
   return useQuery({
     queryKey: ['fish', 'customers'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllRows((from, to) => supabase
         .from('customers')
         .select('*')
-        .order('code');
-      if (error) throw error;
-      return (data ?? []) as FishCustomer[];
+        .order('code')
+        .order('id')
+        .range(from, to));
+      return data as FishCustomer[];
     },
   });
 }

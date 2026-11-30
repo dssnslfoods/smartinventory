@@ -1,6 +1,7 @@
 import { useEffect, useMemo } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 import { useAuthStore } from '@/stores/authStore';
 
 // ── Fish MRP P7: Module 6.0 deliveries (migration_v32) ───────────────────────
@@ -101,10 +102,8 @@ export function useDeliveries() {
     queryKey: [...KEY, 'list'],
     refetchInterval: 60_000,            // fallback when the socket drops
     queryFn: async () => {
-      const { data, error } = await supabase
-        .from('deliveries').select('*').order('planned_date', { ascending: false });
-      if (error) throw error;
-      return (data ?? []) as Delivery[];
+      return fetchAllRows<Delivery>((from, to) => supabase
+        .from('deliveries').select('*').order('planned_date', { ascending: false }).order('id').range(from, to));
     },
   });
 }
@@ -128,9 +127,9 @@ export function useSosForDelivery() {
     queryKey: [...KEY, 'sos'],
     refetchInterval: 60_000,
     queryFn: async () => {
-      const { data, error } = await supabase.from('v_so_for_delivery').select('*').order('line_no');
-      if (error) throw error;
-      return (data ?? []).map(r => {
+      const data = await fetchAllRows((from, to) => supabase
+        .from('v_so_for_delivery').select('*').order('line_no').order('so_line_id').range(from, to));
+      return data.map(r => {
         const x = r as SoDeliveryRow;
         return {
           ...x,

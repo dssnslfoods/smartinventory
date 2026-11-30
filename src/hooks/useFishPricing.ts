@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { fetchAllRows } from '@/lib/fetchAllRows';
 import { useAuthStore } from '@/stores/authStore';
 
 // ── Fish MRP P3: Module 2.0 pricing (migration_v28) ──────────────────────────
@@ -82,12 +83,13 @@ export function usePriceRequests() {
   return useQuery({
     queryKey: [...KEY, 'requests'],
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllRows((from, to) => supabase
         .from('price_requests')
         .select('*, lot:auction_lots(lot_no, species:fish_species(name_th)), rule:price_rules(name)')
-        .order('created_at', { ascending: false });
-      if (error) throw error;
-      return (data ?? []).map(r => normaliseRequest(r as Record<string, unknown>));
+        .order('created_at', { ascending: false })
+        .order('id')
+        .range(from, to));
+      return data.map(r => normaliseRequest(r as Record<string, unknown>));
     },
   });
 }
@@ -132,12 +134,13 @@ export function useSellableLots() {
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const data = await fetchAllRows((from, to) => supabase
         .from('v_sellable_lots')
         .select('*')
-        .order('received_at', { ascending: true });
-      if (error) throw error;
-      return (data ?? []).map(r => ({
+        .order('received_at', { ascending: true })
+        .order('lot_id')
+        .range(from, to));
+      return data.map(r => ({
         ...(r as SellableLot),
         available_kg:          num((r as SellableLot).available_kg),
         approved_price_per_kg: num((r as SellableLot).approved_price_per_kg),
