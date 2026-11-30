@@ -122,8 +122,8 @@ a throwaway local Postgres 17 cluster plus a stub of `auth.users`,
 `auth.uid()`, `companies` and `user_profiles` is enough to exercise the DDL,
 the RPCs and the policies.
 
-v34 (production lock order; re-run it after v31) is not yet applied.
-Applied through v33 on the `inventory` project (`abhrghwszegwgkparkgb`).
+Re-run v34 (production lock order) after any re-run of v31.
+Applied through v34 on the `inventory` project (`abhrghwszegwgkparkgb`).
 `supabase/tests/fish/run.sh` builds that throwaway cluster and runs the
 Fish MRP database tests; extend it in each phase. `npm test` runs Vitest;
 `npm run test:e2e` runs the Playwright golden path against a throwaway local
