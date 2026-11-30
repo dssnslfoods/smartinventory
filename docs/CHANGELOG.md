@@ -1413,3 +1413,11 @@ matter). Applied to production 2026-11-30; the frontend was deployed the same da
 
 Tests: `supabase/tests/inventory/run.sh` runs v37 in both orders: 2842 passed after
 v36 and v38, 3732 passed before them. Fish 601; 33 Vitest; 14 Playwright.
+
+## Importer looks up codes in its own company — 2026-11-30
+
+- The warehouse and item lookups that decide which codes to add before importing
+  transactions or lots name the company, so an import by a super_admin adds the codes
+  its own company is missing. Other roles see no change. No database change
+
+Tests: 37 Vitest, 14 Playwright.
