@@ -41,11 +41,16 @@ P -c "SELECT t_eq('v35 refuses a leftover write policy', $G, true)" >/dev/null
 
 P -c "DROP POLICY leftover ON stock_thresholds"
 
-# v36: who may write user_profiles.
+# v36: who may write and read user_profiles.
 P -f "$ROOT/supabase/migration_v12.sql"
 P -f "$HERE/02_profiles.sql" >/dev/null
+# Control run: before v36 the same calls the tests refuse go through.
+for u in a_staff a_admin a_off_staff b_admin; do
+  BEFORE=$(P -At -c "SELECT t_try('$u', 'SELECT t_two_step(''$u'', ''super_admin'')')")
+  P -c "SELECT t_eq('v36 control $u', '$BEFORE'::text, 'ok'::text)" >/dev/null
+done
 BEFORE=$(P -At -c "SELECT t_try('a_staff', 'UPDATE user_profiles SET is_active = false WHERE id = t_id(''a_staff'')')")
-[[ "$BEFORE" == ok ]] || { echo "baseline does not show the old behaviour ($BEFORE)"; exit 1; }
+P -c "SELECT t_eq('v36 control own row', '$BEFORE'::text, 'ok'::text)" >/dev/null
 P -c "CREATE POLICY leftover ON user_profiles FOR ALL TO authenticated USING (true)"
 if P -f "$ROOT/supabase/migration_v36.sql" >/dev/null 2>&1; then G=false; else G=true; fi
 P -c "SELECT t_eq('v36 refuses a leftover write policy', $G, true)" >/dev/null

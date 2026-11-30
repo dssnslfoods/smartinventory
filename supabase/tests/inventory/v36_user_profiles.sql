@@ -21,7 +21,7 @@ BEGIN
     PERFORM t_want(u || ' own email',                u, format('UPDATE user_profiles SET email = ''x@t'' WHERE id = t_id(%L)', u), w);
     PERFORM t_want(u || ' own created_at',           u, format('UPDATE user_profiles SET created_at = now() - interval ''9y'' WHERE id = t_id(%L)', u), w);
     PERFORM t_want(u || ' own id',                   u, format('UPDATE user_profiles SET id = t_id(''orphan'') WHERE id = t_id(%L)', u), w);
-    PERFORM t_want(u || ' role hidden beside full_name', u, format('UPDATE user_profiles SET full_name = ''x'', is_active = NOT is_active WHERE id = t_id(%L)', u), w);
+    PERFORM t_want(u || ' mixed columns', u, format('UPDATE user_profiles SET full_name = ''x'', is_active = NOT is_active WHERE id = t_id(%L)', u), w);
     PERFORM t_want(u || ' own full_name', u, format('UPDATE user_profiles SET full_name = ''x'' WHERE id = t_id(%L)', u),
       CASE WHEN u = 'anon' THEN 'refused' WHEN inactive THEN 'none' ELSE 'ok' END);
     PERFORM t_want(u || ' delete own row', u, format('DELETE FROM user_profiles WHERE id = t_id(%L)', u), CASE WHEN u = 'anon' THEN 'refused' ELSE 'none' END);
@@ -29,14 +29,14 @@ BEGIN
     PERFORM t_want(u || ' truncate', u, 'TRUNCATE user_profiles', 'refused');
     FOREACH s IN ARRAY ARRAY['super_admin','admin','staff'] LOOP
       PERFORM t_want(u || ' insert ' || s || ' into A', u, format('INSERT INTO user_profiles (id, company_id, role) VALUES (t_id(''orphan''), %L, %L)', '00000000-0000-0000-0000-00000000000a', s), 'refused');
-      PERFORM t_want(u || ' upsert own as ' || s, u, format('INSERT INTO user_profiles (id, role) VALUES (COALESCE(t_id(%L), t_id(''orphan'')), %L) ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role', u, s), 'refused');
+      PERFORM t_want(u || ' upsert ' || s, u, format('INSERT INTO user_profiles (id, role) VALUES (COALESCE(t_id(%L), t_id(''orphan'')), %L) ON CONFLICT (id) DO UPDATE SET role = EXCLUDED.role', u, s), 'refused');
     END LOOP;
   END LOOP;
 END $$;
 
 -- The row missing altogether (deleted by a server-side job): still no insert.
 SELECT t_try('service_role', 'DELETE FROM user_profiles WHERE id = t_id(''a_staff'')', true);
-SELECT t_want('insert own missing row', 'a_staff', 'INSERT INTO user_profiles (id, role) VALUES (t_id(''a_staff''), ''staff'')', 'refused');
+SELECT t_want('insert when missing', 'a_staff', 'INSERT INTO user_profiles (id, role) VALUES (t_id(''a_staff''), ''staff'')', 'refused');
 SELECT t_restore();
 
 -- ── Other people's rows: basic roles, inactive admins, other tenants ──
@@ -122,9 +122,38 @@ SELECT t_want('fn_set_module_role by admin', 'a_admin', 'SELECT fn_set_module_ro
 SELECT t_want('fn_set_module_role by staff', 'a_staff', 'SELECT fn_set_module_role(t_id(''a_staff''), ''fish_mrp'', ''sales'')', 'refused');
 SELECT t_want('fn_set_module_role other tenant', 'b_admin', 'SELECT fn_set_module_role(t_id(''a_target''), ''fish_mrp'', ''sales'')', 'refused');
 
--- ── Reading is unchanged ──
-SELECT t_eq('staff reads as before', t_run('a_staff', 'SELECT 1 FROM user_profiles'), (SELECT count(*)::int FROM user_profiles));
-SELECT t_eq('anon reads nothing',    t_run('anon',    'SELECT 1 FROM user_profiles'), 0);
+-- ── Two-step change of one's own profile: control before v36 is in run.sh ──
+DO $$
+DECLARE u TEXT; r TEXT;
+BEGIN
+  FOREACH u IN ARRAY ARRAY['a_admin','a_supervisor','a_executive','a_staff','a_off_admin','a_off_staff','b_admin','b_staff','no_company','super_off'] LOOP
+    FOREACH r IN ARRAY ARRAY['super_admin','admin','staff'] LOOP
+      PERFORM t_want('two-step ' || u || ' ' || r, u, format('SELECT t_two_step(%L, %L)', u, r), 'refused');
+    END LOOP;
+  END LOOP;
+END $$;
+
+-- ── Reading ──
+DO $$
+DECLARE u TEXT; co UUID;
+BEGIN
+  FOREACH u IN ARRAY ARRAY['a_admin','a_supervisor','a_executive','a_staff','b_admin','b_supervisor','b_executive','b_staff'] LOOP
+    co := (SELECT company_id FROM user_profiles WHERE id = t_id(u));
+    PERFORM t_eq(u || ' reads own company', t_run(u, 'SELECT 1 FROM user_profiles'), (SELECT count(*)::int FROM user_profiles WHERE company_id = co));
+    PERFORM t_eq(u || ' reads nothing else', t_run(u, format('SELECT 1 FROM user_profiles WHERE company_id IS DISTINCT FROM %L', co)), 0);
+    PERFORM t_eq(u || ' reads own row (login)', t_run(u, format('SELECT 1 FROM user_profiles p LEFT JOIN companies c ON c.id = p.company_id WHERE p.id = %L', t_id(u))), 1);
+  END LOOP;
+  FOREACH u IN ARRAY ARRAY['a_off_admin','a_off_supervisor','a_off_staff','super_off','no_company'] LOOP
+    PERFORM t_eq(u || ' reads own row only', t_run(u, 'SELECT 1 FROM user_profiles'), 1);
+  END LOOP;
+  PERFORM t_eq('super reads all',     t_run('super',  'SELECT 1 FROM user_profiles'), (SELECT count(*)::int FROM user_profiles));
+  PERFORM t_eq('anon reads nothing',  t_run('anon',   'SELECT 1 FROM user_profiles'), 0);
+  PERFORM t_eq('orphan reads nothing', t_run('orphan', 'SELECT 1 FROM user_profiles'), 0);
+  PERFORM set_config('request.jwt.claim.sub', t_id('a_staff')::text, true);
+  PERFORM t_eq('get_my_role for staff', get_my_role(), 'staff');
+  PERFORM t_eq('get_my_company_id for staff', get_my_company_id(), '00000000-0000-0000-0000-00000000000a'::uuid);
+END $$;
+SELECT t_eq('service role reads all', t_try('service_role', 'SELECT 1 FROM user_profiles'), 'ok');
 
 -- ── The guard alone holds if a broad policy comes back (a re-run of v9) ──
 CREATE POLICY profiles_write ON user_profiles FOR ALL TO authenticated USING (true) WITH CHECK (true);
@@ -149,6 +178,7 @@ DROP POLICY profiles_write ON user_profiles;
 
 -- ── The policies alone hold with the guard off ──
 ALTER TABLE user_profiles DISABLE TRIGGER trg_guard_user_profiles;
+CREATE POLICY t_read ON user_profiles FOR SELECT TO authenticated USING (true);  -- so the read rule does not mask them
 DO $$
 DECLARE u TEXT;
 BEGIN
@@ -159,7 +189,15 @@ BEGIN
     PERFORM t_want('policies: ' || u || ' other tenant', u, format('UPDATE user_profiles SET full_name = ''x'' WHERE id = t_id(%L)', CASE WHEN u LIKE 'b%' THEN 'a_target' ELSE 'b_staff' END), 'none');
   END LOOP;
 END $$;
+DROP POLICY t_read ON user_profiles;
 ALTER TABLE user_profiles ENABLE TRIGGER trg_guard_user_profiles;
+
+-- A second run of the server-side paths as JSON claims and as the older per-claim setting.
+SELECT set_config('request.jwt.claim.role', 'service_role', false);
+SELECT t_want('legacy claim does not lift the guard', 'a_staff', 'UPDATE user_profiles SET is_active = false WHERE id = t_id(''a_staff'')', 'refused');
+SELECT t_want('legacy claim does not lift the policies', 'a_staff', 'SELECT t_two_step(''a_staff'', ''admin'')', 'refused');
+SELECT t_want('legacy claim, service role change by UPDATE', 'service_role', 'UPDATE user_profiles SET role = ''supervisor'' WHERE id = t_id(''a_staff'')', 'ok');
+SELECT set_config('request.jwt.claim.role', '', false);
 
 -- ── Shape ──
 SELECT t_eq('profile policies', (SELECT string_agg(policyname || ':' || cmd, ',' ORDER BY policyname) FROM pg_policies WHERE tablename = 'user_profiles'),

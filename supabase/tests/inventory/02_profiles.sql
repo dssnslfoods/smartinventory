@@ -106,4 +106,11 @@ BEGIN
 END $$;
 CREATE FUNCTION public.t_want(p_name TEXT, p_user TEXT, p_sql TEXT, p_want TEXT) RETURNS VOID LANGUAGE sql AS $$
   SELECT t_eq(p_name, t_try(p_user, p_sql), p_want) $$;
+-- Two statements on the caller's own profile in one transaction.
+CREATE FUNCTION public.t_two_step(p_user TEXT, p_role TEXT) RETURNS INT LANGUAGE plpgsql AS $$
+BEGIN
+  DELETE FROM user_profiles WHERE id = t_id(p_user);
+  INSERT INTO user_profiles (id, role, is_active) VALUES (t_id(p_user), p_role, true);
+  RETURN 1;
+END $$;
 SELECT t_restore();

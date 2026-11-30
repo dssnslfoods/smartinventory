@@ -1,5 +1,5 @@
 -- ============================================================
--- NSL-IIP Migration v36: who may write user_profiles
+-- NSL-IIP Migration v36: who may write and read user_profiles
 -- ============================================================
 --
 -- user_profiles decides the role and company every other policy reads, so each
@@ -18,7 +18,15 @@
 -- Admins create and delete users through the admin-users edge function, which
 -- uses the service role; the app never inserted or deleted a profile itself.
 --
--- Two layers:
+-- Reading: super_admin reads all, an active user reads their own company and
+-- themselves, an inactive user reads only themselves. The app and the edge
+-- functions read nothing else through RLS: every function that reads the table
+-- is SECURITY DEFINER, and no view or other policy refers to it.
+--
+-- Stand-alone: needs v12 or later, not v35 or v37, and may run before or after
+-- either of them.
+--
+-- Two layers for writes:
 --   1. Row policies replace the single ALL policy (profiles_write).
 --   2. fn_guard_user_profiles(), a BEFORE INSERT/UPDATE/DELETE trigger, checks
 --      the columns and repeats the row rule, so a re-run of an old migration
@@ -39,7 +47,7 @@
 -- which is why admin-users deletes and re-inserts. It fails closed, so the
 -- function and its trigger stay as they are and keep running before the guard.
 --
--- Unchanged: profiles_read, get_my_role(), get_my_company_id(),
+-- Unchanged: get_my_role(), get_my_company_id(),
 -- handle_new_user(), clear_must_change_password(), fn_set_module_role().
 --
 -- Do not re-run v9 or v25 after this one: v9 recreates profiles_write (re-run
@@ -51,6 +59,8 @@
 -- the column rules, run the first two statements of this block:
 --   DROP TRIGGER  IF EXISTS trg_guard_user_profiles ON public.user_profiles;
 --   DROP FUNCTION IF EXISTS public.fn_guard_user_profiles();
+-- To undo only the read rule (this one is independent of the rest):
+--   ALTER POLICY profiles_read ON public.user_profiles USING (true);
 -- To undo all of it, then also:
 --   DROP POLICY IF EXISTS profiles_insert ON public.user_profiles;
 --   DROP POLICY IF EXISTS profiles_update ON public.user_profiles;
@@ -162,13 +172,23 @@ CREATE POLICY profiles_update ON public.user_profiles
         AND id = (SELECT auth.uid()))
   );
 
+DROP POLICY IF EXISTS profiles_read ON public.user_profiles;
+CREATE POLICY profiles_read ON public.user_profiles
+  FOR SELECT TO authenticated
+  USING (
+    id = (SELECT auth.uid())
+    OR (SELECT public.my_active_role()) = 'super_admin'
+    OR ((SELECT public.my_active_role()) IS NOT NULL
+        AND company_id = (SELECT public.get_my_company_id()))
+  );
+
 -- ── 4. Table privileges the API roles never needed ───────────────────────────
 -- TRUNCATE is not subject to RLS and does not fire row triggers.
 
 REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON public.user_profiles FROM anon;
 REVOKE TRUNCATE, REFERENCES, TRIGGER ON public.user_profiles FROM authenticated;
 
--- ── 5. Refuse to finish if another write policy is still there ───────────────
+-- ── 5. Refuse to finish if another policy is still there ───────────────
 -- Permissive policies are OR-ed, so one leftover would undo the rest.
 
 DO $$
@@ -177,10 +197,9 @@ BEGIN
   SELECT string_agg(policyname, ', ') INTO v_extra
   FROM pg_policies
   WHERE schemaname = 'public' AND tablename = 'user_profiles'
-    AND cmd <> 'SELECT'
-    AND policyname NOT IN ('profiles_insert', 'profiles_update', 'profiles_delete');
+    AND policyname NOT IN ('profiles_read', 'profiles_insert', 'profiles_update', 'profiles_delete');
   IF v_extra IS NOT NULL THEN
-    RAISE EXCEPTION 'v36: unexpected write policy on user_profiles: %', v_extra;
+    RAISE EXCEPTION 'v36: unexpected policy on user_profiles: %', v_extra;
   END IF;
 END $$;
 
