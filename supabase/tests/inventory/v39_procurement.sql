@@ -68,6 +68,25 @@ FROM (VALUES ('suppliers','supplier_code = ''T_a'''), ('purchase_orders','po_num
 SELECT t_w39('39 A admin upserts B''s supplier', 'a_admin', 'INSERT INTO suppliers (supplier_code, supplier_name) VALUES (''T_b'',''x'') ON CONFLICT (supplier_code) DO UPDATE SET supplier_name = EXCLUDED.supplier_name', false, -1);
 SELECT t_w39('39 unscoped line delete', 'a_admin', 'DELETE FROM purchase_order_lines WHERE id > 0', true);
 SELECT t_eq('  B keeps its line', (SELECT count(*) FROM purchase_order_lines WHERE company_id = :B), 1::bigint);
+-- No WHERE: a WHERE clause would also bring in the SELECT policy, which hides
+-- the other company's rows by itself. A USING or WITH CHECK without the
+-- company would delete or change both companies' rows here.
+SELECT t_reset39();
+DELETE FROM purchase_order_lines WHERE company_id = :B;  -- the order has no line left to cascade to
+SELECT t_eq('39 bare delete of lines, B admin', t_run('b_admin', 'DELETE FROM purchase_order_lines'), 0);
+SELECT t_eq('  A keeps its line', (SELECT count(*) FROM purchase_order_lines WHERE company_id = :A), 1::bigint);
+SELECT t_reset39();
+SELECT t_eq('39 bare delete of orders, B admin', t_run('b_admin', 'DELETE FROM purchase_orders'), 2);
+SELECT t_eq('  A keeps its orders', (SELECT count(*) FROM purchase_orders WHERE company_id = :A), 2::bigint);
+SELECT t_reset39();
+DELETE FROM purchase_order_lines; DELETE FROM purchase_orders;
+SELECT t_eq('39 bare delete of suppliers, B admin', t_run('b_admin', 'DELETE FROM suppliers'), 2);
+SELECT t_eq('  A keeps its suppliers', (SELECT count(*) FROM suppliers WHERE company_id = :A), 2::bigint);
+SELECT t_reset39();
+SELECT t_eq('39 bare update of ' || t, t_run('b_admin', format('UPDATE %s SET %s', t, x)), n)
+FROM (VALUES ('suppliers','supplier_name = ''x''',2), ('purchase_orders','status = ''shipped''',2), ('purchase_order_lines','status = ''partial''',1)) v(t, x, n);
+SELECT t_eq('  A unchanged', (SELECT count(*) FROM suppliers WHERE company_id = :A AND supplier_name = 'n') + (SELECT count(*) FROM purchase_orders WHERE company_id = :A AND status = 'draft')
+  + (SELECT count(*) FROM purchase_order_lines WHERE company_id = :A AND status = 'pending'), 5::bigint);
 SELECT t_w39('39 default company', 'b_admin', 'INSERT INTO suppliers (supplier_code, supplier_name) VALUES (''N'',''n'')', true);
 SELECT t_eq('  is the caller''s', (SELECT company_id FROM suppliers WHERE supplier_code = 'N'), :B::uuid);
 

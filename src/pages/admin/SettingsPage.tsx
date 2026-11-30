@@ -257,7 +257,7 @@ export function SettingsPage() {
             ปรับ Threshold ของแต่ละสินค้าได้ที่หน้า <strong>Low Stock Alerts</strong> โดยตรง — จะเห็นจำนวนคงเหลือจริงประกอบการตัดสินใจ
           </HelpSection>
           <HelpSection title="⚠️ Danger Zone">
-            ปุ่ม "Clear All Data" — ลบ Lots / Transactions / Thresholds / Items และประวัติการนำเข้าของบริษัท (ไม่ลบ Item Groups และ Warehouses) เห็นเฉพาะผู้มีสิทธิ์ลบข้อมูลทั้งหมด ห้ามใช้ระหว่างปฏิบัติงาน
+            ปุ่ม "Clear All Data" — ลบ Lots / Transactions / Thresholds / Items ใบสั่งซื้อพร้อมรายการ และประวัติการนำเข้าของบริษัท (ไม่ลบ Item Groups, Warehouses, Suppliers และใบสั่งซื้อที่มีรายการของบริษัทอื่น) เห็นเฉพาะผู้มีสิทธิ์ลบข้อมูลทั้งหมด ห้ามใช้ระหว่างปฏิบัติงาน
           </HelpSection>
         </>)}
       />
@@ -817,6 +817,7 @@ export function SettingsPage() {
             'Transactions — การเคลื่อนไหวทุกรายการ',
             'Stock Thresholds — Min/ROP/Max',
             'Items — รายการสินค้าทั้งหมด',
+            'Purchase Orders — ใบสั่งซื้อและรายการในใบสั่งซื้อของบริษัท (ไม่ลบ Suppliers และใบสั่งซื้อที่มีรายการของบริษัทอื่น)',
             'Import Logs — ประวัติการนำเข้า',
             'Last sync timestamp จะถูก reset',
           ]}

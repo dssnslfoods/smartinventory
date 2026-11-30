@@ -10,12 +10,13 @@ interface ClearOptions {
   includeMaster: boolean;
 }
 
-const COUNTED = ['inventory_lots', 'inventory_transactions', 'stock_thresholds', 'items'] as const;
+const COUNTED = ['inventory_lots', 'inventory_transactions', 'stock_thresholds', 'items',
+  'purchase_order_lines', 'purchase_orders'] as const;
 
-/** 23503 here means something still refers to the rows being deleted. */
+/** 23503 here means something still refers to the rows being deleted, such as rows added meanwhile. */
 function clearErrorMessage(err: unknown): string {
   return (err as { code?: string } | null)?.code === '23503'
-    ? 'ลบไม่สำเร็จ: ยังมีข้อมูลอื่นอ้างอิงอยู่ (เช่น ใบสั่งซื้อ)'
+    ? 'ลบไม่สำเร็จ: ยังมีข้อมูลอื่นอ้างอิงอยู่ อาจมีการเพิ่มข้อมูลระหว่างการลบ กรุณาลองใหม่'
     : tableWriteErrorMessage(err);
 }
 
@@ -33,15 +34,20 @@ export async function clearCompanyData({ action, sourcePage, includeMaster }: Cl
 
     // Count before the delete, so the audit log records its scope.
     const before: Record<string, number | null> = {};
-    await Promise.all(COUNTED.map(async table => {
-      const { count } = await supabase.from(table)
-        .select('*', { count: 'exact', head: true }).eq('company_id', companyId);
-      before[table] = count;
-    }));
+    const countRows = async (table: typeof COUNTED[number]) => (await supabase.from(table)
+      .select('*', { count: 'exact', head: true }).eq('company_id', companyId)).count;
+    await Promise.all(COUNTED.map(async table => { before[table] = await countRows(table); }));
 
     const { error: rpcError } = await supabase.rpc('clear_all_data');
     if (rpcError) throw rpcError;
     Object.assign(deleted, before);
+    // An order holding another company's line stays, so subtract what is left.
+    // Unknown (null) when there is nothing reliable to subtract from.
+    deleted.purchase_orders = null;
+    const left = await countRows('purchase_orders');
+    if (before.purchase_orders != null && left != null) {
+      deleted.purchase_orders = Math.max(0, before.purchase_orders - left);
+    }
 
     if (includeMaster) {
       const groups = await supabase.from('item_groups')
