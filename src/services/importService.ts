@@ -520,6 +520,7 @@ async function ensureWarehouses(
   const { data: existing, error: selErr } = await supabase
     .from('warehouses')
     .select('code')
+    .eq('company_id', currentCompanyId())
     .in('code', unique);
   if (selErr) throw new Error(`[warehouses lookup] ${selErr.message}`);
 
@@ -575,7 +576,8 @@ async function ensureItems(
   const QUERY_CHUNK = 500;
   for (let i = 0; i < unique.length; i += QUERY_CHUNK) {
     const slice = unique.slice(i, i + QUERY_CHUNK);
-    const { data, error } = await supabase.from('items').select('item_code').in('item_code', slice);
+    const { data, error } = await supabase.from('items').select('item_code')
+      .eq('company_id', currentCompanyId()).in('item_code', slice);
     if (error) throw new Error(`[items lookup] ${error.message}`);
     (data ?? []).forEach((r: any) => known.add(String(r.item_code)));
   }
