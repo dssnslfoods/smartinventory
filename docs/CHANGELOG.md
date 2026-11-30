@@ -1547,3 +1547,32 @@ Settings until it is reloaded.
 - Never re-run v8 or v20 after v43, nor v15, v37 or v39 after v44
 
 Tests: inventory 4250 and 5140 passed; Fish 601; 108 Vitest; 25 Playwright.
+
+## All-or-nothing import — 2026-12-01
+
+`supabase/migration_v42.sql` (needs v35; independent of v39 to v41). Not applied yet.
+Apply it before deploying the frontend, which needs it to import.
+
+- Transactions and lots are uploaded to a staging table, checked as a whole, and written by
+  one database call, in Replace All and in Append. A bad row, a lost connection or a closed
+  tab leaves the old rows as they were; before, they were already deleted
+- The check runs before anything is written, master sheets included, and lists the bad rows
+  with their Excel row (first 100, and the total). Master sheets and placeholder warehouses
+  and items are still saved separately, before the commit
+- Replace writes the difference only: equal rows keep their id
+- When the answer to the commit is lost, the page asks the database until it knows. If it
+  cannot, it says the result is unknown instead of failed
+- One open import per company; one silent for 10 minutes can be taken over. Staged rows go
+  on commit and cancel, abandoned ones after 24 hours
+- Check and commit have their own 300 s statement timeout
+
+Files are read more strictly. Refused now: a lot repeated in the file (before, its whole
+batch was dropped and the import reported success); a date typed as text that is not
+year-first, such as 03/04/2026; a blank Tx Type (it became 0, Opening); text in a number
+column (it became empty); a ToDate missing on some lot rows only.
+
+An old browser tab still imports the old way until it is reloaded.
+
+Tests: inventory 4582 and 5472 passed; Fish 601; 81 Vitest; 23 Playwright. With 288,715
+rows on a local Postgres 17: check 0.8 s, commit 1.2 s for an unchanged file and 7.6 s when
+every row differs.

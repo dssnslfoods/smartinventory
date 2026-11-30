@@ -89,8 +89,8 @@ export function ImportPage() {
 
   /** Per-sheet import status for the live checklist.
    *  pending = ยังไม่เริ่ม · importing = กำลังนำเข้า · done = สำเร็จ (บันทึกแล้ว)
-   *  · error = ค้าง/พลาด (ยังไม่บันทึก ต้อง re-import) */
-  type SheetStatus = 'pending' | 'importing' | 'done' | 'error';
+   *  · error = ค้าง/พลาด (ยังไม่บันทึก ต้อง re-import) · unknown = ไม่ทราบผล */
+  type SheetStatus = 'pending' | 'importing' | 'done' | 'error' | 'unknown';
   const [sheetStatus, setSheetStatus] = useState<Record<SheetConfigKey, SheetStatus>>({} as any);
 
 
@@ -221,6 +221,10 @@ export function ImportPage() {
               { color: '#E65100', label: 'Replace All', meaning: 'ลบ Transactions เดิมทั้งหมดก่อน Import (ใช้ตอนเริ่มต้นใหม่)' },
               { color: '#2E75B6', label: 'Append Only', meaning: 'เพิ่มเฉพาะรายการใหม่ (ใช้ในการดำเนินงานปกติ)' },
             ]} />
+          </HelpSection>
+          <HelpSection title="ตรวจทั้งไฟล์ก่อนบันทึก">
+            ระบบตรวจ Transactions และ Lot ทุกแถวก่อน ถ้ามีแถวผิดจะแจ้งพร้อมเลขแถวและไม่ลบหรือบันทึกอะไรเลย เมื่อผ่านแล้วจะบันทึกทั้งสอง Sheet พร้อมกัน ถ้าเน็ตหลุดหรือปิดหน้าจอระหว่างส่งไฟล์ ข้อมูลเดิมยังอยู่ครบ.
+            วันที่ที่พิมพ์เป็นข้อความต้องขึ้นต้นด้วยปี เช่น 2026-03-31, Tx Type ห้ามว่าง, Lot ห้ามซ้ำ (สินค้า + คลัง + Batch + ToDate) และ ToDate ต้องมีครบทุกแถวหรือว่างทั้งคอลัมน์ (= วันนี้)
           </HelpSection>
           <HelpSection title="Shelf Life อัตโนมัติ">
             ลำดับการคำนวณ Expire Date เมื่อไม่ระบุใน Excel:
@@ -442,7 +446,7 @@ export function ImportPage() {
                <div className="p-4 rounded-xl border bg-muted/20">
                  <div className="flex justify-between text-xs font-medium mb-2"><span>{progress.step}</span><span className="text-primary">{Math.round(progress.percent)}%</span></div>
                  <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden mb-1"><div className="h-full bg-primary transition-all duration-300" style={{ width: `${progress.percent}%` }} /></div>
-                 {progress.error ? <p className="text-xs text-red-600 mt-2">{progress.error}</p> : <p className="text-xs text-muted-foreground mt-1">{progress.detail}</p>}
+                 {progress.error ? <p role="alert" className="text-xs text-red-600 mt-2 whitespace-pre-line max-h-72 overflow-y-auto">{progress.error}</p> : <p className="text-xs text-muted-foreground mt-1">{progress.detail}</p>}
                </div>
              )}
 
@@ -457,6 +461,7 @@ export function ImportPage() {
                    const meta =
                      st === 'done'      ? { icon: '✅', label: 'สำเร็จ — บันทึกแล้ว',          color: '#16a34a' } :
                      st === 'importing' ? { icon: '⟳', label: 'กำลังนำเข้า…',                color: 'var(--color-primary)' } :
+                     st === 'unknown'   ? { icon: '❓', label: 'ไม่ทราบผล — ตรวจสอบก่อนนำเข้าซ้ำ', color: '#9a3412' } :
                      st === 'error'     ? { icon: '❌', label: 'ค้าง/พลาด — ยังไม่บันทึก',     color: '#dc2626' } :
                                           { icon: '○', label: 'รอคิว',                       color: 'var(--text-muted)' };
                    return (
@@ -472,7 +477,7 @@ export function ImportPage() {
                  {Object.values(sheetStatus).includes('error') && (
                    <p className="text-[11px] mt-1 px-2 py-1.5 rounded leading-relaxed"
                       style={{ backgroundColor: 'rgba(234,88,12,0.08)', color: '#9a3412' }}>
-                     💡 Sheet ที่ ❌ ยังไม่ถูกบันทึก — ปิด toggle Sheet ที่ ✅ แล้ว import เฉพาะ Sheet ที่เหลือใหม่ได้
+                     💡 Sheet ที่ ❌ ยังไม่ถูกบันทึก (Transactions และ Lot บันทึกพร้อมกันหรือไม่บันทึกเลย) — ปิด toggle Sheet ที่ ✅ แล้ว import เฉพาะ Sheet ที่เหลือใหม่ได้
                      (ทุก Sheet เป็น upsert/snapshot replace → re-run ปลอดภัย ไม่ซ้ำ)
                    </p>
                  )}

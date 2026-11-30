@@ -80,12 +80,17 @@ function parseSheet(
   }
   const sheet = wb.Sheets[name];
 
-  // Read everything as arrays so we can locate the header ourselves
-  const rows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
-    header: 1,
-    raw: true,
-    blankrows: false,
-  });
+  // Read everything as arrays so we can locate the header ourselves. Blank rows
+  // are dropped here rather than by sheet_to_json, to know each row's Excel row.
+  const rows: unknown[][] = [];
+  const excelRow: number[] = [];
+  const range = XLSX.utils.decode_range(sheet['!ref'] ?? 'A1');
+  XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, blankrows: true })
+    .forEach((row, i) => {
+      if (!row.some(c => c != null)) return;
+      rows.push(row);
+      excelRow.push(range.s.r + i + 1);
+    });
   if (!rows.length) {
     console.warn('[parseSheet] empty sheet', name);
     return [];
@@ -144,6 +149,7 @@ function parseSheet(
     // Also expose positional accessors so consumers can fall back to col index
     // when a header is missing (e.g. the user's file leaves col 8/9 unlabeled).
     obj.__row = row;
+    obj.__excelRow = excelRow[r];
     out.push(obj);
   }
   console.info(`[parseSheet] ${name}: headerRow=${headerIdx + 1} dataStart=${dataStart + 1} rows=${out.length}`);
@@ -156,6 +162,41 @@ function getPositional(row: Record<string, unknown>, idx1Based: number): unknown
   if (!arr) return undefined;
   return arr[idx1Based - 1];
 }
+
+/** A number cell. Blank is 0; text that is not a number is kept as text, so the
+ *  database reports it with its row instead of storing NULL. */
+const numCell = (v: unknown): number | string => {
+  if (v == null) return 0;
+  const n = Number(v);
+  return Number.isNaN(n) ? String(v).trim() : n;
+};
+
+/**
+ * A date cell of the Transactions and Lot sheets as YYYY-MM-DD. Text is read
+ * only year-first (2026-03-31, 2026/3/31, 2026.03.31…): in 03/04/2026 nobody
+ * can tell the day from the month. Anything else is returned as it stands and
+ * refused by the database. Blank is null.
+ */
+export const dateCell = (v: unknown): string | null => {
+  if (v == null) return null;
+  if (v instanceof Date) {
+    // xlsx has a known rounding quirk: an Excel cell "2026-03-31 00:00:00" comes
+    // out as 2026-03-30T16:59:56Z, i.e. 4 seconds BEFORE midnight in Bangkok.
+    // Shift forward by 12h so any "almost midnight" value rounds up cleanly,
+    // then take local components.
+    const d = new Date(v.getTime() + 12 * 3600 * 1000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  }
+  const s = String(v).trim();
+  if (!s || s === 'null' || s === 'undefined') return null;
+  // Excel serial
+  if (/^\d{5}$/.test(s)) {
+    const d = XLSX.SSF.parse_date_code(Number(s));
+    if (d) return `${d.y}-${String(d.m).padStart(2, '0')}-${String(d.d).padStart(2, '0')}`;
+  }
+  const m = s.match(/^(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?!\d)/);
+  return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : s;
+};
 
 // ── 1. Parse Excel into Structured Data ──────────────────────────────────────
 export const parseComprehensiveExcel = async (
@@ -272,28 +313,20 @@ export const parseComprehensiveExcel = async (
           const itemCode = getVal(row, ['Item Code', 'ItemCode']);
           if (!transNum || !itemCode) return null;
           return {
-            trans_num: Number(transNum),
-            doc_date: (() => {
-              const d = getVal(row, ['Date', 'DocDate']);
-              if (d instanceof Date) {
-                // Same xlsx rounding quirk as the lot dateLike helper: shift
-                // +12h then take local components so "almost-midnight" Excel
-                // dates round to the intended day.
-                const shifted = new Date(d.getTime() + 12 * 3600 * 1000);
-                const y = shifted.getFullYear();
-                const m = String(shifted.getMonth() + 1).padStart(2, '0');
-                const day = String(shifted.getDate()).padStart(2, '0');
-                return `${y}-${m}-${day}`;
-              }
-              return String(d ?? '').split('T')[0].split(' ')[0];
+            _row: row.__excelRow,
+            trans_num: numCell(transNum),
+            doc_date: dateCell(getVal(row, ['Date', 'DocDate'])) ?? '',
+            // Blank is not 0: 0 is Opening.
+            trans_type:   (() => {
+              const t = getVal(row, ['Tx Type', 'TransType']);
+              return t == null || String(t).trim() === '' ? null : numCell(t);
             })(),
-            trans_type:   Number(getVal(row, ['Tx Type', 'TransType']) ?? 0),
             warehouse:    String(getVal(row, ['Warehouse', 'Warehouse Code']) ?? '').trim(),
-            doc_line_num: Number(getVal(row, ['Line Num', 'DocLineNum']) ?? -1),
+            doc_line_num: numCell(getVal(row, ['Line Num', 'DocLineNum']) ?? -1),
             item_code:    String(itemCode).trim(),
-            in_qty:       Number(getVal(row, ['In Qty', 'InQuantity']) ?? 0),
-            out_qty:      Number(getVal(row, ['Out Qty', 'OutQuantity']) ?? 0),
-            amount:       Number(getVal(row, ['Total Amount', 'Amount']) ?? 0),
+            in_qty:       numCell(getVal(row, ['In Qty', 'InQuantity'])),
+            out_qty:      numCell(getVal(row, ['Out Qty', 'OutQuantity'])),
+            amount:       numCell(getVal(row, ['Total Amount', 'Amount'])),
             direction:    String(getVal(row, ['Direction', 'Transection']) ?? '').trim()
                           || (Number(getVal(row, ['In Qty', 'InQuantity'])) > 0 ? 'In' : 'Out'),
           };
@@ -325,50 +358,32 @@ export const parseComprehensiveExcel = async (
           const warehouse = getVal(row, ['Warehouse', 'Warehouse Code', 'WhsCode']);
           if (!itemCode || !warehouse) return null;
 
-          const dateLike = (v: unknown): string | null => {
-            if (!v) return null;
-            if (v instanceof Date) {
-              // xlsx has a known rounding quirk: an Excel cell "2026-03-31
-              // 00:00:00" comes out as 2026-03-30T16:59:56Z, i.e. 4 seconds
-              // BEFORE midnight in Bangkok local time. getDate() then returns
-              // the wrong day. Shift forward by 12h so any "almost midnight"
-              // value rounds up cleanly, then take local components.
-              const d = new Date(v.getTime() + 12 * 3600 * 1000);
-              const y = d.getFullYear();
-              const m = String(d.getMonth() + 1).padStart(2, '0');
-              const day = String(d.getDate()).padStart(2, '0');
-              return `${y}-${m}-${day}`;
-            }
-            const s = String(v).trim();
-            if (!s || s === 'null' || s === 'undefined') return null;
-            // Excel serial?
-            if (/^\d{5}$/.test(s)) {
-              const d = XLSX.SSF.parse_date_code(Number(s));
-              if (d) return `${d.y}-${String(d.m).padStart(2,'0')}-${String(d.d).padStart(2,'0')}`;
-            }
-            // "YYYY.MM.DD..." → take the leading date
-            const m = s.match(/^(\d{4})[./-](\d{1,2})[./-](\d{1,2})/);
-            if (m) return `${m[1]}-${m[2].padStart(2,'0')}-${m[3].padStart(2,'0')}`;
-            return s.split('T')[0].split(' ')[0] || null;
-          };
-
-          const qty = Number(getVal(row, ['Quantity', 'Qty', 'OnHand']) ?? 0);
-          const amount = Number(getVal(row, ['Total Amount', 'Amount', 'Value']) ?? 0);
+          const qty = numCell(getVal(row, ['Quantity', 'Qty', 'OnHand']));
+          const amount = numCell(getVal(row, ['Total Amount', 'Amount', 'Value']));
           const batchRaw = getVal(row, ['BatchNum Lot', 'BatchNum', 'Batch', 'Lot']);
           // Keep original batch identifier (preserves the timestamp-style id from SAP)
           const batch_num = batchRaw ? String(batchRaw).trim() : `${itemCode}-${warehouse}-NOBATCH`;
           return {
+            _row: row.__excelRow,
             item_code:       String(itemCode).trim(),
             warehouse:       String(warehouse).trim(),
             batch_num,
             qty,
             amount,
-            in_date:         dateLike(getVal(row, ['InDate', 'In Date'])),
-            production_date: dateLike(getVal(row, ['PrdDate', 'Production Date', 'ProductionDate'])),
-            expire_date:     dateLike(getVal(row, ['ExpDate', 'Expire Date', 'ExpiryDate', 'Expiration Date'])),
-            snapshot_date:   dateLike(getVal(row, ['ToDate', 'Snapshot Date', 'AsOf'])) ?? new Date().toISOString().split('T')[0],
+            in_date:         dateCell(getVal(row, ['InDate', 'In Date'])),
+            production_date: dateCell(getVal(row, ['PrdDate', 'Production Date', 'ProductionDate'])),
+            expire_date:     dateCell(getVal(row, ['ExpDate', 'Expire Date', 'ExpiryDate', 'Expiration Date'])),
+            snapshot_date:   dateCell(getVal(row, ['ToDate', 'Snapshot Date', 'AsOf'])),
           };
         }).filter(Boolean) as any[];
+
+        // No ToDate in the whole sheet: the snapshot is today's. A date missing on
+        // some rows only stays empty and is refused, because the snapshot date
+        // decides which lots the import replaces.
+        if (inventory_lots.every((l: any) => l.snapshot_date == null)) {
+          const today = new Date().toISOString().split('T')[0];
+          for (const l of inventory_lots) l.snapshot_date = today;
+        }
 
         let txDateMin = '';
         let txDateMax = '';
@@ -383,6 +398,7 @@ export const parseComprehensiveExcel = async (
           // Use the most common (mode) snapshot date — typically all rows share one ToDate
           const counts = new Map<string, number>();
           for (const l of inventory_lots as any[]) {
+            if (l.snapshot_date == null) continue;
             counts.set(l.snapshot_date, (counts.get(l.snapshot_date) ?? 0) + 1);
           }
           lotSnapshotDate = [...counts.entries()].sort((a,b) => b[1] - a[1])[0]?.[0] ?? '';
@@ -454,43 +470,110 @@ const batchUpsert = async (table: string, data: any[], conflictKey: string, onPr
   }, onProgress, data.length);
 };
 
-const batchInsert = async (table: string, data: any[], onProgress: (done: number, total: number) => void) => {
-  const chunks = sliceIntoChunks(data, BATCH_SIZE);
-  await runConcurrently(chunks, async (batch) => {
-    const { error } = await supabase.from(table).insert(withCompany(batch));
-    if (error && error.code !== '23505') throw new Error(`[${table}] ${error.code === '42501' ? ERROR_MESSAGES.E_FORBIDDEN : error.message}`);
-    return batch.length;
-  }, onProgress, data.length);
+// ── All-or-nothing part (migration_v42) ──────────────────────────────────────
+// Transactions and lots are uploaded to a staging table, checked as a whole and
+// written by one database call, so either all of it lands or nothing changes.
+
+type StagedSheet = 'inventory_transactions' | 'inventory_lots';
+const STAGED: StagedSheet[] = ['inventory_transactions', 'inventory_lots'];
+
+interface ImportProblems {
+  total: number;
+  transactions: number;
+  lots: number;
+  unknown_types: number[];
+  rows: { sheet: StagedSheet; row: number | null; field: string; value: string | null; reason: string }[];
+}
+interface RpcError { code?: string; message?: string; details?: string | null }
+
+const SHEET_NAMES: Record<StagedSheet, string> = { inventory_transactions: 'Transactions', inventory_lots: 'Lot' };
+const FIELD_NAMES: Record<string, string> = {
+  trans_num: 'Transaction No', doc_date: 'Date', trans_type: 'Tx Type', warehouse: 'Warehouse', doc_line_num: 'Line Num',
+  item_code: 'Item Code', in_qty: 'In Qty', out_qty: 'Out Qty', amount: 'Total Amount', direction: 'Direction',
+  batch_num: 'Batch', qty: 'Quantity', in_date: 'InDate', production_date: 'PrdDate', expire_date: 'ExpDate', snapshot_date: 'ToDate',
+};
+const REASONS: Record<string, string> = {
+  blank: 'ว่าง', invalid: 'รูปแบบไม่ถูกต้อง', unknown: 'ไม่รู้จักรหัสนี้', duplicate: 'ซ้ำกับแถวอื่นในไฟล์',
 };
 
+const NOTHING_SAVED = 'ยังไม่มี Transactions หรือ Lot ถูกลบหรือบันทึก';
+
+function problemsMessage(p: ImportProblems): string {
+  const lines = p.rows.map(r => `• ${SHEET_NAMES[r.sheet]} แถว ${r.row ?? '?'}: ${FIELD_NAMES[r.field] ?? r.field} `
+    + `${REASONS[r.reason] ?? r.reason}${r.value && r.reason !== 'blank' ? ` (${r.value})` : ''}`);
+  if (p.total > p.rows.length) lines.push(`และอีก ${formatNumber(p.total - p.rows.length)} จุด`);
+  return [
+    `พบข้อมูลผิด ${formatNumber(p.total)} จุด — ${NOTHING_SAVED} กรุณาแก้ไฟล์แล้วนำเข้าใหม่`,
+    ...(p.unknown_types.length > 0
+      ? [`ไม่รู้จักประเภทรายการ (Tx Type): ${p.unknown_types.join(', ')} — แก้ไฟล์ หรือแจ้ง Super Admin ให้เพิ่มประเภทรายการ`]
+      : []),
+    ...lines,
+  ].join('\n');
+}
+
+function importErrorMessage(e: RpcError): string {
+  const m = e.message ?? '';
+  if (m.includes('E_IMPORT_BUSY')) {
+    return `${e.details ? `${e.details} ` : 'มีผู้ใช้อื่น'}กำลังนำเข้าข้อมูลของบริษัทนี้อยู่ กรุณารอให้เสร็จแล้วลองใหม่`;
+  }
+  if (m.includes('E_IMPORT_CLOSED')) return 'การนำเข้านี้ถูกปิดไปแล้ว (อาจมีการเริ่มนำเข้าใหม่จากที่อื่น) กรุณาเริ่มใหม่';
+  if (m.includes('E_IMPORT_INCOMPLETE')) return 'ข้อมูลส่งถึงระบบไม่ครบ กรุณาลองใหม่';
+  if (m.includes('E_FORBIDDEN') || e.code === '42501') return ERROR_MESSAGES.E_FORBIDDEN;
+  if (e.code === 'PGRST202') return 'ฐานข้อมูลยังไม่รองรับการนำเข้าแบบใหม่ กรุณาแจ้งผู้ดูแลระบบ';
+  if (e.code === '57014') return 'ใช้เวลานานเกินกำหนด';
+  return e.code ? `เกิดข้อผิดพลาดในระบบ (${e.code})` : 'การเชื่อมต่อขัดข้อง';
+}
+
+const wait = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+/** The commit may or may not have happened and the database cannot be asked. */
+class UnknownOutcome extends Error {}
+
+async function openImport(mode: string, sheets: Record<StagedSheet, any[]>): Promise<string> {
+  const { data, error } = await supabase.rpc('fn_import_begin', {
+    p_mode: mode, p_tx_rows: sheets.inventory_transactions.length, p_lot_rows: sheets.inventory_lots.length,
+  });
+  if (error) throw new Error(importErrorMessage(error));
+  return data as string;
+}
+
+/** Upload the rows. A batch that did not get through is sent again: the database keeps one copy of it. */
+async function stageRows(id: string, sheets: Record<StagedSheet, any[]>, onProgress: (done: number, total: number) => void) {
+  const chunks = STAGED.flatMap(sheet => sliceIntoChunks(sheets[sheet], BATCH_SIZE).map((rows, seq) => ({ sheet, seq, rows })));
+  const total = STAGED.reduce((n, s) => n + sheets[s].length, 0);
+  await runConcurrently(chunks, async ({ sheet, seq, rows }) => {
+    for (let attempt = 1; ; attempt++) {
+      const { error } = await supabase.rpc('fn_import_stage', { p_id: id, p_sheet: sheet, p_seq: seq, p_rows: rows });
+      if (!error) return rows.length;
+      // A raised refusal will not change; anything else may be the connection.
+      if (error.code === 'P0001' || attempt === 4) throw new Error(`${importErrorMessage(error)} — ${NOTHING_SAVED}`);
+      await wait(1000 * attempt);
+    }
+  }, onProgress, total);
+}
+
 /**
- * Refuse the import when a transaction carries a trans_type the system does
- * not have. transaction_types is shared by every company and only a super_admin
- * adds to it (/superadmin/transaction-types, migration_v41), so unlike
- * warehouses and items no placeholder is added here: the foreign key would
- * reject the rows.
- * The table is a short lookup list, so it is read whole.
+ * Commit, and find out what happened when no clear answer comes back: a full
+ * load can outlast the gateway's 60 s while the database carries on. The cancel
+ * call answers running, committed, or cancels for good — after which a commit
+ * still on its way is refused too.
  */
-async function checkTransactionTypes(transactions: any[]) {
-  if (transactions.length === 0) return;
+async function commitImport(id: string, onWaiting: () => void): Promise<void> {
+  const { data, error } = await supabase.rpc('fn_import_commit', { p_id: id });
+  if (!error) {
+    if (data?.ok) return;
+    throw new Error(problemsMessage(data.problems));
+  }
+  if (error.code === 'P0001') throw new Error(`${importErrorMessage(error)} — ${NOTHING_SAVED}`);
 
-  const { data: existing, error } = await supabase.from('transaction_types').select('trans_type');
-  if (error) throw new Error(`[transaction_types lookup] ${error.message}`);
-
-  const known = new Set((existing ?? []).map((r: any) => Number(r.trans_type)));
-  const missing = Array.from(new Set(transactions.map(t => Number(t.trans_type))))
-    .filter(c => !known.has(c))
-    .sort((a, b) => a - b);
-  if (missing.length === 0) return;
-
-  // A cell that is not a number was parsed to NaN.
-  const codes = missing.map(c => Number.isNaN(c) ? '(ไม่ใช่ตัวเลข)' : String(c));
-  const shown = codes.slice(0, 20).join(', ')
-    + (codes.length > 20 ? ` และอีก ${formatNumber(codes.length - 20)} รหัส` : '');
-  throw new Error(
-    `ไม่รู้จักประเภทรายการ (Tx Type) ในไฟล์: ${shown} — `
-    + 'ยังไม่มีข้อมูลใดถูกลบหรือบันทึก กรุณาแก้ไฟล์ หรือแจ้ง Super Admin ให้เพิ่มประเภทรายการก่อนนำเข้าใหม่',
-  );
+  onWaiting();
+  for (let attempt = 0; attempt < 100; attempt++) {
+    const { data: state, error: lost } = await supabase.rpc('fn_import_cancel', { p_id: id });
+    if (!lost && state.status === 'committed') return;
+    if (!lost && state.status === 'cancelled') throw new Error(`${importErrorMessage(error)} — ${NOTHING_SAVED} กรุณาลองใหม่`);
+    await wait(4000);
+  }
+  throw new UnknownOutcome('ติดต่อระบบไม่ได้ จึงไม่ทราบว่าบันทึกสำเร็จหรือไม่ — ถ้าไม่สำเร็จ Transactions และ Lot เดิมยังอยู่ครบ กรุณาตรวจสอบข้อมูลก่อนนำเข้าซ้ำ');
 }
 
 /**
@@ -608,126 +691,96 @@ export const executeComprehensiveImport = async (
   txnMode: 'replace' | 'append',
   onProgress: (step: string, detail: string, percent: number) => void,
   /** Per-sheet status callback so the UI can render a live checklist.
-   *  'importing' before a sheet starts, 'done' after it commits, 'error'
-   *  if it throws. Sheets that never reach 'done' remain un-checked. */
-  onSheetStatus?: (key: SheetConfigKey, status: 'importing' | 'done' | 'error') => void,
+   *  'importing' before a sheet starts, 'done' after it commits, 'error' if it
+   *  was refused, 'unknown' if the answer was lost and could not be recovered. */
+  onSheetStatus?: (key: SheetConfigKey, status: 'importing' | 'done' | 'error' | 'unknown') => void,
 ): Promise<{ success: boolean; error?: string; failedSheet?: SheetConfigKey }> => {
-  // migration_v35 refuses these writes in the database. Stop before the first
-  // one: a refusal halfway would leave the master sheets imported, and Replace
-  // All would already have deleted the old transactions.
+  // The database refuses these writes too (migration_v35 and v42). Stop before
+  // the first one: a refusal halfway would leave the master sheets imported.
   if (!useAuthStore.getState().hasPermission(PERMISSIONS.ACTION_IMPORT_EXECUTE)) {
     return { success: false, error: ERROR_MESSAGES.E_FORBIDDEN };
   }
 
-  // Tracks which sheet is mid-flight so the catch block can mark it 'error'.
-  let currentSheet: SheetConfigKey | null = null;
+  // Sheets in flight, marked when something throws.
+  let current: SheetConfigKey[] = [];
+  let importId: string | null = null;
   try {
-    // Before the first write: an unknown trans_type cannot be added here, so
-    // nothing may be saved or deleted when the file carries one.
-    if (includeSheets.inventory_transactions && data.inventory_transactions.length > 0) {
-      currentSheet = 'inventory_transactions';
-      await checkTransactionTypes(data.inventory_transactions);
-      currentSheet = null;
+    currentCompanyId(); // throws when the user has no company
+    const staged: Record<StagedSheet, any[]> = {
+      inventory_transactions: includeSheets.inventory_transactions ? data.inventory_transactions : [],
+      inventory_lots: includeSheets.inventory_lots ? data.inventory_lots : [],
+    };
+    const stagedKeys = STAGED.filter(k => staged[k].length > 0);
+
+    // ── 1. Upload and check before the first write of any kind ──
+    if (stagedKeys.length > 0) {
+      current = stagedKeys;
+      importId = await openImport(txnMode, staged);
+      const id = importId;
+      onProgress('กำลังส่งข้อมูลเข้าระบบ...', '', 5);
+      await stageRows(id, staged, (d, t) => {
+        onProgress('กำลังส่งข้อมูลเข้าระบบ...', `${formatNumber(d)} / ${formatNumber(t)} rows`, 5 + (d / t) * 40);
+      });
+      onProgress('กำลังตรวจสอบข้อมูลทั้งไฟล์...', 'ยังไม่มีข้อมูลใดถูกเปลี่ยน', 47);
+      const { data: problems, error } = await supabase.rpc('fn_import_check', { p_id: id });
+      if (error) throw new Error(`${importErrorMessage(error)} — ${NOTHING_SAVED}`);
+      if (problems.total > 0) {
+        current = stagedKeys.filter(k => (k === 'inventory_transactions' ? problems.transactions : problems.lots) > 0);
+        throw new Error(problemsMessage(problems));
+      }
+      current = [];
     }
 
-    let pct = 10;
-    const progressSegment = 90 / Object.values(includeSheets).filter(Boolean).length;
-
-    const executeTable = async (key: SheetConfigKey, table: string, conflictKey: string | null, label: string) => {
-      if (!includeSheets[key] || data[key].length === 0) return;
-      currentSheet = key;
-      onSheetStatus?.(key, 'importing');
-      onProgress(`กำลังอัปเดต ${label}...`, `0 / ${formatNumber(data[key].length)} rows`, pct);
-
-      if (conflictKey) {
-        await batchUpsert(table, data[key], conflictKey, (d, t) => {
-          onProgress(`กำลังอัปเดต ${label}...`, `${formatNumber(d)} / ${formatNumber(t)} rows`, pct + (d / t) * progressSegment);
-        });
-      } else {
-        if (table === 'inventory_transactions') {
-          // Special-cased: file can contain duplicates and concurrent batches can race,
-          // so we always upsert by the existing unique constraint instead of insert+swallow.
-          // Self-heal: SAP exports can carry warehouse / item_code values that
-          // aren't in the master tables. Each unknown value would trigger an FK
-          // violation and (since batches are atomic) roll back 2000 rows.
-          // Backfill placeholders so the import lands and the admin can clean up
-          // names later in Settings. This runs before the Replace All delete:
-          // the requests share no transaction, so a failure after the delete
-          // would leave the company without its old movements.
-          await ensureWarehouses(
-            data.inventory_transactions.map((t: any) => t.warehouse),
-            onProgress, pct,
-          );
-          await ensureItems(
-            data.inventory_transactions.map((t: any) => t.item_code),
-            onProgress, pct,
-          );
-
-          if (txnMode === 'replace') {
-            onProgress('กำลังล้างตาราง Transactions...', 'Clearing old movements', pct);
-            // Single round-trip delete — Postgres handles 100k+ rows in one call
-            // much faster than paginating 5000 at a time over the network.
-            const { error: errClear } = await supabase.from('inventory_transactions').delete().eq('company_id', currentCompanyId());
-            if (errClear) throw errClear;
-          }
-
-          await batchUpsert(table, data[key], 'company_id,trans_num,item_code,doc_line_num', (d, t) => {
-            onProgress(`กำลังอัปเดต ${label}...`, `${formatNumber(d)} / ${formatNumber(t)} rows`, pct + (d / t) * progressSegment);
-          });
-        } else {
-          await batchInsert(table, data[key], (d, t) => {
-            onProgress(`กำลังอัปเดต ${label}...`, `${formatNumber(d)} / ${formatNumber(t)} rows`, pct + (d / t) * progressSegment);
-          });
-        }
-      }
-      pct += progressSegment;
-      onSheetStatus?.(key, 'done');
-      currentSheet = null;
+    // ── 2. Master sheets, in STRICT FOREIGN KEY ORDER ──
+    let pct = 50;
+    const masters = (['warehouses', 'item_groups', 'items', 'stock_thresholds'] as const)
+      .filter(k => includeSheets[k] && data[k].length > 0);
+    const conflict = {
+      warehouses: 'company_id,code', item_groups: 'company_id,group_code',
+      items: 'company_id,item_code', stock_thresholds: 'company_id,item_code,warehouse',
     };
-
-    // ── Execute in STRICT FOREIGN KEY ORDER ──
-    await executeTable('warehouses', 'warehouses', 'company_id,code', 'Warehouses (คลังสินค้า)');
-    await executeTable('item_groups', 'item_groups', 'company_id,group_code', 'Item Groups (กลุ่มสินค้า)');
-    await executeTable('items', 'items', 'company_id,item_code', 'Items (สินค้า)');
-    await executeTable('stock_thresholds', 'stock_thresholds', 'company_id,item_code,warehouse', 'Stock Thresholds (จุดสั่งซื้อ)');
-    await executeTable('inventory_transactions', 'inventory_transactions', null, 'Transactions (การเคลื่อนไหว)');
-
-    // ── Inventory Lots: snapshot-style replace ──
-    // Find the snapshot_date(s) being imported; delete existing rows for those dates, then bulk insert.
-    if (includeSheets.inventory_lots && data.inventory_lots.length > 0) {
-      currentSheet = 'inventory_lots';
-      onSheetStatus?.('inventory_lots', 'importing');
-      // Self-heal FK references the same way transactions does — lots can
-      // also point at warehouses / items the master doesn't list.
-      await ensureWarehouses(
-        data.inventory_lots.map((l: any) => l.warehouse),
-        onProgress, pct,
-      );
-      await ensureItems(
-        data.inventory_lots.map((l: any) => l.item_code),
-        onProgress, pct,
-      );
-
-      const snapshots = Array.from(new Set(data.inventory_lots.map((l: any) => l.snapshot_date)));
-      onProgress('กำลังอัปเดต Inventory Lots...', `Replacing snapshot(s): ${snapshots.join(', ')}`, pct);
-      for (const sd of snapshots) {
-        const { error: errClear } = await supabase.from('inventory_lots').delete().eq('company_id', currentCompanyId()).eq('snapshot_date', sd);
-        if (errClear) throw new Error(`[inventory_lots clear ${sd}] ${errClear.message}`);
-      }
-      await batchInsert('inventory_lots', data.inventory_lots, (d, t) => {
-        onProgress(`กำลังอัปเดต Inventory Lots...`, `${formatNumber(d)} / ${formatNumber(t)} rows`, pct + (d / t) * progressSegment);
+    const labels = {
+      warehouses: 'Warehouses (คลังสินค้า)', item_groups: 'Item Groups (กลุ่มสินค้า)',
+      items: 'Items (สินค้า)', stock_thresholds: 'Stock Thresholds (จุดสั่งซื้อ)',
+    };
+    for (const key of masters) {
+      current = [key];
+      onSheetStatus?.(key, 'importing');
+      await batchUpsert(key, data[key], conflict[key], (d, t) => {
+        onProgress(`กำลังอัปเดต ${labels[key]}...`, `${formatNumber(d)} / ${formatNumber(t)} rows`, pct + (d / t) * (30 / masters.length));
       });
-      pct += progressSegment;
-      onSheetStatus?.('inventory_lots', 'done');
-      currentSheet = null;
+      pct += 30 / masters.length;
+      onSheetStatus?.(key, 'done');
+      current = [];
+    }
+
+    // ── 3. Transactions and lots, all or nothing ──
+    if (importId) {
+      current = stagedKeys;
+      stagedKeys.forEach(k => onSheetStatus?.(k, 'importing'));
+      // Self-heal: SAP exports can carry warehouse / item_code values that
+      // aren't in the master tables. Add placeholders so the commit finds them;
+      // the admin can clean up names later in Settings.
+      const rows = STAGED.flatMap(k => staged[k]);
+      await ensureWarehouses(rows.map(r => r.warehouse), onProgress, 82);
+      await ensureItems(rows.map(r => r.item_code), onProgress, 85);
+      onProgress('กำลังบันทึก Transactions และ Lot...', 'สำเร็จทั้งหมดหรือไม่เปลี่ยนอะไรเลย', 90);
+      await commitImport(importId, () =>
+        onProgress('กำลังรอผลการบันทึก...', 'การเชื่อมต่อขาดช่วง ระบบอาจยังบันทึกอยู่ กรุณาอย่าปิดหน้านี้', 92));
+      importId = null;
+      stagedKeys.forEach(k => onSheetStatus?.(k, 'done'));
+      current = [];
     }
 
     await supabase.from('system_config').upsert({ company_id: currentCompanyId(), key: 'last_sync_at', value: new Date().toISOString() }, { onConflict: 'company_id,key' });
 
     return { success: true };
   } catch (err: any) {
-    if (currentSheet) onSheetStatus?.(currentSheet, 'error');
-    return { success: false, error: err.message || String(err), failedSheet: currentSheet ?? undefined };
+    const unknown = err instanceof UnknownOutcome;
+    // Drop the staged rows; if this does not get through they expire.
+    if (importId && !unknown) await supabase.rpc('fn_import_cancel', { p_id: importId });
+    current.forEach(k => onSheetStatus?.(k, unknown ? 'unknown' : 'error'));
+    return { success: false, error: err.message || String(err), failedSheet: current[0] };
   }
 };
 
