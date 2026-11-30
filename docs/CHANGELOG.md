@@ -1421,3 +1421,22 @@ v36 and v38, 3732 passed before them. Fish 601; 33 Vitest; 14 Playwright.
   its own company is missing. Other roles see no change. No database change
 
 Tests: 37 Vitest, 14 Playwright.
+
+## Smart Inventory — procurement tables follow permission settings — 2026-11-30
+
+`supabase/migration_v39.sql` (needs v35 and v37). **Not applied yet.** No frontend change.
+
+- `suppliers`, `purchase_orders` and `purchase_order_lines` take their write rules from
+  the company's permissions and feature switches: `menu.procurement.suppliers` or
+  `menu.procurement.orders`, together with `action.procurement.create` / `edit` /
+  `delete`. Neither is a default, and the procurement menus are not part of the app, so
+  in practice only admin and super_admin write; a company with the menus switched off
+  leaves super_admin
+- Reading and tenant scope are unchanged
+- `clear_all_data()` also deletes the company's purchase order lines, then its orders
+  left without lines, so they no longer stop Clear All. Suppliers are kept
+- `receive_po_line()` is unchanged
+- After v39, do not re-run v10, v15, v17 or v24; re-run v39 after any re-run of v37
+
+Tests: `supabase/tests/inventory/run.sh`, 4026 passed with v37 after v36 and v38,
+4916 passed with it before them.
