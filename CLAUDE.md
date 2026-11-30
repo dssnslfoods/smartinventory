@@ -6,8 +6,10 @@ are working in.
 ## Module platform
 
 A **module** is a sub-system of the platform. After login the user lands on
-`/home`, which dispatches to the module launcher (`/modules`), straight into
-their only module, or back into the module they used last.
+`/home`, which sends a user with exactly one granted module straight into it
+and everyone else to the module launcher (`/modules`). With two or more
+modules the user always picks — `lastModule` only marks the card they used
+last, it never skips the launcher.
 
 | Module | Key | Routes | Spec |
 |---|---|---|---|
@@ -71,7 +73,11 @@ skip a phase.
 - RPC failures raise `E_*` codes (SRS 6.6). The UI maps them with
   `src/lib/errors.ts` and never shows raw database text.
 - Every Fish MRP policy goes through `app_current_role()`, and every Fish MRP
-  table carries `company_id` checked with `app_in_scope()`.
+  table carries `company_id` checked with `app_in_scope()`. On tables that grow,
+  write `company_id IN (SELECT public.app_visible_companies())` (v33): the same
+  check once per company instead of once per row. v33 rewrote the v27–v32
+  policies and row functions in place, so start any change to one of them from
+  the live definition, and re-run v33 after re-running any of v27–v32.
 
 ### Agreed deviations from the SRS
 
@@ -90,13 +96,13 @@ agreed with the project owner; everything else follows the SRS exactly.
 | Phase | Scope | State |
 |---|---|---|
 | P1 | Foundation: role guard, master data, `doc_sequences`, audit, notifications, error mapping | done (`migration_v13.sql`) |
-| P2 | Module 1.0 — `auction_lots`, `pool_ledger`, `v_pool_balance`, `/fish/lots`, `/fish/pool` | not started |
-| P3 | Module 2.0 — pricing and approval | not started |
-| P4 | Module 3.0 — demands and allocations | not started |
-| P5 | Module 4.0 — sales orders | not started |
-| P6 | Module 5.0 — production | not started |
-| P7 | Module 6.0 — deliveries | not started |
-| P8 | Module 7.0 — executive dashboard, close-out | not started |
+| P2 | Module 1.0 — `auction_lots`, `pool_ledger`, `v_pool_balance`, `/fish/lots`, `/fish/pool` | done (`migration_v27.sql`, applied); tests in `supabase/tests/fish/` |
+| P3 | Module 2.0 — pricing and approval | done (`migration_v28.sql`, applied); adds `/fish/sellable` |
+| P4 | Module 3.0 — demands and allocations | done (`migration_v29.sql`, applied) |
+| P5 | Module 4.0 — sales orders | done (`migration_v30.sql`, applied); also creates the D6 tables |
+| P6 | Module 5.0 — production | done (`migration_v31.sql`, applied) |
+| P7 | Module 6.0 — deliveries | done (`migration_v32.sql`, applied) |
+| P8 | Module 7.0 — executive dashboard, close-out | done (`migration_v33.sql`, applied) |
 
 Locked sidebar entries in `src/pages/fish/FishLayout.tsx` are tagged with the
 phase that unlocks them. Unlock an entry in the same PR as its phase.
@@ -116,7 +122,12 @@ a throwaway local Postgres 17 cluster plus a stub of `auth.users`,
 `auth.uid()`, `companies` and `user_profiles` is enough to exercise the DDL,
 the RPCs and the policies.
 
-Applied through v26 on the `inventory` project (`abhrghwszegwgkparkgb`).
+Re-run v34 (production lock order) after any re-run of v31.
+Applied through v34 on the `inventory` project (`abhrghwszegwgkparkgb`).
+`supabase/tests/fish/run.sh` builds that throwaway cluster and runs the
+Fish MRP database tests; extend it in each phase. `npm test` runs Vitest;
+`npm run test:e2e` runs the Playwright golden path against a throwaway local
+backend (needs Homebrew `postgresql@17` and `postgrest`; keep the Mac awake).
 Item, warehouse and group codes are unique per company since v23: every
 upsert on those tables must use a `company_id,…` conflict target.
 

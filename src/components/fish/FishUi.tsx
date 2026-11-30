@@ -1,0 +1,296 @@
+import { X, Loader2, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { cn } from '@/utils/format';
+import { th } from '@/i18n/th';
+import type { LotStatus } from '@/hooks/useFishLots';
+import type { PriceReqStatus } from '@/hooks/useFishPricing';
+import type { AllocStatus, DemandStatus } from '@/hooks/useFishAllocations';
+import type { SoStatus } from '@/hooks/useFishOrders';
+import type { ProdStatus } from '@/hooks/useFishProduction';
+import type { DeliveryStatus } from '@/hooks/useFishDeliveries';
+import { ACCENT, type SortDir } from './fishUiShared';
+
+// ── Shared building blocks for Fish MRP pages ────────────────────────────────
+// Same look as the P1 master pages (CSS variables, cyan accent), pulled out so
+// every phase's pages stay consistent.
+
+export function Field({
+  label,
+  hint,
+  children,
+}: {
+  label: string;
+  hint?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <label className="block">
+      <span className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>{label}</span>
+      {children}
+      {hint && <span className="block text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>{hint}</span>}
+    </label>
+  );
+}
+
+export function PrimaryButton({
+  children,
+  onClick,
+  disabled,
+  busy,
+  tone = 'accent',
+  type = 'button',
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  busy?: boolean;
+  tone?: 'accent' | 'danger';
+  type?: 'button' | 'submit';
+}) {
+  return (
+    <button
+      type={type}
+      onClick={onClick}
+      disabled={disabled || busy}
+      className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+      style={{ backgroundColor: tone === 'danger' ? '#dc2626' : ACCENT }}
+    >
+      {busy && <Loader2 size={14} className="animate-spin" />}
+      {children}
+    </button>
+  );
+}
+
+export function SecondaryButton({
+  children,
+  onClick,
+  disabled,
+}: {
+  children: React.ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm border transition-colors hover:bg-[var(--bg-alt)] disabled:opacity-50"
+      style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Modal({
+  title,
+  onClose,
+  children,
+  footer,
+  width = 'max-w-md',
+}: {
+  title: string;
+  onClose: () => void;
+  children: React.ReactNode;
+  footer?: React.ReactNode;
+  width?: string;
+}) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" role="dialog" aria-modal>
+      <div
+        className={cn('w-full rounded-xl border shadow-xl max-h-[90vh] flex flex-col', width)}
+        style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+      >
+        <div className="flex items-center justify-between px-5 py-3.5 border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
+          <h2 className="font-semibold" style={{ color: 'var(--text)' }}>{title}</h2>
+          <button onClick={onClose} className="p-1 rounded-md hover:bg-[var(--bg-alt)]" style={{ color: 'var(--text-muted)' }} aria-label={th.common.close}>
+            <X size={17} />
+          </button>
+        </div>
+        <div className="px-5 py-4 space-y-3.5 overflow-y-auto">{children}</div>
+        {footer && (
+          <div className="flex justify-end gap-2 px-5 py-3.5 border-t shrink-0" style={{ borderColor: 'var(--border)' }}>
+            {footer}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+const LOT_STATUS_CLS: Record<LotStatus, string> = {
+  AUCTIONED: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  IN_POOL:   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  CANCELLED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+};
+
+export function LotStatusBadge({ status }: { status: LotStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', LOT_STATUS_CLS[status])}>
+      {th.fish.lotStatus[status]}
+    </span>
+  );
+}
+
+const PRICE_STATUS_CLS: Record<PriceReqStatus, string> = {
+  PENDING:    'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  APPROVED:   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  REJECTED:   'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+  SUPERSEDED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+};
+
+export function PriceStatusBadge({ status }: { status: PriceReqStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', PRICE_STATUS_CLS[status])}>
+      {th.fish.priceReqStatus[status]}
+    </span>
+  );
+}
+
+const ALLOC_STATUS_CLS: Record<AllocStatus, string> = {
+  ALLOCATED: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  CONFIRMED: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  CONSUMED:  'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+  CANCELLED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  EXPIRED:   'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+};
+
+export function AllocStatusBadge({ status }: { status: AllocStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', ALLOC_STATUS_CLS[status])}>
+      {th.fish.allocStatus[status]}
+    </span>
+  );
+}
+
+const DEMAND_STATUS_CLS: Record<DemandStatus, string> = {
+  OPEN:      'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  FULFILLED: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  CANCELLED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+};
+
+export function DemandStatusBadge({ status }: { status: DemandStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', DEMAND_STATUS_CLS[status])}>
+      {th.fish.demandStatus[status]}
+    </span>
+  );
+}
+
+const SO_STATUS_CLS: Record<SoStatus, string> = {
+  DRAFT:         'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+  CONFIRMED:     'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  IN_PRODUCTION: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+  READY_TO_SHIP: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300',
+  IN_DELIVERY:   'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
+  DELIVERED:     'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  CANCELLED:     'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+};
+
+export function SoStatusBadge({ status }: { status: SoStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', SO_STATUS_CLS[status])}>
+      {th.fish.soStatus[status]}
+    </span>
+  );
+}
+
+const PROD_STATUS_CLS: Record<ProdStatus, string> = {
+  PLANNED:     'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  IN_PROGRESS: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+  COMPLETED:   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  CANCELLED:   'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+};
+
+export function ProdStatusBadge({ status }: { status: ProdStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', PROD_STATUS_CLS[status])}>
+      {th.fish.prodStatus[status]}
+    </span>
+  );
+}
+
+const DELIVERY_STATUS_CLS: Record<DeliveryStatus, string> = {
+  PLANNED:    'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
+  DISPATCHED: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
+  IN_TRANSIT: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
+  DELIVERED:  'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
+  FAILED:     'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+};
+
+export function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', DELIVERY_STATUS_CLS[status])}>
+      {th.fish.deliveryStatus[status]}
+    </span>
+  );
+}
+
+export function SortHeader<K extends string>({
+  label,
+  col,
+  sort,
+  onSort,
+  align = 'left',
+}: {
+  label: string;
+  col: K;
+  sort: { col: K; dir: SortDir };
+  onSort: (col: K) => void;
+  align?: 'left' | 'right';
+}) {
+  const active = sort.col === col;
+  const Icon = !active ? ChevronsUpDown : sort.dir === 'asc' ? ChevronUp : ChevronDown;
+  return (
+    <th
+      className={cn('px-3 py-2.5 text-xs font-semibold whitespace-nowrap', align === 'right' ? 'text-right' : 'text-left')}
+      style={{ color: 'var(--text-muted)' }}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(col)}
+        className={cn('inline-flex items-center gap-1 hover:opacity-80', align === 'right' && 'flex-row-reverse')}
+      >
+        {label}
+        <Icon size={12} className={active ? '' : 'opacity-40'} />
+      </button>
+    </th>
+  );
+}
+
+export function Pager({
+  page,
+  pages,
+  total,
+  onPage,
+}: {
+  page: number;
+  pages: number;
+  total: number;
+  onPage: (p: number) => void;
+}) {
+  return (
+    <div className="flex items-center justify-between px-4 py-2.5 border-t text-xs" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
+      <span>{th.fish.lots.rows(total)}</span>
+      <div className="flex items-center gap-2">
+        <button
+          onClick={() => onPage(page - 1)}
+          disabled={page <= 1}
+          className="p-1 rounded-md hover:bg-[var(--bg-alt)] disabled:opacity-30"
+          aria-label="previous"
+        >
+          <ChevronLeft size={15} />
+        </button>
+        <span>{th.fish.lots.pageOf(page, Math.max(pages, 1))}</span>
+        <button
+          onClick={() => onPage(page + 1)}
+          disabled={page >= pages}
+          className="p-1 rounded-md hover:bg-[var(--bg-alt)] disabled:opacity-30"
+          aria-label="next"
+        >
+          <ChevronRight size={15} />
+        </button>
+      </div>
+    </div>
+  );
+}

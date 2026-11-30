@@ -48,6 +48,25 @@ const MasterCustomersPage    = lazy(() => import('@/pages/fish/MasterCustomersPa
 const FishSettingsPage       = lazy(() => import('@/pages/fish/FishSettingsPage'));
 const FishNotificationsPage  = lazy(() => import('@/pages/fish/FishNotificationsPage'));
 const FishAuditLogPage       = lazy(() => import('@/pages/fish/FishAuditLogPage'));
+const FishLotsPage           = lazy(() => import('@/pages/fish/FishLotsPage'));
+const FishLotNewPage         = lazy(() => import('@/pages/fish/FishLotNewPage'));
+const FishLotDetailPage      = lazy(() => import('@/pages/fish/FishLotDetailPage'));
+const FishPoolPage           = lazy(() => import('@/pages/fish/FishPoolPage'));
+const FishPricingPage        = lazy(() => import('@/pages/fish/FishPricingPage'));
+const FishPriceRulesPage     = lazy(() => import('@/pages/fish/FishPriceRulesPage'));
+const FishSellablePage       = lazy(() => import('@/pages/fish/FishSellablePage'));
+const FishDemandsPage        = lazy(() => import('@/pages/fish/FishDemandsPage'));
+const FishAllocationsPage    = lazy(() => import('@/pages/fish/FishAllocationsPage'));
+const FishAllocateNewPage    = lazy(() => import('@/pages/fish/FishAllocateNewPage'));
+const FishOrdersPage         = lazy(() => import('@/pages/fish/FishOrdersPage'));
+const FishOrderNewPage       = lazy(() => import('@/pages/fish/FishOrderNewPage'));
+const FishOrderDetailPage    = lazy(() => import('@/pages/fish/FishOrderDetailPage'));
+const FishProductionPage     = lazy(() => import('@/pages/fish/FishProductionPage'));
+const FishProductionDetailPage = lazy(() => import('@/pages/fish/FishProductionDetailPage'));
+const FishDeliveriesPage     = lazy(() => import('@/pages/fish/FishDeliveriesPage'));
+const FishDeliveryDetailPage = lazy(() => import('@/pages/fish/FishDeliveryDetailPage'));
+const FishDashboardPage      = lazy(() => import('@/pages/fish/FishDashboardPage'));
+const FishDeliveryPrintPage  = lazy(() => import('@/pages/fish/FishDeliveryPrintPage'));
 
 import type { PermissionKey } from '@/types/auth';
 import { ModuleLanding, RequireModule } from '@/components/ModuleGate';
@@ -231,6 +250,26 @@ function App() {
             }
           />
 
+          {/* Fish MRP delivery note (FR-6.2) — same guards, no shell: only the A4 sheets print */}
+          <Route
+            path="/fish/deliveries/:id/print"
+            element={
+              <ProtectedRoute>
+                <ActiveUserRoute>
+                  <ForcedPasswordChangeGate>
+                    <RequireModule module="fish_mrp">
+                      <RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}>
+                        <Suspense fallback={<PageLoader />}>
+                          <FishDeliveryPrintPage />
+                        </Suspense>
+                      </RequireFishRole>
+                    </RequireModule>
+                  </ForcedPasswordChangeGate>
+                </ActiveUserRoute>
+              </ProtectedRoute>
+            }
+          />
+
           {/* Fish MRP module — SRS_Fish_MRP.md (own shell, own roles) */}
           <Route
             path="/fish/*"
@@ -261,7 +300,85 @@ function App() {
                                 path="/audit"
                                 element={<RequireFishRole roles={['admin']}><FishAuditLogPage /></RequireFishRole>}
                               />
-                              {/* P2+ pages land here; until then fall back to the overview. */}
+                              {/* P2 — Module 1.0 (SRS section 7) */}
+                              <Route
+                                path="/lots"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishLotsPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/lots/new"
+                                element={<RequireFishRole roles={['purchase', 'admin']}><FishLotNewPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/lots/:id"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishLotDetailPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/pool"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'production', 'executive', 'admin']}><FishPoolPage /></RequireFishRole>}
+                              />
+                              {/* P3 — Module 2.0 (SRS section 7; /sellable added, migration_v28 decision 2) */}
+                              <Route
+                                path="/pricing"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishPricingPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/pricing/rules"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishPriceRulesPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/sellable"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'sales', 'executive', 'admin']}><FishSellablePage /></RequireFishRole>}
+                              />
+                              {/* P4 — Module 3.0 (SRS section 7). /allocations/new checks allocator_roles itself. */}
+                              <Route
+                                path="/demands"
+                                element={<RequireFishRole roles={['sales', 'purchase', 'ho_sales', 'executive', 'admin']}><FishDemandsPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/allocations"
+                                element={<RequireFishRole roles={['sales', 'purchase', 'ho_sales', 'executive', 'admin']}><FishAllocationsPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/allocations/new"
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishAllocateNewPage /></RequireFishRole>}
+                              />
+                              {/* P5 — Module 4.0 (SRS section 7) */}
+                              <Route
+                                path="/orders"
+                                element={<RequireFishRole roles={['sales', 'ho_sales', 'executive', 'admin']}><FishOrdersPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/orders/new"
+                                element={<RequireFishRole roles={['sales', 'admin']}><FishOrderNewPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/orders/:id"
+                                element={<RequireFishRole roles={['sales', 'ho_sales', 'executive', 'admin']}><FishOrderDetailPage /></RequireFishRole>}
+                              />
+                              {/* P6 — Module 5.0 (SRS section 7) */}
+                              <Route
+                                path="/production"
+                                element={<RequireFishRole roles={['production', 'ho_sales', 'executive', 'admin']}><FishProductionPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/production/:id"
+                                element={<RequireFishRole roles={['production', 'ho_sales', 'executive', 'admin']}><FishProductionDetailPage /></RequireFishRole>}
+                              />
+                              {/* P7 — Module 6.0 (SRS section 7) */}
+                              <Route
+                                path="/deliveries"
+                                element={<RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}><FishDeliveriesPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/deliveries/:id"
+                                element={<RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}><FishDeliveryDetailPage /></RequireFishRole>}
+                              />
+                              {/* P8 — Module 7.0 (SRS section 7) */}
+                              <Route
+                                path="/dashboard"
+                                element={<RequireFishRole roles={['executive', 'ho_sales', 'admin']}><FishDashboardPage /></RequireFishRole>}
+                              />
                               <Route path="*" element={<Navigate to="/fish" replace />} />
                             </Routes>
                           </Suspense>

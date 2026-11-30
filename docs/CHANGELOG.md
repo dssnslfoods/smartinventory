@@ -1,5 +1,15 @@
 # Changelog
 
+## Module dispatch: always choose when more than one module — 2026-11-28
+
+- `/home` (`ModuleLanding`) no longer resumes the module used last. One
+  granted module goes straight in; two or more always land on `/modules`
+  so the user picks. `lastModule` is kept only as the "last used" marker
+  on the launcher card.
+- `RequireModule` now sends a user who has exactly one module into that
+  module instead of to the launcher, so a single-module user never sees a
+  one-card chooser.
+
 ## Module platform + Fish MRP P1 — 2026-11-28
 
 Adds a module layer to the platform and the foundation phase of the Fish MRP
@@ -491,3 +501,808 @@ are unchanged. `supabase/migration_v26.sql` updates `modules.name` /
 `name_th`; v12's seed carries the new name so a re-run does not revert it.
 In the UI, `th.fish.moduleName` is the single source; the two hard-coded
 copies (`FishLayout` fallback, `FishAuditLogPage` subtitle) now use it.
+
+## SmartFishFlow P2 — Module 1.0 lots and pool — 2026-11-28
+
+SRS section 9.2 phase P2: FR-1.1–1.5, BR-02, BR-13. Applied to the
+`inventory` project on 2026-11-28 (see "Applied to production" below).
+
+### Database
+
+`supabase/migration_v27.sql`
+
+- `auction_lots` (D1): generated `total_cost`, `cost_per_kg` set on receipt,
+  `lot_no` unique per company; checks that an `IN_POOL` lot has its receipt
+  and a `CANCELLED` one has a reason
+- `pool_ledger` (D2): append-only (`trg_pool_ledger_immutable` blocks UPDATE,
+  DELETE and TRUNCATE), non-negative per lot (`trg_pool_ledger_nonneg`, under
+  the lot row lock), sign per movement, company must match the lot
+- `v_pool_balance`: cost-free, `security_invoker`, reads through
+  `fn_pool_balance_rows()` (SECURITY DEFINER, filters role and company) so
+  `production` can see balances without reading D1 or D2. `held_kg` is 0 until
+  P4 redefines that function to subtract allocations
+- RPCs: `fn_create_lot`, `fn_update_lot`, `fn_cancel_lot`, `fn_receive_lot`,
+  plus `fn_adjust_pool`
+- RLS: SELECT only, for purchase / ho_sales / executive / admin. No write
+  policy, and no write privilege for `authenticated`; `anon` has none at all
+- Grants per CLAUDE.md: every new function revoked from `PUBLIC`/`anon`;
+  `fn_fish_require_role` is internal (no grant + `current_user` guard)
+- `trg_audit` on `auction_lots`. Not on `pool_ledger`: `fn_trg_audit` keys
+  rows by UUID and the ledger id is BIGINT; the ledger is its own trail
+
+Two points the SRS left open, decided with the project owner:
+
+1. `fn_adjust_pool(lot_id, qty_kg, reason)` is added. FR-1.4 says a lot in the
+   pool is corrected with an `ADJUST` entry by admin, but SRS 6.4 lists no RPC
+   for it. Admin only; a decrease may not exceed `available_kg`
+2. `fn_receive_lot` accepts a received weight above the auctioned weight; the
+   UI warns when the two differ by more than 10 %
+
+Error codes used: invalid quantity or price → `E_QTY_INVALID`; missing reason
+or date → `E_INVALID_STATE` (as `fn_set_module_role` already does for invalid
+input); purchase editing an `IN_POOL` lot → `E_FORBIDDEN`.
+
+### Frontend
+
+- `/fish/lots` — search, filter (date range, species, status), sort, 25 per
+  page, CSV export (UTF-8 BOM for Excel); shows auctioned / received weight,
+  total cost, cost per kg, balance
+- `/fish/lots/new` — purchase, admin
+- `/fish/lots/:id` — details, cost, pool balance, ledger; edit, receive,
+  cancel and adjust dialogs, shown by role and state as in SRS 3.2
+- `/fish/pool` — totals, summary by species, per-lot balance and age in pool;
+  production sees it but cannot open a lot
+- Sidebar entries for lots and pool unlocked; overview marks P2 done
+- `src/hooks/useFishLots.ts`, `src/lib/fishFormat.ts` (3-dp kg, 2-dp baht,
+  `dd/MM/yyyy` in Asia/Bangkok), `src/components/fish/*`, strings in
+  `src/i18n/th.ts`
+
+### Verified
+
+- `supabase/tests/fish/run.sh` on a throwaway Postgres 17: v27 applies twice
+  cleanly; **75 passed, 0 failed**, covering
+  - FR-1.1: `LOT-YYYYMMDD-NNN`, `AUCTIONED`, qty > 0, price ≥ 0, species of
+    another tenant refused; only purchase and admin can create
+  - FR-1.2: edit before receipt; after receipt admin only, `cost_per_kg`
+    recomputed
+  - FR-1.3: receive sets `cost_per_kg = total_cost / received`, one `RECEIVE`
+    row, balance correct; twice → `E_ALREADY_PROCESSED`
+  - FR-1.4: cancel needs a reason, only while `AUCTIONED`; adjust rules
+  - RLS per SRS 3.1 for all seven roles, an inactive user and a second tenant
+    (lots/ledger/balance visible: cost roles 4/4/2, production 0/0/2, sales,
+    logistics, other tenant and inactive 0/0/0)
+  - direct INSERT/UPDATE/DELETE as `authenticated` refused; `anon` cannot
+    read either table or the view, or call any RPC
+  - ledger UPDATE/DELETE/TRUNCATE refused even for the table owner; a row
+    taking a lot below zero refused
+  - two concurrent `-50 kg` adjusts on 90 kg: the second waits for the lock,
+    then fails with `E_INSUFFICIENT_STOCK`; on-hand ends at 40
+- Format and CSV helpers asserted in Node (no Vitest in the repo yet)
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+- Dev server: all four pages load, `/fish/lots` redirects to `/login` when
+  signed out, no console errors
+
+### Applied to production
+
+v27 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- Structure matches the local run: RLS on both tables, one SELECT policy each,
+  `v_pool_balance` is `security_invoker=on`, all five triggers present,
+  `authenticated` holds SELECT only on the two tables and the view, `anon`
+  holds nothing, `search_path` pinned on all nine new functions
+- Existing data untouched: 2,012 items, 24,416 inventory lots, 14 profiles
+- Rolled-back trial as real users (forced by a final exception; checked
+  afterwards that no lot, ledger row, doc number, audit row or test species
+  remained): admin created `LOT-YYYYMMDD-001` (total 5,400.00), received 98 kg
+  (`cost_per_kg` 55.1020), second receive `E_ALREADY_PROCESSED`, adjust −8 to
+  90 kg, adjust −91 `E_INSUFFICIENT_STOCK`, direct UPDATE/INSERT `42501`;
+  executive sees the lot and balance and gets `E_FORBIDDEN` on create; a
+  supervisor sees nothing and gets `E_FORBIDDEN`; the owner cannot delete
+  ledger rows; two audit rows written
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 17 → 23, the six new entries being exactly the client RPCs
+  plus `fn_pool_balance_rows`, each of which checks role and company itself.
+  No new `search_path` or RLS findings
+
+**SmartFishFlow is currently switched off for NSL** (`company_modules
+.is_enabled = false` for `fish_mrp`, last changed 05:45 UTC on 2026-11-28),
+so no NSL user can open the module until a super_admin turns it back on at
+`/superadmin/modules`. The trial enabled it only inside its rolled-back
+transaction; the setting was not changed.
+
+### Not yet done
+
+- No signed-in walkthrough in the browser (needs the module re-enabled for
+  NSL and a login per role)
+- Only admin and executive are assigned as Fish MRP roles; purchase and
+  production need users at `/admin/modules` before lots can be recorded by
+  anyone other than admin
+- Vitest and Playwright are still not set up (carried over from P1)
+
+## SmartFishFlow P3 — Module 2.0 pricing and approval — 2026-11-28
+
+SRS section 9.2 phase P3: FR-2.1–2.6, BR-14, A-16, A-17. Applied to the
+`inventory` project on 2026-11-28 (see "Applied to production" below).
+
+### Database
+
+`supabase/migration_v28.sql`
+
+- `price_rules`: master table, written directly by ho_sales / executive /
+  admin under RLS (species must belong to the same company); `value ≥ 0`,
+  `valid_to ≥ valid_from`
+- `price_requests`: one `PENDING` and one `APPROVED` per lot, enforced by
+  partial unique indexes (BR-14); checks that a `DIRECT` row has no requester
+  and is never pending, an `APPROVED` row has a price and a decision time, a
+  `REJECTED` row has a reason
+- `v_lot_current_price` (invoker, cost roles only) and `v_sellable_lots`
+  (cost-free, through `fn_sellable_lots_rows()`; purchase, ho_sales, sales,
+  executive, admin)
+- RPCs `fn_request_price`, `fn_decide_price`, `fn_set_lot_price`; internal
+  `fn_price_suggestion` (no grant, `current_user` guard)
+- Notifications per SRS 5.8: new request → ho_sales + executive; decision →
+  requester; direct price → purchase + ho_sales
+- `trg_audit` and `trg_set_updated_at` on both tables
+
+Decisions agreed with the project owner:
+
+1. **Rule choice (A-16):** a species rule beats an all-species rule, then the
+   latest `valid_from`, then the newest. Validity uses today in Asia/Bangkok;
+   the chosen `rule_id` is stored on the request
+2. **`/fish/sellable`** is added for sales (no P3 route in SRS section 7)
+3. **Realtime (FR-2.4):** a trigger sends a private Broadcast on
+   `fish:prices:<company_id>` carrying only the lot id. One SELECT policy on
+   `realtime.messages` lets the five sellable-reading roles of that company
+   receive it; there is no INSERT policy, so clients cannot send on it. The
+   page refetches on the signal and polls every 60 s as a fallback
+4. **purchase** reads price rules (no write) and every price request of its
+   company, DIRECT ones included (FR-2.5 over SRS 3.1's "own")
+
+Schema addition to SRS 6.2: `price_requests.decision_note`, which holds the
+reason given to `fn_set_lot_price` and the optional note on an approval
+(`reject_reason` keeps its SRS meaning).
+
+P4 note: `fn_sellable_lots_rows()` computes the balance itself, because
+`fn_pool_balance_rows()` filters to the pool roles and sales is not one. P4
+must subtract held stock in both.
+
+### Frontend
+
+- `/fish/pricing`: pending requests with approve / reject (cost snapshot,
+  suggested price, rule and margin shown); price per lot with request, direct
+  price and history; full history with paging
+- `/fish/pricing/rules`: CRUD for ho_sales / executive / admin, read-only for
+  purchase, with a worked example of each rule
+- `/fish/sellable`: cost-free list for sales, live via the broadcast
+- Lot page shows the lot's price history (FR-2.5)
+- Sidebar: pricing unlocked, "ล็อตที่ขายได้" added; overview marks P3 done
+- `src/hooks/useFishPricing.ts`, `src/components/fish/PriceHistory.tsx`,
+  strings in `src/i18n/th.ts`
+
+### Verified
+
+- `supabase/tests/fish/run.sh`: v27 and v28 each apply twice cleanly;
+  **161 passed, 0 failed** (75 P2 + 86 P3), covering
+  - FR-2.1: snapshot, specific-rule choice, suggested price, duplicate →
+    `E_DUPLICATE_OPEN_REQUEST`, AUCTIONED lot → `E_INVALID_STATE`, only
+    purchase and admin may request
+  - FR-2.2: rule writes allowed for ho_sales / executive, refused for
+    purchase and for another tenant's species; reads per role
+  - FR-2.3: purchase / sales / production / logistics → `E_FORBIDDEN`;
+    approve, reject with reason, decide twice → `E_ALREADY_PROCESSED`; an
+    approval supersedes the previous one, exactly one `APPROVED` remains
+  - FR-2.4: sales sees the price in `v_sellable_lots` and no
+    `price_requests`, `v_lot_current_price` or cost column; production,
+    logistics, another tenant and an inactive user see nothing; a sold-out
+    lot drops out
+  - FR-2.6: DIRECT price supersedes both the pending request and the old
+    price, has no requester, and sales sees it at once; ho_sales cannot use it
+  - FR-2.5: purchase sees the whole lot history including DIRECT
+  - every notification in SRS 5.8 for P3
+  - broadcast: one private message, payload the lot id plus the random `id`
+    that `realtime.send` adds (the stub now mirrors that); sales receives
+    its own company's topic, cannot send, cannot join another company's;
+    production and another tenant receive nothing
+  - direct writes to `price_requests` refused; `anon` reaches nothing
+- The runner now stops on any migration error (it used to filter output in
+  a way that could hide one)
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+- Dev server: the new pages load, signed-out visits redirect to `/login`, no
+  console errors
+
+### Applied to production
+
+v28 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- Structure as designed: RLS on both tables; policies `price_rules_select`,
+  `price_rules_write`, `price_requests_select`, and
+  `fish_prices_broadcast_read` on `realtime.messages` (the first policy on
+  that table); both views `security_invoker=on`; five triggers; both BR-14
+  unique indexes; `anon` holds nothing; `fn_price_suggestion` and
+  `fn_trg_price_broadcast` have no grant; `search_path` pinned on all six
+  new functions. Existing data untouched (2,012 items, 24,416 inventory lots,
+  14 profiles)
+- Rolled-back trial as real users (66 ms; afterwards no lot, rule, request,
+  notification, doc number or trial species remained, and both module
+  toggles were still off): admin requested a price for a 50.00/kg lot and
+  got suggestion 55.00 from the species rule over a newer all-species +10 %
+  rule; duplicate → `E_DUPLICATE_OPEN_REQUEST`; direct UPDATE → `42501`;
+  executive request → `E_FORBIDDEN`; executive approved 58, then set 65
+  directly, leaving history `SUPERSEDED/REQUEST, APPROVED/DIRECT`; the
+  requester got the approval notification and the 4 executives the
+  new-request one; 6 audit rows
+- The sales-side trial (temporarily giving a supervisor the `sales` role
+  inside the rolled-back transaction) timed out twice in the MCP connection
+  and was not retried; the database showed no running or waiting query and
+  nothing left behind. The sales path is covered by the local suite only
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 23 → 27, the four new entries being exactly
+  `fn_request_price`, `fn_decide_price`, `fn_set_lot_price` and
+  `fn_sellable_lots_rows`. No new `search_path` or RLS findings
+
+**Broadcast does not deliver yet on this project.** `realtime.messages` is
+partitioned and has no partitions, so `realtime.send` fails its insert and
+downgrades it to a WARNING (by Supabase's design, and again by
+`fn_trg_price_broadcast`); price decisions are unaffected. Partitions are
+created by the Supabase Realtime service, not by migrations, and none exist
+because Broadcast has never been used here. Until it delivers,
+`/fish/sellable` falls back to its 60 s poll. Check
+`pg_inherits` for `realtime.messages` partitions once a signed-in client
+has joined the channel; if none appear, Realtime needs enabling for the
+project in the Supabase dashboard.
+
+### Not yet done
+
+- Broadcast delivery on production (see above) and a two-browser check
+- No real user holds `purchase`, `ho_sales` or `sales` yet, so only admin
+  and executive can use pricing; SmartFishFlow is still switched off for NSL
+- Vitest and Playwright still not set up
+
+## SmartFishFlow P4 — Module 3.0 demands and allocations — 2026-11-29
+
+SRS section 9.2 phase P4: FR-3.1–3.6, BR-02–BR-06, A-01–A-03, A-15. Applied
+to the `inventory` project on 2026-11-29 (see "Applied to production" below).
+
+### Database
+
+`supabase/migration_v29.sql`
+
+- `fish_demands` and `allocations` (D4), RPC-only writes; numbers per company
+  (`DMD-…`, `ALC-…`); checks for issued ≤ qty, a confirmation time on
+  CONFIRMED/CONSUMED and a reason on CANCELLED
+- Held stock (BR-02/BR-04): `fn_pool_balance_rows()` and
+  `fn_sellable_lots_rows()` now subtract Σ(qty − issued) of allocations that
+  are CONFIRMED, or ALLOCATED and not past expiry. Column lists unchanged
+- RPCs `fn_create_demand` (sales), `fn_allocate` (allocator roles + admin),
+  `fn_confirm_allocation` / `fn_reject_allocation` (owning sales user),
+  `fn_cancel_allocation` (admin, before issue), `fn_expire_allocations`,
+  plus the added `fn_cancel_demand`
+- `fn_allocate` locks the lot row, so allocations of one lot are serialised
+  and can never together exceed `available_kg` (BR-03)
+- `v_user_directory` (SRS 6.3) and `v_allocations` (allocations with lot,
+  species, approved price and names; same row rules as the table; no cost),
+  both through SECURITY DEFINER row functions behind invoker views
+- Notifications per SRS 5.8: allocation → the sales user; confirm / reject →
+  the allocator
+- RLS: purchase / ho_sales / executive / admin read the company's demands and
+  allocations, sales its own; production and logistics none
+
+Decisions agreed with the project owner:
+
+1. **Demand status** follows its allocations: FULFILLED once the counting
+   allocations reach the quantity, back to OPEN if a reject, cancel or expiry
+   takes it below. `fn_cancel_demand` (owner or admin, OPEN only, reason
+   required) is added; it leaves the demand's allocations alone
+2. **Allocation against a demand** must match its species and sales user,
+   and the demand must be OPEN. Over-allocating a demand is allowed; only the
+   lot's `available_kg` limits quantity
+3. **Expiry is lazy** (A-15; `pg_cron` is available but not installed): past
+   `expires_at` an ALLOCATED row stops holding stock at once, confirm /
+   reject raise `E_EXPIRED`, allocation RPCs mark stale rows EXPIRED before
+   acting, and admin can run `fn_expire_allocations()`. Called with no JWT
+   (a future scheduler) it sweeps every company
+
+Allocator roles come from `app_settings.allocator_roles`, defaulting to
+`ho_sales`, `purchase` when the setting is missing (A-01); admin always.
+
+Notes for later phases:
+
+- P5 must stop `fn_cancel_allocation` on an allocation that an SO line holds
+- `fish_demands.sales_user_id` and `allocations.sales_user_id` reference
+  `auth.users` with `ON DELETE RESTRICT`: deleting a user who has demands or
+  allocations fails. Deactivate such users instead
+
+Found while testing — not changed: the P1 tables `fish_species`,
+`customers` and `app_settings` have no `DEFAULT get_my_company_id()` on
+`company_id` (CLAUDE.md asks for one on new tenant tables). The UI always
+sends `company_id`, so nothing is broken, but a direct insert without it
+fails RLS. A small additive migration could add the defaults.
+
+### Frontend
+
+- `/fish/demands`: sales records and cancels its own demands; others see all
+  with covered and remaining kg, overdue dates in red, and allocators get an
+  "Allocate" button per open demand
+- `/fish/allocations`: sales gets large confirm / reject cards for what is
+  waiting on it, then its full list; others see the company's with filters;
+  admin can cancel and run expiry
+- `/fish/allocations/new`: lot (only with stock available), sales user,
+  matching open demand and quantity, with the lot's available kg shown;
+  pre-filled from `?demand=`
+- Sidebar entries unlocked; overview marks P4 done
+- `src/hooks/useFishAllocations.ts`, status badges in `FishUi.tsx`, strings
+  in `src/i18n/th.ts`
+
+### Verified
+
+- `supabase/tests/fish/run.sh`: v27, v28, v29 each apply twice cleanly;
+  **268 passed, 0 failed** (161 P2–P3 + 107 P4), covering
+  - FR-3.1: numbering, validation, sales-only, RLS per role
+  - FR-3.2: allocator roles (and the setting), over-available →
+    `E_INSUFFICIENT_STOCK`, receiver must be a sales user, demand matching,
+    held stock visible at once in `v_pool_balance` and `v_sellable_lots`
+  - FR-3.3: `E_NOT_OWNER` for sales B, confirm, confirm twice →
+    `E_ALREADY_PROCESSED`, reject with reason, notifications both ways
+  - FR-3.4: balances after every transition; held stock cannot be adjusted
+    away
+  - FR-3.5: admin cancel returns stock; lazy expiry, `E_EXPIRED`, admin and
+    scheduler sweeps, stale rows marked by `fn_allocate`
+  - demand OPEN ↔ FULFILLED transitions; `fn_cancel_demand` rules
+  - views: sales sees its own with lot and price, no cost column; directory
+    for allocators only; production, logistics, another tenant and an
+    inactive user see nothing
+  - **concurrency (P4 DoD):** two allocators each take 60 kg of a 100 kg lot
+    at once; the second waits for the lock and fails with
+    `E_INSUFFICIENT_STOCK`, leaving held 60 / available 40
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+- Dev server: the three pages load, signed-out visits redirect to `/login`,
+  no console errors
+
+### Applied to production
+
+v29 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- Structure as designed: RLS on both tables with one SELECT policy each; all
+  four views (`v_allocations`, `v_user_directory`, and the redefined
+  `v_pool_balance`, `v_sellable_lots`) still `security_invoker=on`; four
+  triggers; `authenticated` holds SELECT only; `anon` nothing; the four
+  internal helpers have no grant; `search_path` pinned on all 15 functions
+  created or replaced. Existing data and the 8 Fish roles untouched
+- Rolled-back trial (149 ms; afterwards no lot, allocation, demand, price,
+  doc number, audit row or trial species remained and the NSL toggle was
+  still off). No real user holds `sales`, and changing role tables on
+  production timed out during the v28 trial, so one allocation row was
+  written as the table owner inside the transaction instead:
+  - admin allocating to a non-sales user → `E_NOT_FOUND`; admin creating a
+    demand → `E_FORBIDDEN`; executive allocating or running expiry →
+    `E_FORBIDDEN`; admin expiry → 0 rows
+  - with 30 kg allocated on a 100 kg lot: `v_pool_balance` 100 / 30 / 70,
+    `v_sellable_lots` 70, `v_allocations` returns the row with names and
+    price; adjusting 71 kg off → `E_INSUFFICIENT_STOCK`; direct UPDATE →
+    `42501`; admin confirm → `E_FORBIDDEN` (sales only)
+  - admin cancel → CANCELLED, stock back to 0 held / 100 available; cancel
+    again → `E_ALREADY_PROCESSED`; audit rows written
+  - `v_user_directory` lists the 8 Fish users for admin
+- Not exercised on production: the sales-side paths (create demand,
+  confirm, reject, E_NOT_OWNER) and `fn_allocate` succeeding, which all need
+  a real sales user. The local suite covers them
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 27 → 36, the nine new entries being exactly the seven
+  client RPCs plus `fn_allocation_rows` and `fn_user_directory_rows`. No new
+  `search_path` or RLS findings
+
+### Not yet done
+
+- No signed-in walkthrough: SmartFishFlow is still off for NSL, and no real
+  user holds `sales`, `purchase` or `ho_sales`
+- Vitest and Playwright still not set up
+
+## SmartFishFlow P5 — Module 4.0 sales orders — 2026-11-29
+
+SRS section 9.2 phase P5: FR-4.1–4.5, BR-07, BR-08, BR-11, A-06, A-13.
+Applied to the `inventory` project on 2026-11-29 (see "Applied to production"
+below).
+
+### Database
+
+`supabase/migration_v30.sql`
+
+- `sales_orders` and `sales_order_lines` (D5), RPC-only writes; `SO-YYYYMM-NNNN`
+  per company; `line_amount` generated; one SO line per allocation (unique
+  key); checks for delivery ≥ order date, a confirmation time once
+  confirmed, a reason when cancelled
+- `production_orders` and `production_order_lines` (D6 tables, see decision
+  1) with `PO-YYYYMM-NNNN`, issued ≤ planned
+- RPCs `fn_create_so`, `fn_add_so_line`, `fn_remove_so_line`, `fn_confirm_so`,
+  `fn_cancel_so`; internal `fn_so_for_write` and `fn_lot_approved_price`
+- `fn_confirm_so` re-prices every line from the lot's current approved
+  price, totals the SO, creates the PLANNED production order and its lines
+  in the same transaction, and notifies production (SRS 5.8)
+- `fn_cancel_so` (DRAFT or CONFIRMED, before production starts): the SO's
+  allocations become CANCELLED and return to available, their demands are
+  refreshed, and a PLANNED production order is cancelled (BR-11, A-13)
+- `fn_cancel_allocation` (v29) now refuses an allocation held by a live SO
+  line; cancel the SO instead
+- RLS: SO and lines — sales its own, ho_sales / executive / admin the
+  company's; production orders and lines — production, ho_sales, executive,
+  admin
+
+Decisions agreed with the project owner:
+
+1. **Phase boundary:** P5's definition of done needs the production order
+   (BR-08), so the D6 tables are created here. Issue, output, close,
+   `v_so_for_production` and the `/production` pages remain P6
+2. **Price** is taken when a line is added and again at confirmation, so it
+   is fixed at confirmation; the SO page warns when the two differ
+3. **Ownership:** sales creates SOs for itself; admin may create one for a
+   named sales user, who owns it, and may edit, confirm or cancel any SO of
+   its company
+
+BR-07 checks on a line: allocation CONFIRMED, owned by the SO's owner
+(`E_NOT_OWNER`), on no other SO (`E_INVALID_STATE`), lot has an approved price
+(`E_NO_APPROVED_PRICE`); quantity is the allocation's, never typed in.
+
+### Frontend
+
+- `/fish/orders`: list with search, status filter, delivery-date range,
+  overdue dates in red; the owner column for non-sales roles
+- `/fish/orders/new`: customer, delivery date, address (blank = the
+  customer's), note; admin also picks the sales user
+- `/fish/orders/:id`: header, lines with lot and allocation, add from the
+  owner's confirmed, unbound allocations, remove, confirm, cancel; the
+  production order number and status for roles that can read it
+- Sidebar entry unlocked; overview marks P5 done
+- `src/hooks/useFishOrders.ts`, `SoStatusBadge` in `FishUi.tsx`, strings in
+  `src/i18n/th.ts`
+
+### Verified
+
+- `supabase/tests/fish/run.sh`: v27–v30 each apply twice cleanly;
+  **343 passed, 0 failed** (268 P2–P4 + 75 P5), covering
+  - FR-4.1: numbering, owner and creator, default address, delivery date,
+    role checks, admin creating on behalf
+  - FR-4.2 / BR-07: every refusal above, removal in DRAFT, totals, no
+    changes after confirmation
+  - FR-4.3 / BR-08: empty SO refused, re-pricing at confirmation (80 → 85),
+    total 5,950, one PLANNED PO with matching lines, production notified,
+    confirm twice → `E_ALREADY_PROCESSED`
+  - FR-4.4 / BR-11 / A-13: owner check, reason, allocations back to available,
+    PO cancelled, DRAFT cancel, no cancel once production started, demand back
+    to OPEN
+  - FR-4.5 / SRS 3.1: SO, line, PO and PO-line visibility for every role
+  - admin cannot cancel an allocation an SO holds; direct writes, internal
+    helpers and `anon` all refused; audit includes a line DELETE
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+- Dev server: the three pages load, signed-out visits redirect to `/login`,
+  no console errors
+
+### Applied to production
+
+v30 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- Structure as designed: RLS on all four tables with one SELECT policy each;
+  eight triggers; `authenticated` holds SELECT only; `anon` nothing;
+  `fn_so_for_write` and `fn_lot_approved_price` have no grant; `search_path`
+  pinned; the replaced `fn_cancel_allocation` carries the SO check. Existing
+  data and the 8 Fish roles untouched
+- Rolled-back trial (197 ms; afterwards no lot, allocation, SO, line, PO,
+  price, customer, doc number, audit row or notification remained and the
+  NSL toggle was still off). With no real sales user, the SO, a customer and
+  two CONFIRMED allocations (40 kg, 30 kg) were written as the table owner
+  inside the transaction; admin then drove the real RPCs:
+  - admin `fn_create_so` with no sales user → `E_INVALID_STATE`, naming a
+    non-sales user → `E_NOT_FOUND`; executive create / confirm →
+    `E_FORBIDDEN`
+  - line 1 = 40 × 80 = 3,200; same allocation again → `E_INVALID_STATE`;
+    admin cancelling an allocation the SO holds → `E_INVALID_STATE`
+  - price moved to 85, then confirm → CONFIRMED, total 5,950;
+    `PO-202611-0001` PLANNED with 2 lines / 70 kg; confirm twice →
+    `E_ALREADY_PROCESSED`; direct UPDATE → `42501`
+  - cancel → SO CANCELLED, PO CANCELLED, both allocations CANCELLED, pool
+    held 70 → 0, available 30 → 100; 13 audit rows
+- Not exercised on production: `fn_create_so` succeeding and any call made
+  as a sales user, which need a real sales user. The local suite covers them
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 36 → 41, the five new entries being exactly `fn_create_so`,
+  `fn_add_so_line`, `fn_remove_so_line`, `fn_confirm_so`, `fn_cancel_so`. No
+  new `search_path` or RLS findings
+
+### Not yet done
+
+- P6 must add issue / output / close, `v_so_for_production` and `/production`
+- No signed-in walkthrough (SmartFishFlow is off for NSL; no real `sales`
+  user)
+- Vitest and Playwright still not set up
+
+## SmartFishFlow P6 — Module 5.0 production — 2026-11-29
+
+SRS section 9.2 phase P6: FR-5.1–5.4, BR-09, A-08. Applied to the
+`inventory` project on 2026-11-29 (see "Applied to production" below). The D6
+tables and PO creation (FR-5.1) came with P5.
+
+### Database
+
+`supabase/migration_v31.sql` — functions and one view, no new tables
+
+- `v_so_for_production` (SRS 6.3): one row per production-order line of a
+  live SO with lot, customer, planned / issued / output and the lot's on-hand;
+  no price or cost. production, ho_sales, executive, admin, through
+  `fn_so_for_production_rows()`
+- `fn_issue_fish` (production, admin): `CONSUME` ledger row, `issued_kg` on
+  the allocation and `issued_qty_kg` on the line; first issue moves the PO to
+  IN_PROGRESS and the SO to IN_PRODUCTION. Locks lot, allocation, PO, line in
+  that order (BR-09)
+- `fn_record_output`: output kg and note, once something is issued,
+  correctable until the order closes
+- `fn_complete_production`: allocations CONSUMED, PO COMPLETED, SO
+  READY_TO_SHIP, logistics notified (SRS 5.8)
+
+Decisions agreed with the project owner:
+
+1. **Closing** needs every line issued (> 0) and its output recorded; a line
+   may be issued below plan, and the unissued rest returns to available
+2. **SO amount** is not changed by a short issue; what was really issued
+   stays on the production lines and in the ledger, for P8's cost
+3. **Yield above 100 %** is allowed; the UI warns
+
+### Frontend
+
+- `/fish/production`: order cards with progress bar, search and status
+  filter, open work first by delivery date, overdue in red
+- `/fish/production/:id`: one card per line with large issue / output
+  buttons, yield per line, close at the bottom when every line is ready;
+  read-only for ho_sales and executive
+- Sidebar entry unlocked; overview marks P6 done
+- `src/hooks/useFishProduction.ts`, `ProdStatusBadge` in `FishUi.tsx`,
+  strings in `src/i18n/th.ts`
+
+### Verified
+
+- `supabase/tests/fish/run.sh`: v27–v31 each apply twice cleanly;
+  **404 passed, 0 failed** (343 P2–P5 + 61 P6), covering
+  - FR-5.2 / BR-09: role checks, quantity limits, ledger row and its
+    reference, PO / SO transitions, available unchanged by an issue, partial
+    issues, `E_INSUFFICIENT_STOCK` when the lot itself is short
+  - FR-5.3: output after issue only, correctable, above 100 % allowed
+  - FR-5.4: not closable while a line is missing; closing returns the unissued
+    2 kg to available, leaves the SO amount at 5,600, sets SO READY_TO_SHIP,
+    notifies logistics; nothing changes afterwards
+  - BR-11: an issued SO cannot be cancelled; a cancelled order cannot issue
+  - view: no price / cost columns, hidden from sales, purchase, logistics and
+    other tenants; production still cannot read `sales_orders`
+  - **concurrency:** two sessions issue 25 kg each against a 40 kg line; the
+    second waits, then fails with `E_QTY_INVALID`
+- The test runner now prints every concurrency check, so a race that did not
+  run is visible
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+- Dev server: both pages load, signed-out visits redirect to `/login`, no
+  console errors
+
+### Applied to production
+
+v31 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- `v_so_for_production` is `security_invoker=on` with no price or cost
+  column; `anon` holds nothing; `search_path` pinned on all four functions.
+  Existing data and the 8 Fish roles untouched
+- Rolled-back trial (200 ms; afterwards nothing remained and the NSL toggle
+  was still off). With no real sales or production user, the SO and two
+  CONFIRMED allocations (40 + 30 kg of a 100 kg lot) were written as the
+  table owner, and admin drove the real RPCs:
+  - view shows both lines, to executive too; executive issue → `E_FORBIDDEN`
+  - output before issue → `E_INVALID_STATE`; 40.001 kg → `E_QTY_INVALID`
+  - issue 38: on-hand / held / available 62 / 32 / 30, PO IN_PROGRESS, SO
+    IN_PRODUCTION; cancelling the SO → `E_INVALID_STATE`; closing early →
+    `E_INVALID_STATE`
+  - after issuing 30 and recording 35 and 33: closed COMPLETED, 32 / 0 / 32,
+    SO READY_TO_SHIP at 5,600, both allocations CONSUMED, ledger RECEIVE 100,
+    CONSUME −38, CONSUME −30; issuing again → `E_ALREADY_PROCESSED`
+- Not exercised on production: calls made as `production`, and the logistics
+  notification reaching anyone (no user holds either role)
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 41 → 45, the four new entries being exactly
+  `fn_issue_fish`, `fn_record_output`, `fn_complete_production` and
+  `fn_so_for_production_rows`. No new `search_path` or RLS findings
+
+### Not yet done
+
+- The tablet layout has not been seen signed in (SmartFishFlow is off for
+  NSL; no real `production` user)
+- Vitest and Playwright still not set up
+
+## SmartFishFlow P7 — Module 6.0 deliveries — 2026-11-29
+
+SRS section 9.2 phase P7: FR-6.1–6.4, BR-10. Applied to the `inventory`
+project on 2026-11-29 (see "Applied to production" below).
+
+### Database
+
+`supabase/migration_v32.sql`
+
+- `deliveries` and `delivery_events` (D7), RPC-only writes; one delivery that
+  has not FAILED per SO (BR-10, partial unique index + SO row lock)
+- `v_so_for_delivery`: customer, address, lines with ordered and output
+  weight; no price or cost. logistics, ho_sales, executive, admin, and sales
+  for its own SOs
+- `fn_plan_delivery`, `fn_update_delivery_status` (PLANNED → DISPATCHED →
+  IN_TRANSIT), `fn_confirm_delivery`, `fn_fail_delivery`, and the added
+  `fn_update_delivery_plan`; every status change writes a `delivery_events`
+  row; SO follows (IN_DELIVERY / DELIVERED / back to READY_TO_SHIP); the
+  sales user is notified of success and failure (SRS 5.8)
+- Private Storage bucket `delivery-proof` (JPG / PNG / WebP, 5 MB) with a
+  SELECT and an INSERT policy on `storage.objects`, the first on this project.
+  `fn_confirm_delivery` accepts a proof path only if that photo was really
+  uploaded for that delivery
+- `deliveries` joins the `supabase_realtime` publication (FR-6.3)
+
+Decisions agreed with the project owner:
+
+1. **Delivery note** shows the production output, with the ordered quantity
+   beside it; the SO amount is untouched
+2. **`fn_update_delivery_plan`** is added: logistics / admin correct a
+   delivery while PLANNED. Without it a wrong plan would block the SO (BR-10)
+3. **Proof photos** are visible to whoever can see the delivery; logistics
+   and admin upload while IN_TRANSIT; nobody replaces or deletes
+
+Known limit: a photo uploaded just before a failed confirmation stays in the
+bucket unreferenced, because nobody may delete.
+
+### Frontend
+
+- `/fish/deliveries`: SOs waiting for a plan, then every delivery with search,
+  status and date filters, sorting and paging; live through `postgres_changes`,
+  60 s poll as fallback
+- `/fish/deliveries/:id`: large next-step buttons, plan edit, confirm with
+  receiver and photo, fail with reason, timeline, proof viewer
+- `/fish/deliveries/:id/print`: fixed A4 sheets (794 × 1123, `@page` margin 0)
+  outside the module shell, 14 lines a sheet
+- Sidebar entry unlocked; overview marks P7 done
+
+### Verified
+
+- `supabase/tests/fish/run.sh`: v27–v32 each apply twice cleanly;
+  **498 passed, 0 failed** (404 P2–P6 + 94 P7): planning, the full status
+  chain and every skipped step refused, fail and re-plan, confirm, SO
+  transitions, events, notifications, table / view / photo visibility for every
+  role, photo upload rules, and a two-session planning race
+- Delivery note rendered in the browser with sample data: both sheets
+  794 × 1123 without overflow, no price or cost
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+
+### Applied to production
+
+v32 applied to `inventory` (`abhrghwszegwgkparkgb`) in one transaction.
+
+- Structure as designed: RLS and one SELECT policy on each table, four
+  triggers, invoker view without price or cost, `anon` nothing,
+  `fn_delivery_for_write` without a grant, `search_path` pinned on all seven
+  functions; bucket `delivery-proof` private, 5 MB, three image types, with its
+  two policies; `deliveries` the only table in `supabase_realtime`. Existing
+  data untouched
+- Rolled-back trial (217 ms; nothing remained and the NSL toggle was still
+  off), admin driving the real RPCs and the real `storage.objects` policies,
+  with the SO and allocation written as the table owner:
+  - planning before production closes, a second live delivery and skipping a
+    status → `E_INVALID_STATE`; view 40 ordered / 35 output; plan edited;
+    failed → SO READY_TO_SHIP; re-planned as `DL-…-002`
+  - photo row before IN_TRANSIT, or by executive → `42501`; confirming with a
+    photo that is not there → `E_NOT_FOUND`; with it → DELIVERED, SO
+    DELIVERED, 7 events; no photo row could be updated; executive sees the
+    photo but cannot confirm; both notifications reached the SO owner
+- Security advisor, before → after: `anon` SECURITY DEFINER 7 → 7;
+  `authenticated` 45 → 51, the six new entries being exactly the P7 functions
+
+### Not yet done
+
+- Not exercised live: a real file upload through the Storage API (the trial
+  wrote metadata rows), a Realtime event reaching a browser, and calls made as
+  `logistics` or `sales` (no user holds either role)
+- The list and detail pages have not been seen signed in
+- Vitest and Playwright still not set up
+
+## SmartFishFlow P8 — Module 7.0 dashboard and close-out — 2026-11-29
+
+SRS section 9.2 phase P8: FR-7.1–7.5, NFR section 8, UAT section 10. Applied to
+the `inventory` project on 2026-11-30 (see "Applied to production" below).
+
+### Database
+
+`supabase/migration_v33.sql`
+
+- `rpt_pool_summary`, `rpt_pipeline_summary`, `rpt_margin`,
+  `rpt_delivery_status`, and the added `rpt_pipeline_documents` (the documents
+  behind a pipeline figure). Each checks executive / ho_sales / admin itself
+  and raises `E_FORBIDDEN` otherwise
+- **Performance fix.** At 10,000 lots every list took 1.0–2.1 s in the database
+  because `app_in_scope(company_id)` ran per row. `app_visible_companies()`
+  applies it once per company; the v27–v32 SELECT policies and row functions
+  are rewritten in place to use it. Same rows: all 498 earlier checks,
+  including every per-role count, pass on the rewritten policies
+
+| 10,000 of each document, local Postgres 17 | before | after |
+|---|---|---|
+| lists (tables and views) | 1,014–2,102 ms | 3–28 ms |
+| reports | – | 10–65 ms |
+
+Decisions agreed with the project owner:
+
+1. **Sales and gross profit** count an SO once DELIVERED, on the delivery date
+   (Asia/Bangkok); cost = `cost_per_kg` × issued kg
+2. **Pipeline** range uses every document's creation date (Asia/Bangkok)
+3. **E2E** runs for real on local Postgres + PostgREST with a test login service
+
+### Frontend
+
+- `/fish/dashboard` (executive, ho_sales, admin; read-only): sales against cost
+  with a bar chart and its table, pipeline with drill-down, delivery status and
+  late SOs, stock by species and lot; day / week / month / custom range
+- **Fixed:** the Fish sidebar left 134 px of content on a 390 px phone. Below
+  1,024 px it is now a drawer
+- **Fixed:** the pool page still said held stock would start in P4
+
+### Tests
+
+- `supabase/tests/fish/run.sh`: **575 passed, 0 failed** (498 + 77), with the SRS
+  section 10 golden path on a clean copy, report access for every role, and the
+  close-out audit: no non-SELECT policy and no API write privilege on any
+  transaction table, every view invoker, `anon` reaches no Fish function,
+  `search_path` pinned everywhere
+- `npm test`: 11 Vitest tests. `npm run test:e2e`: 3 Playwright tests — the
+  golden path through the real pages with seven roles, what `sales` and `anon`
+  cannot reach, and tablet / phone layout. Both tools are new; tests that need a
+  real Supabase project are not among them
+- `tsc -b`, `eslint` on every new or changed file, `npm run build`: clean
+
+### Found, not changed
+
+- Right after sign-in `/home` can decide before the module list has loaded, so
+  a user with one module lands on the launcher (`ModuleGate.tsx`)
+
+### Applied to production
+
+`migration_v33.sql`, in one transaction, on `abhrghwszegwgkparkgb`, 2026-11-30:
+
+- Before: 11 SELECT policies and 6 row functions, all in the expected form.
+  After: none of them calls `app_in_scope` per row
+- `anon` can run none of the 7 new functions; `authenticated` can run
+  `app_visible_companies` and the five `rpt_*`, not `fn_pipeline_docs`
+- No non-SELECT policy on the 10 transaction tables checked; every public view
+  is still invoker. Items (2,012) and inventory lots (24,416) unchanged
+- Rolled-back trial as real admin and executive users, module enabled only
+  inside it: 98 kg at 5,200, 50 kg sold at 80, delivered → margin
+  4,000 / 2,653.06 / 1,346.94 in all five groupings (nothing before delivery),
+  stock 48 kg / 2,546.94, every pipeline figure equals its documents. A
+  supervisor got `E_FORBIDDEN` from all five reports and 0 rows elsewhere;
+  `anon` was refused. Nothing was left behind
+- Security advisor: `anon` SECURITY DEFINER 7 → 7, `authenticated` 51 → 57 (the
+  six above, intended); no other kind of warning is new
+- The `sales`, `production`, `logistics`, `purchase` and `ho_sales` roles have
+  no users in production yet; they are covered by the local tests only
+
+### Not yet done
+
+- The Fish module is still off for NSL; a super_admin turns it on at
+  `/superadmin/modules`
+- Performance measured in the database, not over the network: the lot list at
+  10,000 lots is about 9 MB of JSON before compression
+- Live Storage upload, live Realtime delivery, and UAT by real users
+- No CI workflow runs these suites yet
+
+## SmartFishFlow — review fixes on the P2–P8 pull request — 2026-11-30
+
+- **Fixed:** lists and reports stopped at 1,000 rows (the PostgREST cap), with no
+  error. Every Fish list that grows, and every `rpt_*`, now reads all pages
+  (`src/lib/fetchAllRows.ts`), and a production order's page asks for that order
+  only
+- **Fixed:** issuing fish and closing the same order at once could deadlock, as
+  could issuing and cancelling the SO. `supabase/migration_v34.sql` gives
+  `fn_issue_fish` and `fn_complete_production` the lock order of `fn_cancel_so`.
+  Applied to production on 2026-11-30: both live bodies match the file, a
+  rolled-back trial as admin and executive gave the expected states and errors
+  and left nothing behind, and the security advisor is unchanged (7 / 57)
+- **Changed (agreed with the project owner):** settings offer only `ho_sales` and
+  `purchase` as allocators. The other roles could be chosen but could not open
+  the allocation page or read what it needs. UI only; the database is unchanged
+
+Tests: `run.sh` 577 passed, 0 failed (the new race deadlocks without v34);
+13 Vitest; 3 Playwright.
