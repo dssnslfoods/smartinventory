@@ -12,6 +12,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:db": "supabase/tests/fish/run.sh",
+    "test:db:inventory": "supabase/tests/inventory/run.sh",
     "test:e2e": "playwright test",
     "seed": "node scripts/seed-transactions.js"
   },

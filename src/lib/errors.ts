@@ -72,3 +72,17 @@ export function errorCode(err: unknown): ErrorCode | null {
   if (isErrorCode(raw)) return raw;
   return ERROR_CODES.find(code => raw.includes(code)) ?? null;
 }
+
+/**
+ * Same idea for a direct table write in Smart Inventory, where the refusal
+ * comes from row-level security (42501) or a foreign key (23503) rather than
+ * an E_* code.
+ */
+export function tableWriteErrorMessage(err: unknown): string {
+  const code = err && typeof err === 'object' && 'code' in err
+    ? String((err as { code: unknown }).code ?? '')
+    : '';
+  if (code === '42501') return ERROR_MESSAGES.E_FORBIDDEN;
+  if (code === '23503') return 'ไม่พบรหัสสินค้าหรือคลังนี้ในระบบ';
+  return errorMessage(err);
+}

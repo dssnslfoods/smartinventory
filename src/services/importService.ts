@@ -2,6 +2,8 @@ import * as XLSX from 'xlsx';
 import { supabase } from '@/lib/supabase';
 import { formatNumber } from '@/utils/format';
 import { useAuthStore } from '@/stores/authStore';
+import { PERMISSIONS } from '@/types/auth';
+import { ERROR_MESSAGES } from '@/lib/errors';
 
 // ── Company scope (migration_v20) ────────────────────────────────────────────
 // Item, warehouse and group codes are unique per company, and every upsert
@@ -454,7 +456,7 @@ const batchUpsert = async (table: string, data: any[], conflictKey: string, onPr
   const chunks = sliceIntoChunks(data, BATCH_SIZE);
   await runConcurrently(chunks, async (batch) => {
     const { error } = await supabase.from(table).upsert(withCompany(batch), { onConflict: conflictKey });
-    if (error) throw new Error(`[${table}] ${error.message}`);
+    if (error) throw new Error(`[${table}] ${error.code === '42501' ? ERROR_MESSAGES.E_FORBIDDEN : error.message}`);
     return batch.length;
   }, onProgress, data.length);
 };
@@ -625,6 +627,13 @@ export const executeComprehensiveImport = async (
    *  if it throws. Sheets that never reach 'done' remain un-checked. */
   onSheetStatus?: (key: SheetConfigKey, status: 'importing' | 'done' | 'error') => void,
 ): Promise<{ success: boolean; error?: string; failedSheet?: SheetConfigKey }> => {
+  // migration_v35 refuses these writes in the database. Stop before the first
+  // one: a refusal halfway would leave the master sheets imported, and Replace
+  // All would already have deleted the old transactions.
+  if (!useAuthStore.getState().hasPermission(PERMISSIONS.ACTION_IMPORT_EXECUTE)) {
+    return { success: false, error: ERROR_MESSAGES.E_FORBIDDEN };
+  }
+
   // Tracks which sheet is mid-flight so the catch block can mark it 'error'.
   let currentSheet: SheetConfigKey | null = null;
   try {
