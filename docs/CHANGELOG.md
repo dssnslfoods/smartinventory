@@ -1424,7 +1424,7 @@ Tests: 37 Vitest, 14 Playwright.
 
 ## Smart Inventory — procurement tables follow permission settings — 2026-11-30
 
-`supabase/migration_v39.sql` (needs v35 and v37). **Not applied yet.** No frontend change.
+`supabase/migration_v39.sql` (needs v35 and v37). Applied to production 2026-11-30. No frontend change.
 
 - `suppliers`, `purchase_orders` and `purchase_order_lines` take their write rules from
   the company's permissions and feature switches: `menu.procurement.suppliers` or

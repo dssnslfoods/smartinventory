@@ -35,6 +35,8 @@
 -- After v39 do not re-run v10, v15, v17 or v24, and re-run v39 after any re-run
 -- of v37 (it restores the function body replaced here).
 --
+-- Applied 2026-11-30.
+--
 -- Run in Supabase SQL Editor. Idempotent. All or nothing.
 -- ============================================================
 
