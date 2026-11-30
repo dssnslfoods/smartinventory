@@ -465,9 +465,10 @@ const batchInsert = async (table: string, data: any[], onProgress: (done: number
 
 /**
  * Refuse the import when a transaction carries a trans_type the system does
- * not have. transaction_types is shared by every company and no app user may
- * write it (RLS has only a SELECT policy), so unlike warehouses and items
- * there is no placeholder to add: the foreign key would reject the rows.
+ * not have. transaction_types is shared by every company and only a super_admin
+ * adds to it (/superadmin/transaction-types, migration_v41), so unlike
+ * warehouses and items no placeholder is added here: the foreign key would
+ * reject the rows.
  * The table is a short lookup list, so it is read whole.
  */
 async function checkTransactionTypes(transactions: any[]) {
@@ -488,7 +489,7 @@ async function checkTransactionTypes(transactions: any[]) {
     + (codes.length > 20 ? ` และอีก ${formatNumber(codes.length - 20)} รหัส` : '');
   throw new Error(
     `ไม่รู้จักประเภทรายการ (Tx Type) ในไฟล์: ${shown} — `
-    + 'ยังไม่มีข้อมูลใดถูกลบหรือบันทึก กรุณาแก้ไฟล์ หรือแจ้งผู้ดูแลระบบให้เพิ่มประเภทรายการก่อนนำเข้าใหม่',
+    + 'ยังไม่มีข้อมูลใดถูกลบหรือบันทึก กรุณาแก้ไฟล์ หรือแจ้ง Super Admin ให้เพิ่มประเภทรายการก่อนนำเข้าใหม่',
   );
 }
 
