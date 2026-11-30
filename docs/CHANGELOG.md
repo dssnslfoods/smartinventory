@@ -1326,3 +1326,24 @@ Tests: `run.sh` 577 passed, 0 failed (the new race deadlocks without v34);
 - `src/components/manual/` holds what both manuals share. No database change
 - Tests: 19 Vitest (the case figures are recomputed with the live views' formulas),
   5 Playwright
+
+## Smart Inventory — import and threshold writes follow permission settings — 2026-11-30
+
+`supabase/migration_v35.sql`. **Not yet applied to production.**
+
+- `inventory_transactions` and `stock_thresholds` now take their write rules from
+  `/admin/permissions` and the company's feature switches, as the app does:
+  importing needs `action.import.execute`; editing a threshold needs
+  `action.thresholds.edit`, or `action.import.execute` for the Thresholds sheet;
+  deleting also accepts `action.import.clear`
+- `user_has_permission(key)` resolves a permission with the same order and defaults
+  as `authStore`; a test fails when the defaults in SQL and TypeScript differ
+- Reading, tenant scope, admin, super_admin, `clear_all_data`, `receive_po_line`
+  and the seeds are unchanged. Inactive users cannot write either table
+- Low Stock Alerts shows a threshold save or delete that was refused (it was silent)
+  and keeps what was typed. An import without the permission stops before the first
+  write, so Replace All cannot delete and then fail
+- After v35, do not re-run v10 or v24: they expect the earlier policies
+
+Tests: `supabase/tests/inventory/run.sh` 274 passed (`npm run test:db:inventory`);
+21 Vitest; 6 Playwright.

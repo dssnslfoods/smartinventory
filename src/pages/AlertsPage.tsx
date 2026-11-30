@@ -3,6 +3,7 @@ import { AlertTriangle, Bell, Download, Plus, Trash2, Save, Package, Layers, Clo
 import { useStockAlerts, useThresholds, useLotDetail, useLatestLotSnapshot } from '@/hooks/useSupabaseQuery';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
+import { tableWriteErrorMessage } from '@/lib/errors';
 import { formatNumber, formatCompact, formatDate, getStockStatusColor, getStockStatusLabel } from '@/utils/format';
 import { WAREHOUSES } from '@/types/database';
 import { exportToExcel } from '@/utils/export';
@@ -56,6 +57,7 @@ export function AlertsPage() {
   const [newReorderPoint, setNewReorderPoint] = useState('');
   const [newMaxLevel, setNewMaxLevel] = useState('');
   const [saving, setSaving] = useState(false);
+  const [thresholdError, setThresholdError] = useState('');
 
   const filteredAlerts = filterStatus
     ? (alerts ?? []).filter(a => a.status === filterStatus)
@@ -73,10 +75,14 @@ export function AlertsPage() {
     // Thresholds are keyed per company (migration_v20); send company_id so
     // the conflict target and the row agree on which company is meant.
     const companyId = useAuthStore.getState().profile?.company_id;
-    if (!companyId) return;
+    setThresholdError('');
+    if (!companyId) {
+      setThresholdError('บันทึก Threshold ไม่สำเร็จ: ไม่พบบริษัทของผู้ใช้งาน');
+      return;
+    }
     setSaving(true);
     try {
-      await supabase.from('stock_thresholds').upsert({
+      const { error } = await supabase.from('stock_thresholds').upsert({
         company_id: companyId,
         item_code: newItemCode,
         warehouse: newWarehouse,
@@ -84,6 +90,7 @@ export function AlertsPage() {
         reorder_point: Number(newReorderPoint) || 0,
         max_level: newMaxLevel ? Number(newMaxLevel) : null,
       }, { onConflict: 'company_id,item_code,warehouse' });
+      if (error) throw error;
 
       queryClient.invalidateQueries({ queryKey: ['stockAlerts'] });
       queryClient.invalidateQueries({ queryKey: ['thresholds'] });
@@ -93,16 +100,28 @@ export function AlertsPage() {
       setNewMinLevel('');
       setNewReorderPoint('');
       setNewMaxLevel('');
+    } catch (err) {
+      // Keep the form open with what was typed.
+      setThresholdError(`บันทึก Threshold ไม่สำเร็จ: ${tableWriteErrorMessage(err)}`);
     } finally {
       setSaving(false);
     }
   };
 
   const handleDeleteThreshold = async (itemCode: string, warehouse: string) => {
-    await supabase.from('stock_thresholds')
-      .delete()
+    setThresholdError('');
+    const { error, count } = await supabase.from('stock_thresholds')
+      .delete({ count: 'exact' })
       .eq('item_code', itemCode)
       .eq('warehouse', warehouse);
+    if (error) {
+      setThresholdError(`ลบ Threshold ไม่สำเร็จ: ${tableWriteErrorMessage(error)}`);
+      return;
+    }
+    // RLS refuses a DELETE by matching no rows, without an error.
+    if (count === 0) {
+      setThresholdError('ลบ Threshold ไม่สำเร็จ: คุณไม่มีสิทธิ์ทำรายการนี้ หรือรายการถูกลบไปแล้ว');
+    }
     queryClient.invalidateQueries({ queryKey: ['stockAlerts'] });
     queryClient.invalidateQueries({ queryKey: ['thresholds'] });
   };
@@ -258,6 +277,12 @@ export function AlertsPage() {
             <Download size={16} /> Export
           </button>
         </div>
+
+        {thresholdError && (
+          <div role="alert" className="mt-4 p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">
+            {thresholdError}
+          </div>
+        )}
 
         {/* Add Threshold Form */}
         {showThresholdForm && (
