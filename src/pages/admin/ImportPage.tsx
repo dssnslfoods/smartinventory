@@ -231,7 +231,7 @@ export function ImportPage() {
             </ol>
           </HelpSection>
           <HelpSection title="⚠️ Danger Zone">
-            ปุ่ม "Clear All Data" จะลบข้อมูลทั้งหมด — ใช้สำหรับเริ่มโครงการใหม่เท่านั้น
+            ปุ่ม "Clear All Data" จะลบข้อมูลทั้งหมดของบริษัท รวมถึงใบสั่งซื้อพร้อมรายการ (ไม่ลบ Suppliers และใบสั่งซื้อที่มีรายการของบริษัทอื่น) — ใช้สำหรับเริ่มโครงการใหม่เท่านั้น
           </HelpSection>
         </>)}
       />
@@ -508,6 +508,7 @@ export function ImportPage() {
             'Transactions — การเคลื่อนไหวทุกรายการ',
             'Stock Thresholds — Min/ROP/Max',
             'Items — รายการสินค้าทั้งหมด',
+            'Purchase Orders — ใบสั่งซื้อและรายการในใบสั่งซื้อของบริษัท (ไม่ลบ Suppliers และใบสั่งซื้อที่มีรายการของบริษัทอื่น)',
             'Item Groups — กลุ่มสินค้า',
             'Warehouses — รหัสคลังสินค้า',
             'Import Logs — ประวัติการนำเข้า',

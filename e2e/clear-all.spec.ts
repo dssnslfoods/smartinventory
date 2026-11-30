@@ -5,15 +5,17 @@ import { expect, test, type Browser, type Page } from '@playwright/test';
 // which is real there, with production's insert policy.
 const CO = '00000000-0000-0000-0000-000000000001';
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*', 'access-control-expose-headers': '*' };
-const TABLES = /\/rest\/v1\/(inventory_lots|inventory_transactions|stock_thresholds|items|item_groups|warehouses|import_logs|system_config|audit_log|rpc\/clear_all_data|v_stock_alerts)(\?|$)/;
+const TABLES = /\/rest\/v1\/(inventory_lots|inventory_transactions|stock_thresholds|items|purchase_orders|purchase_order_lines|item_groups|warehouses|import_logs|system_config|audit_log|rpc\/clear_all_data|v_stock_alerts)(\?|$)/;
 
-type Opts = { rpc?: 'ok' | 'forbidden' | 'fk'; warehouses?: 'ok' | 'fk'; itemGroupUpdate?: number };
+type Opts = { rpc?: 'ok' | 'forbidden' | 'fk'; ordersLeft?: number | null; warehouses?: 'ok' | 'fk'; itemGroupUpdate?: number };
 async function open(browser: Browser, user: string, opts: Opts = {}) {
   const ctx = await browser.newContext();
   await ctx.route(/supabase\.(co|in)|ipify/, r => r.abort());
   const page = await ctx.newPage();
   const calls: { method: string; url: string; body: string }[] = [];
   const auditStatus: number[] = [];
+  const counted: string[] = [];
+  let cleared = false;
   await page.route(TABLES, async r => {
     const q = r.request(), m = q.method(), name = new URL(q.url()).pathname.replace('/rest/v1/', '');
     if (m === 'OPTIONS') return r.fulfill({ status: 200, headers: cors });
@@ -26,8 +28,14 @@ async function open(browser: Browser, user: string, opts: Opts = {}) {
     const fk = { status: 409, headers: cors, json: { code: '23503', message: 'update or delete violates foreign key constraint' } };
     if (name === 'rpc/clear_all_data') {
       if (opts.rpc === 'forbidden') return r.fulfill({ status: 400, headers: cors, json: { code: 'P0001', message: 'E_FORBIDDEN' } });
-      return opts.rpc === 'fk' ? r.fulfill(fk) : r.fulfill({ status: 204, headers: cors });
+      if (opts.rpc === 'fk') return r.fulfill(fk);
+      cleared = true;
+      return r.fulfill({ status: 204, headers: cors });
     }
+    if (m === 'HEAD') counted.push(decodeURIComponent(q.url()));
+    // ordersLeft: what the count after the clear answers; null = it fails.
+    if (m === 'HEAD' && name === 'purchase_orders' && cleared) return opts.ordersLeft === null ? r.fulfill({ status: 500, headers: cors })
+      : r.fulfill({ status: 200, headers: { ...cors, 'content-range': `*/${opts.ordersLeft ?? 0}` } });
     if (m === 'HEAD') return r.fulfill({ status: 200, headers: { ...cors, 'content-range': '*/7' } });
     if (m === 'DELETE') return name === 'warehouses' && opts.warehouses === 'fk' ? r.fulfill(fk)
       : r.fulfill({ status: 204, headers: { ...cors, 'content-range': '*/2' } });
@@ -46,7 +54,7 @@ async function open(browser: Browser, user: string, opts: Opts = {}) {
   const audit = () => calls.filter(c => c.url.includes('/audit_log')).map(c => JSON.parse(c.body));
   const deletes = () => calls.filter(c => c.method === 'DELETE').map(c => c.url);
   const rpcs = () => calls.filter(c => c.url.includes('clear_all_data')).length;
-  return { page, calls, audit, auditStatus, deletes, rpcs };
+  return { page, calls, audit, auditStatus, deletes, rpcs, counted };
 }
 async function confirm(page: Page) {
   await page.getByRole('button', { name: 'Clear All Data' }).click();
@@ -76,7 +84,37 @@ test('Settings clear goes through the RPC only and records success', async ({ br
   expect(deletes()).toEqual([]);
 });
 
-for (const [rpc, text] of [['forbidden', 'คุณไม่มีสิทธิ์ทำรายการนี้'], ['fk', 'ใบสั่งซื้อ']] as const) {
+for (const [path, user] of [['/admin/settings', 'invadmin'], ['/admin/import', 'invsuper']] as const) {
+  test(`${path} names purchase orders and records what was deleted`, async ({ browser }) => {
+    const { page, audit, counted } = await open(browser, user, { ordersLeft: 2 });
+    await page.goto(path);
+    await page.getByRole('button', { name: 'Clear All Data' }).click();
+    const item = page.getByText(/^Purchase Orders —/);
+    await expect(item).toBeVisible();
+    await expect(item).toContainText('ไม่ลบ Suppliers');
+    await expect(item).toContainText('บริษัทอื่น');
+    await page.screenshot({ path: `test-results/clear-confirm${path.replaceAll('/', '-')}.png` });
+    await page.locator('input[type=password]').fill('e2e-fixture');
+    await page.locator('.fixed.inset-0 input:not([type])').fill('CLEAR ALL');
+    await page.getByRole('button', { name: 'ลบทั้งหมดถาวร' }).click();
+    await expect.poll(() => audit().length).toBe(1);
+    expect(audit()[0]).toMatchObject({ status: 'success', payload: { deleted_counts: { purchase_order_lines: 7, purchase_orders: 5, items: 7 } } });
+    expect(audit()[0].resource).toContain('purchase_order_lines + purchase_orders');
+    const po = counted.filter(u => u.includes('/purchase_order'));
+    expect(po).toHaveLength(3);
+    for (const url of po) expect(url).toContain(`company_id=eq.${CO}`);
+  });
+}
+
+test('Clear records an unknown order count as unknown', async ({ browser }) => {
+  const { page, audit } = await open(browser, 'invadmin', { ordersLeft: null });
+  await page.goto('/admin/settings');
+  await confirm(page);
+  await expect.poll(() => audit().length).toBe(1);
+  expect(audit()[0]).toMatchObject({ status: 'success', payload: { deleted_counts: { purchase_order_lines: 7, purchase_orders: null } } });
+});
+
+for (const [rpc, text] of [['forbidden', 'คุณไม่มีสิทธิ์ทำรายการนี้'], ['fk', 'ยังมีข้อมูลอื่นอ้างอิงอยู่']] as const) {
   test(`Settings clear refused (${rpc}) is shown and recorded as failed`, async ({ browser }) => {
     const { page, audit, auditStatus, deletes } = await open(browser, 'invadmin', { rpc });
     await page.goto('/admin/settings');

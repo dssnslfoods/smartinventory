@@ -109,6 +109,43 @@ if [[ "$V37_ORDER" == after ]]; then v37_install; else P -f "$HERE/v37_table_per
 P -f "$HERE/v37_clear_names.sql" >/dev/null
 P -f "$HERE/v37_audit_log.sql" >/dev/null
 
+# v39: suppliers, purchase orders and their lines; clear_all_data.
+P -f "$HERE/v39_helpers.sql" >/dev/null
+P -f "$ROOT/supabase/migration_v16.sql"  # receive_po_line, as on production
+# Controls: before v39 the calls the tests refuse go through.
+for t in suppliers purchase_orders purchase_order_lines; do
+  P -c "SELECT t_reset39(); SELECT t_eq('v39 control $t', t_run('a_staff', 'UPDATE $t SET company_id = company_id') > 0, true)" >/dev/null
+done
+P -c "SELECT t_reset39(); SELECT t_eq('v39 control clear', t_clear('a_admin'), '23503'::text)" >/dev/null
+P -c "CREATE TABLE t_select39 AS SELECT tablename, policyname, qual, roles FROM pg_policies WHERE cmd = 'SELECT'"
+P -c "CREATE TABLE t_receive39 AS SELECT prosrc, proacl, proconfig FROM pg_proc WHERE proname = 'receive_po_line'"
+P -f "$ROOT/supabase/migration_v39.sql"
+P -f "$ROOT/supabase/migration_v39.sql"
+P -f "$HERE/v39_procurement.sql" >/dev/null
+P -f "$HERE/v37_clear_names.sql" >/dev/null  # what v37 checks on the body, again
+P -c "SELECT t_eq('v39 keeps every SELECT policy', (SELECT count(*) FROM (SELECT * FROM t_select39 EXCEPT SELECT tablename, policyname, qual, roles FROM pg_policies WHERE cmd = 'SELECT') x), 0::bigint)" >/dev/null
+P -c "SELECT t_eq('v39 leaves receive_po_line alone', (SELECT count(*) FROM t_receive39 t JOIN pg_proc p ON p.proname = 'receive_po_line' AND p.prosrc = t.prosrc AND p.proacl IS NOT DISTINCT FROM t.proacl AND p.proconfig = t.proconfig), 1::bigint)" >/dev/null
+for t in suppliers purchase_orders purchase_order_lines; do
+  P -c "CREATE POLICY leftover ON $t FOR ALL TO authenticated USING (true)"
+  if P -f "$ROOT/supabase/migration_v39.sql" >/dev/null 2>&1; then G=false; else G=true; fi
+  P -c "SELECT t_eq('v39 refuses a leftover write policy on $t', $G, true)" >/dev/null
+  P -c "DROP POLICY leftover ON $t"
+done
+P -c "ALTER TABLE purchase_order_lines DISABLE ROW LEVEL SECURITY"
+if P -f "$ROOT/supabase/migration_v39.sql" >/dev/null 2>&1; then G=false; else G=true; fi
+P -c "SELECT t_eq('v39 refuses a table with RLS off', $G, true)" >/dev/null
+P -c "ALTER TABLE purchase_order_lines ENABLE ROW LEVEL SECURITY"
+P -c "DROP POLICY pol_select ON purchase_order_lines"
+if P -f "$ROOT/supabase/migration_v39.sql" >/dev/null 2>&1; then G=false; else G=true; fi
+P -c "SELECT t_eq('v39 refuses a table without a SELECT policy', $G, true)" >/dev/null
+P -c "CREATE POLICY pol_select ON purchase_order_lines FOR SELECT TO authenticated USING (company_id = get_my_company_id() OR get_my_role() = 'super_admin')"
+# The documented rollback restores one ALL policy per table, and v39 goes back on.
+sed -n 's/^--   //p' "$ROOT/supabase/migration_v39.sql" | sed -n '/^BEGIN;/,/^COMMIT;/p' | P
+P -c "SELECT t_eq('v39 rollback restores the old policies', (SELECT count(*) FROM pg_policies WHERE cmd = 'ALL' AND policyname IN ('suppliers_write','purchase_orders_write','pol_write') AND qual = with_check AND qual LIKE '%get_my_company_id()%super_admin%'), 3::bigint)" >/dev/null
+P -c "SELECT t_eq('v39 rollback leaves no new policy', (SELECT count(*) FROM pg_policies WHERE tablename IN ('suppliers','purchase_orders','purchase_order_lines')), 6::bigint)" >/dev/null
+P -f "$ROOT/supabase/migration_v39.sql"
+P -f "$HERE/v39_procurement.sql" >/dev/null
+
 # v41: who may add a transaction type. The table is in its production shape.
 P -c "CREATE TABLE transaction_types (trans_type INTEGER PRIMARY KEY, trans_name TEXT NOT NULL, direction TEXT NOT NULL CHECK (direction IN ('In','Out','Transfers','Cost','Opening')));
   INSERT INTO transaction_types VALUES (20, 'Goods Receipt PO', 'In');
