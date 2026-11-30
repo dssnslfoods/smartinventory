@@ -24,6 +24,8 @@
 -- Needs v35 and v39. After v40 do not re-run v3, v5 or v16: they restore an
 -- earlier body.
 --
+-- Applied 2026-12-01.
+--
 -- Run in Supabase SQL Editor. Idempotent. All or nothing.
 --
 -- ROLLBACK: re-run section 1 of v16 (CREATE OR REPLACE ... GRANT EXECUTE).

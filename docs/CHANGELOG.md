@@ -1633,7 +1633,8 @@ every row differs.
 
 ## Smart Inventory — receiving goods follows permission settings — 2026-11-30
 
-`supabase/migration_v40.sql` (needs v35 and v39). **Not applied yet.** No frontend change.
+`supabase/migration_v40.sql` (needs v35 and v39). Applied to production 2026-12-01. No frontend
+change.
 
 - `receive_po_line()` needs `action.import.execute` and `menu.procurement.orders`, both
   resolved as in the rest of the app: role defaults and the company's feature switches
@@ -1644,6 +1645,8 @@ every row differs.
 - Table names are qualified and pg_temp is searched last
 - Signature, grants, quantity checks, error codes and tenant scope are unchanged
 - After v40, do not re-run v3, v5 or v16
+- Open: a receipt's `trans_num` is the company's highest plus one, so it could meet a
+  SAP number imported later
 
 Tests: `supabase/tests/inventory/run.sh`, 4248 passed with v37 after v36 and v38,
 5138 passed with it before them. Fish 601; 54 Vitest; 19 Playwright.
