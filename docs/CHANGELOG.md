@@ -1329,7 +1329,10 @@ Tests: `run.sh` 577 passed, 0 failed (the new race deadlocks without v34);
 
 ## Smart Inventory — import and threshold writes follow permission settings — 2026-11-30
 
-`supabase/migration_v35.sql`. **Not yet applied to production.**
+`supabase/migration_v35.sql`. Applied to production on 2026-11-30: the live helper
+matches the file, a rolled-back trial as admin, supervisor, executive and super_admin
+gave the expected answers and left every row in place, and the security advisor
+shows only the new helper (7 / 58).
 
 - `inventory_transactions` and `stock_thresholds` now take their write rules from
   `/admin/permissions` and the company's feature switches, as the app does:
