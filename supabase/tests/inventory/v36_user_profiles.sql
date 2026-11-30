@@ -206,5 +206,5 @@ SELECT t_eq('anon cannot call my_active_role', has_function_privilege('anon', 'm
 SELECT t_eq('authenticated can call my_active_role', has_function_privilege('authenticated', 'my_active_role()', 'EXECUTE'), true);
 SELECT t_eq('client cannot call the guard', has_function_privilege('authenticated', 'fn_guard_user_profiles()', 'EXECUTE'), false);
 SELECT t_eq('guard runs as the caller', (SELECT prosecdef FROM pg_proc WHERE proname = 'fn_guard_user_profiles'), false);
-SELECT t_eq('search_path set on both', (SELECT count(*) FROM pg_proc WHERE proname IN ('fn_guard_user_profiles','my_active_role') AND proconfig::text = '{search_path=public}'), 2::bigint);
+SELECT t_eq('search_path set on both', (SELECT count(*) FROM pg_proc WHERE proname IN ('fn_guard_user_profiles','my_active_role') AND proconfig::text ~ 'search_path=public'), 2::bigint);
 SELECT t_eq('anon table privileges', (SELECT string_agg(privilege_type, ',') FROM information_schema.role_table_grants WHERE table_name = 'user_profiles' AND grantee = 'anon'), 'SELECT');

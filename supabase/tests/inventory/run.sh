@@ -60,6 +60,18 @@ P -f "$ROOT/supabase/migration_v36.sql"
 P -f "$ROOT/supabase/migration_v36.sql"
 P -f "$HERE/v36_user_profiles.sql" >/dev/null
 
+# v38: qualified table names. The control shows the check can fail.
+P -f "$HERE/../helper_names.sql"
+P -c "SELECT t_eq('v38 control', t_helper_drift(t_id('a_staff')) LIKE '%my_active_role%user_has_permission%', true)" >/dev/null
+P -f "$HERE/03_write_probe.sql"
+P -c "SELECT t_eq('v38 control write', t_try('a_staff', 'SELECT t_write_probe()'), 'ok'::text)" >/dev/null
+P -c "CREATE TABLE t_body AS SELECT oid, prosrc, proacl FROM pg_proc WHERE proname IN ('can_access_module','get_my_module_role','user_has_permission')"
+P -f "$ROOT/supabase/migration_v38.sql"
+P -f "$ROOT/supabase/migration_v38.sql"
+P -c "SELECT t_eq('v38 changes no other body or grant', (SELECT count(*) FROM t_body b JOIN pg_proc p USING (oid) WHERE p.prosrc = b.prosrc AND p.proacl IS NOT DISTINCT FROM b.proacl), 3::bigint)" >/dev/null
+P -f "$HERE/v38_helper_names.sql" >/dev/null
+P -f "$HERE/v36_user_profiles.sql" >/dev/null  # everything v36 checks, again
+
 P -c "SELECT n, name, detail FROM t_results WHERE NOT ok ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")
 echo "$SUMMARY"

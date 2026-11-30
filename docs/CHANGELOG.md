@@ -1372,3 +1372,17 @@ Stand-alone: the order relative to v35 and v37 does not matter.
 
 Tests: `supabase/tests/inventory/run.sh`, 1086 passed; also checked through
 PostgREST as each kind of caller.
+
+## Access helpers — qualify table names; search pg_temp last — 2026-11-30
+
+`supabase/migration_v38.sql`. Applied to production 2026-11-30. Needs v36; the order
+relative to v37 does not matter.
+
+- `my_active_role()` names its table as `public.user_profiles`
+- `my_active_role`, `app_visible_companies`, `app_is_super_admin`, `can_access_module`,
+  `get_my_module_role` and `user_has_permission` use `search_path = public, pg_temp`.
+  Bodies and grants of the last five are unchanged, and no answer changes
+- Re-run v38 after any re-run of v12, v13, v33, v35 or v36
+- The Fish suite now also loads v36 and v38
+
+Tests: inventory 1915 passed, Fish 601 passed.
