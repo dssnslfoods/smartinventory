@@ -1435,3 +1435,15 @@ Tests: 37 Vitest, 14 Playwright.
   change
 
 Tests: 54 Vitest, 14 Playwright.
+
+## super_admin adds transaction types — 2026-11-30
+
+`supabase/migration_v41.sql` (needs v36; independent of v37 to v40). Not applied yet.
+
+- A super_admin adds a Tx Type at `/superadmin/transaction-types`. The table is shared,
+  so the new type is available to every company
+- Adding only: changing or removing a type still has no policy and stays a SQL Editor
+  task. An existing code is refused, never overwritten
+- The importer's unknown Tx Type message now says to ask a super_admin
+
+Tests: inventory 2922 and 3812 passed; Fish 601; 54 Vitest; 16 Playwright.

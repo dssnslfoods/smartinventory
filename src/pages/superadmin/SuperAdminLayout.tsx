@@ -1,5 +1,5 @@
 import { Link, useLocation, Navigate } from 'react-router-dom';
-import { Building2, Users, LayoutDashboard, LogOut, Moon, Sun, ChevronLeft, Sliders, LayoutGrid } from 'lucide-react';
+import { Building2, Users, LayoutDashboard, LogOut, Moon, Sun, ChevronLeft, Sliders, LayoutGrid, Tags } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useAppStore } from '@/stores/appStore';
 import { cn } from '@/utils/format';
@@ -10,6 +10,7 @@ const navItems = [
   { path: '/superadmin/users',     label: 'All Users',       icon: Users },
   { path: '/superadmin/features',  label: 'Feature Access',  icon: Sliders },
   { path: '/superadmin/modules',   label: 'Module Access',   icon: LayoutGrid },
+  { path: '/superadmin/transaction-types', label: 'Transaction Types', icon: Tags },
 ];
 
 export function SuperAdminLayout({ children }: { children: React.ReactNode }) {
