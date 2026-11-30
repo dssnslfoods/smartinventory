@@ -1421,3 +1421,17 @@ v36 and v38, 3732 passed before them. Fish 601; 33 Vitest; 14 Playwright.
   its own company is missing. Other roles see no change. No database change
 
 Tests: 37 Vitest, 14 Playwright.
+
+## Importer checks before it deletes — 2026-11-30
+
+- An import whose transactions carry a Tx Type the system does not have is refused
+  before anything is written or deleted, with a Thai message naming the codes.
+  `transaction_types` is shared between companies and read-only for users, so adding
+  the missing type always failed, and in Replace All it failed after the delete
+- Replace All adds missing warehouses and items before it deletes the old
+  transactions. The lot snapshot replace already worked in that order
+- The delete and the batches after it are still separate requests: a row the database
+  refuses, or a lost connection, can still leave a Replace All half done. No database
+  change
+
+Tests: 54 Vitest, 14 Playwright.

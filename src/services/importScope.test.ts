@@ -46,7 +46,7 @@ const added = (table: string) => db.upserts.filter(u => u.table === table).flatM
 
 beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {});
-  db.rows = {};
+  db.rows = { transaction_types: [{ trans_type: 20 }] };
   db.deletes.length = 0;
   db.upserts.length = 0;
   useAuthStore.setState({ profile: { role: 'super_admin', company_id: 'co-1' } as never });
@@ -73,6 +73,7 @@ describe('importer deletes', () => {
 
 describe('importer lookups', () => {
   const holding = (company_id: string) => ({
+    transaction_types: [{ trans_type: 20 }],
     warehouses: [{ company_id, code: 'W1' }],
     items: [{ company_id, item_code: 'I1' }],
   });

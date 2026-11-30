@@ -464,50 +464,39 @@ const batchInsert = async (table: string, data: any[], onProgress: (done: number
 };
 
 /**
- * Backfill transaction_types master with any unknown codes seen in the
- * transactions data so the FK insert doesn't fail. Real SAP exports can
- * contain codes outside our seed list (13, 14, 19, 202, ...); rather than
- * failing the whole import we register them as placeholders and let the
- * admin rename them later in Settings.
+ * Refuse the import when a transaction carries a trans_type the system does
+ * not have. transaction_types is shared by every company and no app user may
+ * write it (RLS has only a SELECT policy), so unlike warehouses and items
+ * there is no placeholder to add: the foreign key would reject the rows.
+ * The table is a short lookup list, so it is read whole.
  */
-async function ensureTransactionTypes(
-  transactions: any[],
-  onProgress: (step: string, detail: string, percent: number) => void,
-  pct: number,
-) {
-  const codes = Array.from(new Set(transactions.map(t => Number(t.trans_type)).filter(n => Number.isFinite(n))));
-  if (codes.length === 0) return;
+async function checkTransactionTypes(transactions: any[]) {
+  if (transactions.length === 0) return;
 
-  const { data: existing, error: selErr } = await supabase
-    .from('transaction_types')
-    .select('trans_type')
-    .in('trans_type', codes);
-  if (selErr) throw new Error(`[transaction_types lookup] ${selErr.message}`);
+  const { data: existing, error } = await supabase.from('transaction_types').select('trans_type');
+  if (error) throw new Error(`[transaction_types lookup] ${error.message}`);
 
   const known = new Set((existing ?? []).map((r: any) => Number(r.trans_type)));
-  const missing = codes.filter(c => !known.has(c));
+  const missing = Array.from(new Set(transactions.map(t => Number(t.trans_type))))
+    .filter(c => !known.has(c))
+    .sort((a, b) => a - b);
   if (missing.length === 0) return;
 
-  console.warn(`[transactions] backfilling ${missing.length} unknown trans_types:`, missing);
-  onProgress('กำลังเพิ่ม trans_type ที่ขาด...', missing.join(', '), pct);
-
-  const rows = missing.map(c => ({
-    trans_type:  c,
-    trans_name:  `Unknown SAP type ${c}`,
-    direction:   'Cost' as const,  // safe default — admin can change in Settings
-  }));
-  const { error: insErr } = await supabase
-    .from('transaction_types')
-    .upsert(rows, { onConflict: 'trans_type' });
-  if (insErr) throw new Error(`[transaction_types backfill] ${insErr.message}`);
+  // A cell that is not a number was parsed to NaN.
+  const codes = missing.map(c => Number.isNaN(c) ? '(ไม่ใช่ตัวเลข)' : String(c));
+  const shown = codes.slice(0, 20).join(', ')
+    + (codes.length > 20 ? ` และอีก ${formatNumber(codes.length - 20)} รหัส` : '');
+  throw new Error(
+    `ไม่รู้จักประเภทรายการ (Tx Type) ในไฟล์: ${shown} — `
+    + 'ยังไม่มีข้อมูลใดถูกลบหรือบันทึก กรุณาแก้ไฟล์ หรือแจ้งผู้ดูแลระบบให้เพิ่มประเภทรายการก่อนนำเข้าใหม่',
+  );
 }
 
 /**
  * Backfill warehouses master with any unknown codes referenced from
  * transactions or lots. NSL's history mentions branch warehouses
- * (BT-*, P8-*) that aren't always in the Warehouses sheet. Same idea
- * as ensureTransactionTypes — register placeholders so the import
- * doesn't crash; admin can rename in Settings.
+ * (BT-*, P8-*) that aren't always in the Warehouses sheet. Register
+ * placeholders so the import doesn't crash; admin can rename in Settings.
  */
 async function ensureWarehouses(
   codes: string[],
@@ -632,6 +621,14 @@ export const executeComprehensiveImport = async (
   // Tracks which sheet is mid-flight so the catch block can mark it 'error'.
   let currentSheet: SheetConfigKey | null = null;
   try {
+    // Before the first write: an unknown trans_type cannot be added here, so
+    // nothing may be saved or deleted when the file carries one.
+    if (includeSheets.inventory_transactions && data.inventory_transactions.length > 0) {
+      currentSheet = 'inventory_transactions';
+      await checkTransactionTypes(data.inventory_transactions);
+      currentSheet = null;
+    }
+
     let pct = 10;
     const progressSegment = 90 / Object.values(includeSheets).filter(Boolean).length;
 
@@ -649,20 +646,13 @@ export const executeComprehensiveImport = async (
         if (table === 'inventory_transactions') {
           // Special-cased: file can contain duplicates and concurrent batches can race,
           // so we always upsert by the existing unique constraint instead of insert+swallow.
-          if (txnMode === 'replace') {
-            onProgress('กำลังล้างตาราง Transactions...', 'Clearing old movements', pct);
-            // Single round-trip delete — Postgres handles 100k+ rows in one call
-            // much faster than paginating 5000 at a time over the network.
-            const { error: errClear } = await supabase.from('inventory_transactions').delete().eq('company_id', currentCompanyId());
-            if (errClear) throw errClear;
-          }
-
-          // Self-heal: SAP exports can carry trans_type / warehouse / item_code
-          // values that aren't in the master tables. Each unknown value would
-          // trigger an FK violation and (since batches are atomic) roll back
-          // 2000 rows. Backfill placeholders for all three so the import lands
-          // and the admin can clean up names later in Settings.
-          await ensureTransactionTypes(data.inventory_transactions, onProgress, pct);
+          // Self-heal: SAP exports can carry warehouse / item_code values that
+          // aren't in the master tables. Each unknown value would trigger an FK
+          // violation and (since batches are atomic) roll back 2000 rows.
+          // Backfill placeholders so the import lands and the admin can clean up
+          // names later in Settings. This runs before the Replace All delete:
+          // the requests share no transaction, so a failure after the delete
+          // would leave the company without its old movements.
           await ensureWarehouses(
             data.inventory_transactions.map((t: any) => t.warehouse),
             onProgress, pct,
@@ -671,6 +661,14 @@ export const executeComprehensiveImport = async (
             data.inventory_transactions.map((t: any) => t.item_code),
             onProgress, pct,
           );
+
+          if (txnMode === 'replace') {
+            onProgress('กำลังล้างตาราง Transactions...', 'Clearing old movements', pct);
+            // Single round-trip delete — Postgres handles 100k+ rows in one call
+            // much faster than paginating 5000 at a time over the network.
+            const { error: errClear } = await supabase.from('inventory_transactions').delete().eq('company_id', currentCompanyId());
+            if (errClear) throw errClear;
+          }
 
           await batchUpsert(table, data[key], 'company_id,trans_num,item_code,doc_line_num', (d, t) => {
             onProgress(`กำลังอัปเดต ${label}...`, `${formatNumber(d)} / ${formatNumber(t)} rows`, pct + (d / t) * progressSegment);
