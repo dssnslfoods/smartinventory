@@ -11,7 +11,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
 PORT="${PGTEST_PORT:-55433}"
-WORK="$(mktemp -d -t inventory-test)"
+WORK="$(mktemp -d "${TMPDIR:-/tmp}/inv-test.XXXXXX")"
 export LANG=en_US.UTF-8 LC_ALL=en_US.UTF-8
 
 stop_cluster() { pg_ctl -D "$WORK/data" -m immediate stop >/dev/null 2>&1 || true; }
