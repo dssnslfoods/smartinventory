@@ -110,8 +110,14 @@ export function AlertsPage() {
 
   const handleDeleteThreshold = async (itemCode: string, warehouse: string) => {
     setThresholdError('');
+    const companyId = useAuthStore.getState().profile?.company_id;
+    if (!companyId) {
+      setThresholdError('ลบ Threshold ไม่สำเร็จ: ไม่พบบริษัทของผู้ใช้งาน');
+      return;
+    }
     const { error, count } = await supabase.from('stock_thresholds')
       .delete({ count: 'exact' })
+      .eq('company_id', companyId)
       .eq('item_code', itemCode)
       .eq('warehouse', warehouse);
     if (error) {

@@ -4,6 +4,7 @@ import { formatNumber } from '@/utils/format';
 import { useAuthStore } from '@/stores/authStore';
 import { PERMISSIONS } from '@/types/auth';
 import { ERROR_MESSAGES } from '@/lib/errors';
+import { currentCompanyId } from '@/lib/companyScope';
 
 // ── Company scope (migration_v20) ────────────────────────────────────────────
 // Item, warehouse and group codes are unique per company, and every upsert
@@ -11,14 +12,6 @@ import { ERROR_MESSAGES } from '@/lib/errors';
 // resolves ON CONFLICT against the row's company_id, so it is sent explicitly
 // rather than left to the column default — the conflict target and the row
 // then can never disagree about which company they mean.
-function currentCompanyId(): string {
-  const id = useAuthStore.getState().profile?.company_id;
-  if (!id) {
-    throw new Error('ไม่พบบริษัทของผู้ใช้งาน — กรุณาออกจากระบบแล้วเข้าใหม่ก่อนนำเข้าข้อมูล');
-  }
-  return id;
-}
-
 function withCompany<T extends object>(rows: T[]): (T & { company_id: string })[] {
   const company_id = currentCompanyId();
   return rows.map(r => ({ ...r, company_id }));
@@ -465,7 +458,7 @@ const batchInsert = async (table: string, data: any[], onProgress: (done: number
   const chunks = sliceIntoChunks(data, BATCH_SIZE);
   await runConcurrently(chunks, async (batch) => {
     const { error } = await supabase.from(table).insert(withCompany(batch));
-    if (error && error.code !== '23505') throw new Error(`[${table}] ${error.message}`);
+    if (error && error.code !== '23505') throw new Error(`[${table}] ${error.code === '42501' ? ERROR_MESSAGES.E_FORBIDDEN : error.message}`);
     return batch.length;
   }, onProgress, data.length);
 };
@@ -658,7 +651,7 @@ export const executeComprehensiveImport = async (
             onProgress('กำลังล้างตาราง Transactions...', 'Clearing old movements', pct);
             // Single round-trip delete — Postgres handles 100k+ rows in one call
             // much faster than paginating 5000 at a time over the network.
-            const { error: errClear } = await supabase.from('inventory_transactions').delete().gt('id', 0);
+            const { error: errClear } = await supabase.from('inventory_transactions').delete().eq('company_id', currentCompanyId());
             if (errClear) throw errClear;
           }
 
@@ -717,7 +710,7 @@ export const executeComprehensiveImport = async (
       const snapshots = Array.from(new Set(data.inventory_lots.map((l: any) => l.snapshot_date)));
       onProgress('กำลังอัปเดต Inventory Lots...', `Replacing snapshot(s): ${snapshots.join(', ')}`, pct);
       for (const sd of snapshots) {
-        const { error: errClear } = await supabase.from('inventory_lots').delete().eq('snapshot_date', sd);
+        const { error: errClear } = await supabase.from('inventory_lots').delete().eq('company_id', currentCompanyId()).eq('snapshot_date', sd);
         if (errClear) throw new Error(`[inventory_lots clear ${sd}] ${errClear.message}`);
       }
       await batchInsert('inventory_lots', data.inventory_lots, (d, t) => {

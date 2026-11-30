@@ -1386,3 +1386,27 @@ relative to v37 does not matter.
 - The Fish suite now also loads v36 and v38
 
 Tests: inventory 1915 passed, Fish 601 passed.
+
+## Smart Inventory — remaining tables follow permission settings; Clear All — 2026-11-30
+
+`supabase/migration_v37.sql` (needs v35). **Not yet applied to production.**
+Deploy this frontend first.
+
+- `items`, `item_groups`, `warehouses`, `inventory_lots`, `import_logs` and
+  `system_config` take their write rules from `/admin/permissions` and the company's
+  feature switches: importing needs `action.import.execute`, Settings needs
+  `action.settings.edit` (`last_sync_at` accepts either), deleting master data needs
+  `action.import.clear`. Import history is append-only for users
+- Reading and tenant scope are unchanged
+- `clear_all_data()` follows the same permission, feature switches included, and
+  resets `last_sync_at` only on the caller's own company's row
+- Settings shows Clear All only to holders of `action.import.clear`. It and Import →
+  Clear All now share `clearCompanyData()`: one transaction in the database, errors
+  shown in Thai, and the audit log records success only when every step succeeded
+- Clear All from Settings also clears the import history, as from Import, and stops
+  without deleting anything while purchase orders still refer to the items
+- Deletes from Import, the importer, Settings and Low Stock Alerts name the company
+- Settings reports a refused save; a refused shelf-life change used to look saved
+- After v37, do not re-run v10, v15, v17 or v24
+
+Tests: `supabase/tests/inventory/run.sh` 1167 passed; 24 Vitest; 14 Playwright.

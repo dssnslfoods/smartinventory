@@ -4,10 +4,16 @@
 #   supabase/tests/inventory/run.sh
 #
 # Loads the platform stub, the tables in their pre-v35 shape, v15 and v35, then
-# v12 and user_profiles in its pre-v36 shape and v36. v35 and v36 are loaded
-# twice, to prove they are idempotent. Exits non-zero if any
-# fails. Nothing here touches a real Supabase project.
+# v12 and user_profiles in its pre-v36 shape, v36 and v38. v37 is loaded after
+# v36 + v38 and, in a second cluster, before them. Each migration runs twice, to
+# prove it is idempotent. Exits non-zero if any test fails. Nothing here touches
+# a real Supabase project.
 set -euo pipefail
+
+if [[ -z "${V37_ORDER:-}" ]]; then
+  for o in after before; do V37_ORDER=$o "$0" || exit 1; done
+  exit 0
+fi
 
 HERE="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$HERE/../../.." && pwd)"
@@ -41,6 +47,32 @@ P -c "SELECT t_eq('v35 refuses a leftover write policy', $G, true)" >/dev/null
 
 P -c "DROP POLICY leftover ON stock_thresholds"
 
+# v37: the remaining tables and clear_all_data.
+v37_install() {
+  P -f "$HERE/v37_helpers.sql" >/dev/null
+  # Controls: before v37 the calls the tests refuse go through.
+  BEFORE=$(P -At -c "SELECT t_run('a_staff', 'DELETE FROM import_logs')")
+  [[ "$BEFORE" -ge 1 ]] || { echo "baseline does not show the old behaviour ($BEFORE)"; exit 1; }
+  P -c "SELECT t_eq('v37 control: names, admin', t_clear_names('a_admin'), 'ok A=2 B=0'::text)" >/dev/null
+  P -c "SELECT t_eq('v37 control: names, staff', t_clear_names('a_staff'), 'ok A=2 B=0'::text)" >/dev/null
+  P -f "$ROOT/supabase/migration_v37.sql"
+  P -f "$ROOT/supabase/migration_v37.sql"
+  P -f "$HERE/v37_table_permissions.sql" >/dev/null
+  P -c "CREATE POLICY leftover ON warehouses FOR ALL TO authenticated USING (true)"
+  if P -f "$ROOT/supabase/migration_v37.sql" >/dev/null 2>&1; then G=false; else G=true; fi
+  P -c "SELECT t_eq('v37 refuses a leftover write policy', $G, true)" >/dev/null
+  P -c "DROP POLICY leftover ON warehouses"
+  P -c "DROP POLICY import_logs_select ON import_logs"
+  if P -f "$ROOT/supabase/migration_v37.sql" >/dev/null 2>&1; then G=false; else G=true; fi
+  P -c "SELECT t_eq('v37 refuses a table without a SELECT policy', $G, true)" >/dev/null
+  P -c "CREATE POLICY import_logs_select ON import_logs FOR SELECT TO authenticated USING (company_id = (SELECT get_my_company_id()) OR (SELECT get_my_role()) = 'super_admin')"
+  # The documented rollback restores one ALL policy per table, and v37 goes back on.
+  sed -n 's/^--   //p' "$ROOT/supabase/migration_v37.sql" | sed -n '/^BEGIN;/,/^COMMIT;/p' | P
+  P -c "SELECT t_eq('v37 rollback restores the old policies', (SELECT count(*) FROM pg_policies WHERE cmd = 'ALL' AND policyname IN ('items_write','item_groups_write','warehouses_write','import_logs_write','system_config_write','lots_modify')), 6::bigint)" >/dev/null
+  P -f "$ROOT/supabase/migration_v37.sql"
+}
+if [[ "$V37_ORDER" == before ]]; then v37_install; fi
+
 # v36: who may write and read user_profiles.
 P -f "$ROOT/supabase/migration_v12.sql"
 P -f "$HERE/02_profiles.sql" >/dev/null
@@ -72,7 +104,12 @@ P -c "SELECT t_eq('v38 changes no other body or grant', (SELECT count(*) FROM t_
 P -f "$HERE/v38_helper_names.sql" >/dev/null
 P -f "$HERE/v36_user_profiles.sql" >/dev/null  # everything v36 checks, again
 
+if [[ "$V37_ORDER" == after ]]; then v37_install; else P -f "$HERE/v37_table_permissions.sql" >/dev/null; fi
+# These read user_has_permission() as v38 leaves it.
+P -f "$HERE/v37_clear_names.sql" >/dev/null
+P -f "$HERE/v37_audit_log.sql" >/dev/null
+
 P -c "SELECT n, name, detail FROM t_results WHERE NOT ok ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")
-echo "$SUMMARY"
+echo "v37 $V37_ORDER v36 + v38: $SUMMARY"
 [[ "$SUMMARY" == *" 0 failed" ]]

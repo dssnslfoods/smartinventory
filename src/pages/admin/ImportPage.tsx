@@ -5,7 +5,6 @@ import {
   X, Plus,
 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
-import { recordAudit } from '@/lib/auditLog';
 import { useAuthStore } from '@/stores/authStore';
 import { PERMISSIONS } from '@/types/auth';
 import { useImportLogs } from '@/hooks/useSupabaseQuery';
@@ -16,6 +15,7 @@ import {
   executeComprehensiveImport,
   generateComprehensiveTemplate
 } from '@/services/importService';
+import { clearCompanyData } from '@/services/clearDataService';
 import { PageHeader } from '@/components/PageHeader';
 import { HelpSection, HelpLegend } from '@/components/HelpButton';
 import { PasswordConfirmModal } from '@/components/PasswordConfirmModal';
@@ -174,61 +174,20 @@ export function ImportPage() {
   const performResetAll = async () => {
     setImporting(true);
 
-    // Snapshot deletion scope BEFORE we wipe, so the audit log can record it
-    const [{ count: lotsCount }, { count: txCount }, { count: itemsCount },
-           { count: groupsCount }, { count: whsCount }] = await Promise.all([
-      supabase.from('inventory_lots').select('*', { count: 'exact', head: true }),
-      supabase.from('inventory_transactions').select('*', { count: 'exact', head: true }),
-      supabase.from('items').select('*', { count: 'exact', head: true }),
-      supabase.from('item_groups').select('*', { count: 'exact', head: true }),
-      supabase.from('warehouses').select('*', { count: 'exact', head: true }),
-    ]);
-
     try {
-      // clear_all_data() enforces the permission server-side and deletes only
-      // this company's rows. supabase-js returns the error rather than throwing,
-      // so check it: on a refusal we must stop here, not fall through to the
-      // raw deletes below, which RLS would happily carry out.
-      const { error: rpcError } = await supabase.rpc('clear_all_data');
-      if (rpcError) throw new Error(rpcError.message);
-
-      await supabase.from('inventory_lots').delete().neq('id', 0);
-      await supabase.from('inventory_transactions').delete().neq('id', 0);
-      await supabase.from('stock_thresholds').delete().neq('id', 0);
-      await supabase.from('items').delete().neq('item_code', '');
-      await supabase.from('item_groups').delete().neq('group_code', 0);
-      await supabase.from('warehouses').delete().neq('code', '');
-
-      // Record audit success
-      await recordAudit({
-        action:   'CLEAR_ALL_DATA_FROM_IMPORT',
-        resource: 'inventory_lots + transactions + thresholds + items + item_groups + warehouses',
-        payload:  {
-          deleted_counts: {
-            lots:         lotsCount   ?? 0,
-            transactions: txCount     ?? 0,
-            items:        itemsCount  ?? 0,
-            item_groups:  groupsCount ?? 0,
-            warehouses:   whsCount    ?? 0,
-          },
-          source_page: 'Import → Dangerous Zone',
-        },
-        status: 'success',
+      await clearCompanyData({
+        action: 'CLEAR_ALL_DATA_FROM_IMPORT',
+        sourcePage: 'Import → Dangerous Zone',
+        includeMaster: true,
       });
 
       queryClient.clear();
       await queryClient.refetchQueries();
       setFile(null); setImportState(null); refetchLogs();
     } catch(err) {
-      // Record failure too — we want to know who attempted and why it failed
-      await recordAudit({
-        action:   'CLEAR_ALL_DATA_FROM_IMPORT',
-        resource: 'inventory_lots + transactions + thresholds + items + item_groups + warehouses',
-        status:   'failed',
-        error_message: err instanceof Error ? err.message : String(err),
-        payload:  { source_page: 'Import → Dangerous Zone' },
-      });
-      alert('Error clearing data: ' + err);
+      // Part of the data may already be gone: show what is really left.
+      queryClient.invalidateQueries();
+      alert(`ล้างข้อมูลไม่สำเร็จ: ${err instanceof Error ? err.message : String(err)}`);
     } finally {
       setImporting(false);
     }
@@ -551,6 +510,7 @@ export function ImportPage() {
             'Items — รายการสินค้าทั้งหมด',
             'Item Groups — กลุ่มสินค้า',
             'Warehouses — รหัสคลังสินค้า',
+            'Import Logs — ประวัติการนำเข้า',
           ]}
           typeToConfirm="CLEAR ALL"
           confirmLabel="ลบทั้งหมดถาวร"
