@@ -212,3 +212,39 @@ test('every role opens the manual from the side menu', async ({ browser }) => {
     await page.context().close();
   }
 });
+
+test('Smart Inventory: the manual opens from the side menu, with links by permission', async ({ browser }) => {
+  // Links offered = the default permissions of the role; import is supervisor only.
+  for (const [role, links, denied] of [['invexecutive', 7, 1], ['invsupervisor', 8, 0]] as const) {
+    const ctx = await browser.newContext();
+    await ctx.route(/supabase\.(co|in)/, r => r.abort());
+    const page = await ctx.newPage();
+    await page.goto('/login');
+    await page.getByPlaceholder('you@company.com').fill(`${role}@e2e.test`);
+    await page.locator('input[type=password]').fill('e2e-fixture');
+    await page.locator('button[type=submit]').first().click();
+    await page.waitForURL(u => u.pathname !== '/login');
+    await page.goto('/manual');
+    await expect(page.getByRole('heading', { level: 1, name: 'คู่มือการใช้งาน' })).toBeVisible();
+    const errors: string[] = [];
+    page.on('pageerror', e => errors.push(e.message));
+    await expect(page.getByRole('link', { name: 'คู่มือการใช้งาน', exact: true })).toHaveAttribute('href', '/manual');
+    await expect(page.locator('a[download]', { hasText: 'คู่มือฉบับเต็ม (Word)' })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: 'เปิดหน้านี้' })).toHaveCount(links);
+    await expect(page.getByText('บทบาทของคุณไม่มีสิทธิ์เปิดหน้านี้')).toHaveCount(denied);
+    for (const [w, h] of [[1280, 900], [768, 1024]] as const) {
+      await page.setViewportSize({ width: w, height: h });
+      for (const t of ['ภาพรวม', 'ตัวอย่างใช้งานจริง', 'กรณีที่พบบ่อย', 'งานตามบทบาท', 'สูตรและสถานะ']) {
+        await page.getByRole('button', { name: t, exact: true }).click();
+        expect(await page.locator('main').evaluate(m => m.scrollWidth <= m.clientWidth)).toBe(true);
+        if (role === 'invexecutive') await page.screenshot({ path: `test-results/inv-manual-${w}-${t}.png` });
+      }
+    }
+    // From another page, through the menu.
+    await page.goto('/valuation');
+    await page.getByRole('link', { name: 'คู่มือการใช้งาน', exact: true }).click();
+    await expect(page).toHaveURL(/\/manual$/);
+    expect(errors.filter(e => !/valuation/i.test(e))).toEqual([]);
+    await ctx.close();
+  }
+});

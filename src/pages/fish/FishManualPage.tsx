@@ -8,21 +8,13 @@ import { th } from '@/i18n/th';
 import {
   manualText as M, flowSteps, caseIntro, caseSteps, issues, roleGuides, statusGroups, errorFixes,
 } from '@/i18n/fishManual';
-import { cn } from '@/utils/format';
+import { Rich, StepNo, ManualTabs } from '@/components/manual/ManualUi';
+import { card, ink, muted } from '@/components/manual/manualStyles';
 
 // User manual, open to every Fish role. All text lives in src/i18n/fishManual.ts.
 
 type Tab = keyof typeof M.tabs;
-const TABS = Object.keys(M.tabs) as Tab[];
-const card = { backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' } as const;
-const ink = { color: 'var(--text)' } as const;
-const muted = { color: 'var(--text-muted)' } as const;
 const ACCENT = '#0e7490';
-
-/** **x** becomes bold. */
-function Rich({ text }: { text: string }) {
-  return <>{text.split('**').map((s, i) => (i % 2 ? <strong key={i} className="font-semibold" style={ink}>{s}</strong> : s))}</>;
-}
 
 function Roles({ roles }: { roles: FishRole[] }) {
   return (
@@ -32,10 +24,6 @@ function Roles({ roles }: { roles: FishRole[] }) {
       ))}
     </span>
   );
-}
-
-function StepNo({ n }: { n: number }) {
-  return <span className="w-8 h-8 rounded-full text-sm font-bold text-white flex items-center justify-center shrink-0" style={{ backgroundColor: ACCENT }}>{n}</span>;
 }
 
 export function FishManualPage() {
@@ -50,15 +38,7 @@ export function FishManualPage() {
         </div>
       </div>
 
-      <nav className="flex flex-wrap gap-1.5" aria-label={M.tabsLabel}>
-        {TABS.map(t => (
-          <button key={t} onClick={() => setTab(t)} aria-pressed={tab === t}
-            className={cn('px-3.5 py-2 rounded-lg text-sm border', tab === t ? 'text-white font-medium' : 'hover:bg-[var(--bg-card)]')}
-            style={tab === t ? { backgroundColor: ACCENT, borderColor: ACCENT } : { borderColor: 'var(--border)', color: 'var(--text)' }}>
-            {M.tabs[t]}
-          </button>
-        ))}
-      </nav>
+      <ManualTabs tabs={M.tabs} value={tab} onChange={setTab} label={M.tabsLabel} accent={ACCENT} />
 
       {tab === 'flow'   && <Flow />}
       {tab === 'case'   && <Case />}
@@ -78,7 +58,7 @@ function Flow() {
           const mine = !!role && s.roles.includes(role);
           return (
             <li key={s.no} className="rounded-xl border p-4 flex gap-3" style={mine ? { ...card, borderColor: ACCENT, borderWidth: 2 } : card}>
-              <StepNo n={s.no} />
+              <StepNo n={s.no} accent={ACCENT} />
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-semibold" style={ink}>{s.title}</h2>
@@ -113,7 +93,7 @@ function Case() {
       <ol className="space-y-3">
         {caseSteps.map((s, i) => (
           <li key={i} className="rounded-xl border p-4 flex gap-3" style={card}>
-            <StepNo n={s.no} />
+            <StepNo n={s.no} accent={ACCENT} />
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-semibold" style={ink}>{s.title}</h3>

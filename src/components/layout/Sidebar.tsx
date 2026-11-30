@@ -63,7 +63,8 @@ const mainMenu: MenuEntry[] = [
   { path: '/admin/audit',    label: 'Audit Log',   icon: Shield,    permission: PERMISSIONS.MENU_AUDIT },
   { path: '/admin/vv-guide', label: 'คู่มือ VV Matrix', icon: Info,      permission: PERMISSIONS.MENU_SETTINGS },
   { type: 'divider' },
-  { path: '/SmartInventory_User_Manual_NSL.docx',     label: 'คู่มือการใช้งาน', icon: BookOpen, download: true },
+  { path: '/manual', label: 'คู่มือการใช้งาน', icon: BookOpen },
+  { path: '/SmartInventory_User_Manual_NSL.docx',     label: 'คู่มือฉบับเต็ม (Word)', icon: BookOpen, download: true },
   { path: '/VV_Matrix_Calculation_Explained.docx',     label: 'อธิบาย VV Matrix', icon: BookOpen, download: true },
 ];
 

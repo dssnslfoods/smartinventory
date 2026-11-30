@@ -42,6 +42,7 @@ const ModuleAccessPage    = lazy(() => import('@/pages/admin/ModuleAccessPage').
 
 // ─── Fish MRP module (P1 Foundation) ────────────────────────────────────────
 const FishLayout             = lazy(() => import('@/pages/fish/FishLayout').then(m => ({ default: m.FishLayout })));
+const ManualPage             = lazy(() => import('@/pages/ManualPage'));
 const FishManualPage         = lazy(() => import('@/pages/fish/FishManualPage'));
 const FishHomePage           = lazy(() => import('@/pages/fish/FishHomePage'));
 const MasterSpeciesPage      = lazy(() => import('@/pages/fish/MasterSpeciesPage'));
@@ -414,6 +415,8 @@ function App() {
                       <Route path="/smart-report" element={<RequirePermission permission="menu.smart_report"><SmartReportPage /></RequirePermission>} />
                       <Route path="/ask-me"       element={<RequirePermission permission="menu.ask_me"><AskMePage /></RequirePermission>} />
                       <Route path="/lots"      element={<RequirePermission permission="menu.lots"><LotInventoryPage /></RequirePermission>} />
+
+                      <Route path="/manual"    element={<ManualPage />} />
 
                       <Route path="/admin/import"       element={<RequirePermission permission="menu.admin.import"><ImportPage /></RequirePermission>} />
                       <Route path="/admin/settings"     element={<RequirePermission permission="menu.admin.settings"><SettingsPage /></RequirePermission>} />
