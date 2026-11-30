@@ -34,6 +34,7 @@ const SuperAdminDashboardPage = lazy(() => import('@/pages/superadmin/DashboardP
 const CompaniesPage       = lazy(() => import('@/pages/superadmin/CompaniesPage'));
 const SuperAdminUsersPage = lazy(() => import('@/pages/superadmin/UsersPage'));
 const FeaturesPage        = lazy(() => import('@/pages/superadmin/FeaturesPage'));
+const TransactionTypesPage = lazy(() => import('@/pages/superadmin/TransactionTypesPage'));
 const SuperAdminModulesPage = lazy(() => import('@/pages/superadmin/ModulesPage'));
 
 // ─── Module platform ────────────────────────────────────────────────────────
@@ -215,6 +216,7 @@ function App() {
                           <Route path="/users"     element={<SuperAdminUsersPage />} />
                           <Route path="/features"  element={<FeaturesPage />} />
                           <Route path="/modules"   element={<SuperAdminModulesPage />} />
+                          <Route path="/transaction-types" element={<TransactionTypesPage />} />
                         </Routes>
                       </Suspense>
                     </SuperAdminLayout>

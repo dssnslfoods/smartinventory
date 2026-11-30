@@ -146,6 +146,17 @@ P -c "SELECT t_eq('v39 rollback leaves no new policy', (SELECT count(*) FROM pg_
 P -f "$ROOT/supabase/migration_v39.sql"
 P -f "$HERE/v39_procurement.sql" >/dev/null
 
+# v41: who may add a transaction type. The table is in its production shape.
+P -c "CREATE TABLE transaction_types (trans_type INTEGER PRIMARY KEY, trans_name TEXT NOT NULL, direction TEXT NOT NULL CHECK (direction IN ('In','Out','Transfers','Cost','Opening')));
+  INSERT INTO transaction_types VALUES (20, 'Goods Receipt PO', 'In');
+  ALTER TABLE transaction_types ENABLE ROW LEVEL SECURITY;
+  GRANT ALL ON transaction_types TO anon, authenticated;
+  CREATE POLICY \"Users can read transaction_types\" ON transaction_types FOR SELECT TO authenticated USING (true)"
+P -c "SELECT t_eq('v41 control: super_admin refused before', t_run('super', 'INSERT INTO transaction_types VALUES (900, ''New'', ''Cost'')'), -1)" >/dev/null
+P -f "$ROOT/supabase/migration_v41.sql"
+P -f "$ROOT/supabase/migration_v41.sql"
+P -f "$HERE/v41_transaction_types.sql" >/dev/null
+
 P -c "SELECT n, name, detail FROM t_results WHERE NOT ok ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")
 echo "v37 $V37_ORDER v36 + v38: $SUMMARY"
