@@ -139,6 +139,31 @@ describe('refusals before any write', () => {
     expect((await run(file(1, { inventory_lots: lots }))).failedSheet).toBe('inventory_lots');
     expect(status.mock.calls).toEqual([['inventory_lots', 'error']]);
   });
+  it('rows the parser could not use are refused together with the rest', async () => {
+    db.rpc.check = [{ data: { total: 1, transactions: 0, lots: 1, unknown_types: [], rows: [{ sheet: 'inventory_lots', row: 4, field: 'qty', value: 'x', reason: 'invalid' }] } }];
+    const r = await run(file(1, { inventory_lots: lots, warehouses: [{ code: 'W1' }], rejected: [
+      { sheet: 'warehouses', row: 3, field: 'Warehouse Code', value: null, reason: 'blank' },
+      { sheet: 'inventory_transactions', row: 9, field: 'Transaction No', value: null, reason: 'blank' }] }));
+    refused('cancel');
+    expect(r.error!.split('\n').slice(1)).toEqual([
+      '• Warehouses แถว 3: Warehouse Code ว่าง', '• Transactions แถว 9: Transaction No ว่าง', '• Lot แถว 4: Quantity รูปแบบไม่ถูกต้อง (x)']);
+    expect(r.error).toContain('พบข้อมูลผิด 3 จุด');
+    expect(status.mock.calls).toEqual([['warehouses', 'error'], ['inventory_transactions', 'error'], ['inventory_lots', 'error']]);
+  });
+  it('a bad master row alone stops the import too', async () => {
+    const r = await run(file(0, { warehouses: [{ code: 'W1' }], rejected: [{ sheet: 'items', row: 5, field: 'Item Code', value: null, reason: 'blank' }] }));
+    expect(r).toMatchObject({ success: false, failedSheet: 'items' });
+    expect(db.calls).toEqual([]);
+  });
+  it('a bad row of a sheet that is switched off does not matter', async () => {
+    const data = file(1, { rejected: [{ sheet: 'items', row: 5, field: 'Item Code', value: null, reason: 'blank' }] });
+    expect(await run(data, 'replace', { ...all, items: false })).toEqual({ success: true });
+  });
+  it('the list stops at 100 rows', async () => {
+    const r = await run(file(0, { rejected: Array.from({ length: 130 }, (_, i) => ({ sheet: 'items' as const, row: i, field: 'Item Code', value: null, reason: 'blank' })) }));
+    expect(r.error!.split('\n')).toHaveLength(102);
+    expect(r.error).toContain('และอีก 30 จุด');
+  });
   it('somebody else is importing', async () => {
     db.rpc.begin = [{ error: { code: 'P0001', message: 'E_IMPORT_BUSY', details: 'สมชาย' } }];
     expect((await run(file(1))).error).toContain('สมชาย กำลังนำเข้าข้อมูล');

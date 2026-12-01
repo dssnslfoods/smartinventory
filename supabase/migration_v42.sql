@@ -38,7 +38,7 @@
 -- E_IMPORT_INCOMPLETE, E_IMPORT_INVALID.
 --
 -- Unchanged: every existing table, policy and function. An old browser tab
--- still imports the old way. Needs v35. Independent of v39 to v41.
+-- still imports the old way. Needs v35. Independent of v39 to v44.
 -- Apply before deploying the frontend that calls it.
 --
 -- Run in Supabase SQL Editor. Idempotent. All or nothing.

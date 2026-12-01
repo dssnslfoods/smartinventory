@@ -61,6 +61,7 @@ export function ImportPage() {
   );
   
   const [txnMode, setTxnMode] = useState<'replace' | 'append'>('append');
+  const [duplicatesAccepted, setDuplicatesAccepted] = useState(false);
   const [previewOpen, setPreviewOpen] = useState<Record<string, boolean>>({});
 
   /** Row indices (within parsedData[key]) the user has chosen to exclude from
@@ -111,6 +112,7 @@ export function ImportPage() {
   const processFile = async (f: File) => {
     setFile(f);
     setImportState(null);
+    setDuplicatesAccepted(false);
     setProgress({ step: 'Reading Excel...', detail: '', percent: 0, error: '', done: false });
     try {
       const state = await parseComprehensiveExcel(f, (step, detail, pct) => setProgress({ step, detail, percent: pct, error: '', done: false }));
@@ -132,7 +134,8 @@ export function ImportPage() {
       const init: any = {};
       for (const c of SHEET_CONFIG) {
         const n = importState.parsedData?.[c.key]?.length ?? 0;
-        if (includeSheets[c.key] && n > 0) init[c.key] = 'pending';
+        const rejected = importState.parsedData?.rejected?.some(r => r.sheet === c.key);
+        if (includeSheets[c.key] && (n > 0 || rejected)) init[c.key] = 'pending';
       }
       return init;
     });
@@ -193,6 +196,8 @@ export function ImportPage() {
     }
   };
 
+  const dup = importState?.txDuplicates ?? { identical: 0, conflicting: [] };
+  const needsDuplicateOk = includeSheets.inventory_transactions && dup.conflicting.length > 0 && !duplicatesAccepted;
   const hasAnySelection = Object.values(includeSheets).some(Boolean);
 
   return (
@@ -296,7 +301,8 @@ export function ImportPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {SHEET_CONFIG.map(c => {
                  const count = importState?.parsedData?.[c.key]?.length || 0;
-                 const isAvail = count > 0;
+                 const rejectedRows = importState?.parsedData?.rejected?.filter(r => r.sheet === c.key) ?? [];
+                 const isAvail = count > 0 || rejectedRows.length > 0;
                  const isEnabled = includeSheets[c.key];
                  return (
                    <div key={c.key} className={`border rounded-xl flex flex-col transition-all ${isAvail ? 'bg-card' : 'bg-muted/30 opacity-70'} overflow-hidden`}>
@@ -332,6 +338,35 @@ export function ImportPage() {
                          ) : (
                            <div className="mt-3 text-xs p-2 bg-green-50 text-green-800 border border-green-200 rounded">
                              💡 <strong>Upsert:</strong> อัปเดตข้อมูลที่มีอยู่แล้ว หรือสร้างขึั้นใหม่
+                           </div>
+                         )}
+
+                         {rejectedRows.length > 0 && (
+                           <div className="mt-3 text-xs p-2 bg-red-50 text-red-700 border border-red-200 rounded">
+                             ขาดข้อมูลสำคัญ {formatNumber(rejectedRows.length)} จุด (แถว {Array.from(new Set(rejectedRows.map(r => r.row))).slice(0, 10).join(', ')}
+                             {new Set(rejectedRows.map(r => r.row)).size > 10 && ' …'}) — กรุณาแก้ไฟล์ หรือปิด Sheet นี้ก่อนนำเข้า
+                           </div>
+                         )}
+
+                         {c.key === 'inventory_transactions' && (dup.identical > 0 || dup.conflicting.length > 0) && (
+                           <div data-testid="tx-duplicates" className="mt-3 text-xs p-2 bg-orange-50 text-orange-800 border border-orange-200 rounded space-y-1">
+                             {dup.identical > 0 && <p>แถวซ้ำที่เหมือนกันทุกคอลัมน์ {formatNumber(dup.identical)} แถว — บันทึกครั้งเดียว</p>}
+                             {dup.conflicting.length > 0 && (<>
+                               <p>
+                                 <strong>เลขที่ + สินค้า + บรรทัดซ้ำ แต่ข้อมูลต่างกัน {formatNumber(dup.conflicting.length)} แถว</strong>
+                                 {' '}(คนละคลัง {formatNumber(dup.conflicting.filter(d => d.otherWarehouse).length)} แถว) — ระบบเก็บเฉพาะแถวสุดท้าย แถวก่อนหน้าจะไม่ถูกบันทึก
+                               </p>
+                               <ul className="max-h-32 overflow-y-auto">
+                                 {dup.conflicting.slice(0, 100).map((d, i) => (
+                                   <li key={i}>• แถว {d.dropped} ไม่ถูกบันทึก (ใช้แถว {d.kept}): {String(d.trans_num)} / {d.item_code} / {String(d.doc_line_num)}</li>
+                                 ))}
+                                 {dup.conflicting.length > 100 && <li>และอีก {formatNumber(dup.conflicting.length - 100)} แถว</li>}
+                               </ul>
+                               <label className="flex items-center gap-2 font-medium">
+                                 <input type="checkbox" checked={duplicatesAccepted} onChange={e => setDuplicatesAccepted(e.target.checked)} />
+                                 รับทราบ ให้นำเข้าโดยไม่บันทึก {formatNumber(dup.conflicting.length)} แถวนี้
+                               </label>
+                             </>)}
                            </div>
                          )}
 
@@ -437,11 +472,13 @@ export function ImportPage() {
 
           <div className="card space-y-4">
              <h3 className="font-semibold text-sm">Step 4: ยืนยันและ Import</h3>
-             <button disabled={!importState || !hasAnySelection || importing} onClick={handleImport} className="btn btn-primary w-full py-3 text-base justify-center">
+             <button disabled={!importState || !hasAnySelection || importing || needsDuplicateOk} onClick={handleImport} className="btn btn-primary w-full py-3 text-base justify-center">
                <Upload size={18} className="mr-2" /> 
                {importing ? 'กำลัง Import เข้าสู่ระบบ...' : (!importState ? 'กรุณาอัปโหลดไฟล์ Excel' : (hasAnySelection ? 'เริ่ม Import (Execute in Relational Order)' : 'ยังไม่เลือกข้อมูล'))}
              </button>
              
+             {needsDuplicateOk && <p className="text-xs text-orange-800">กรุณาตรวจแถวซ้ำใน Transactions และกดรับทราบก่อนเริ่ม Import</p>}
+
              {(importing || progress.step) && (
                <div className="p-4 rounded-xl border bg-muted/20">
                  <div className="flex justify-between text-xs font-medium mb-2"><span>{progress.step}</span><span className="text-primary">{Math.round(progress.percent)}%</span></div>

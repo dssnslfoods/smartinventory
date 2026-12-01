@@ -8,18 +8,18 @@ const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const TABLES = /\/rest\/v1\/(inventory_lots|inventory_transactions|stock_thresholds|items|item_groups|warehouses|import_logs|system_config|rpc\/fn_import_\w+)(\?|$)/;
 const OK = { total: 0, transactions: 0, lots: 0, unknown_types: [], rows: [] };
 
-function workbook() {
+function workbook(extraTx: unknown[][] = []) {
   const wb = XLSX.utils.book_new();
   const add = (n: string, rows: unknown[][]) => XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), n);
   add('Warehouses', [['Warehouse Code', 'Warehouse Name'], ['W1', 'Main']]);
   add('Transactions', [['Transaction No', 'Date', 'Tx Type', 'Warehouse', 'Line Num', 'Item Code', 'In Qty', 'Out Qty', 'Total Amount', 'Direction'],
-    [1, '2026-03-01', 20, 'W1', 0, 'I1', 5, 0, 50, 'In'], [2, '2026-03-01', null, '', 0, 'I1', 'abc', 0, 50, 'In']]);
+    [1, '2026-03-01', 20, 'W1', 0, 'I1', 5, 0, 50, 'In'], [2, '2026-03-01', null, '', 0, 'I1', 'abc', 0, 50, 'In'], ...extraTx]);
   add('Lots', [['Item Code', 'Warehouse', 'BatchNum', 'Quantity', 'Total Amount', 'ToDate'], ['I1', 'W1', 'B1', 5, 50, '2026-03-31']]);
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }) as Buffer;
 }
 
 type Reply = { status?: number; json?: unknown; abort?: boolean };
-async function open(browser: Browser, rpc: Record<string, Reply[]>) {
+async function open(browser: Browser, rpc: Record<string, Reply[]>, extraTx: unknown[][] = []) {
   const ctx = await browser.newContext();
   await ctx.route(/supabase\.(co|in)|ipify/, r => r.abort());
   const page = await ctx.newPage();
@@ -42,10 +42,11 @@ async function open(browser: Browser, rpc: Record<string, Reply[]>) {
   await page.locator('button[type=submit]').first().click();
   await page.waitForURL(u => !u.pathname.startsWith('/login'));
   await page.goto('/admin/import');
-  await page.locator('input[type=file]').setInputFiles({ name: 'f.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: workbook() });
+  await page.locator('input[type=file]').setInputFiles({ name: 'f.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: workbook(extraTx) });
   await page.getByRole('button', { name: 'Replace All' }).click();
-  await page.getByRole('button', { name: /เริ่ม Import/ }).click();
-  return { page, calls, names: () => calls.map(c => c.name) };
+  const start = page.getByRole('button', { name: /เริ่ม Import/ });
+  if (extraTx.length === 0) await start.click();
+  return { page, calls, start, names: () => calls.map(c => c.name) };
 }
 
 test('bad rows stop the import before anything is written', async ({ browser }) => {
@@ -84,4 +85,25 @@ test('a gateway timeout that did not save says so', async ({ browser }) => {
   const { page } = await open(browser, { commit: [{ status: 504, json: { message: 'upstream request timeout' } }] });
   await expect(page.getByRole('alert')).toContainText('ยังไม่มี Transactions หรือ Lot ถูกลบหรือบันทึก');
   await expect(page.getByText('ค้าง/พลาด — ยังไม่บันทึก')).toHaveCount(2);
+});
+
+test('a row without a key is listed before anything is written', async ({ browser }) => {
+  const { page, start, names } = await open(browser, {}, [[null, '2026-03-01', 20, 'W1', 0, 'I1', 5, 0, 50, 'In']]);
+  await expect(page.getByText('ขาดข้อมูลสำคัญ 1 จุด (แถว 4')).toBeVisible();
+  await start.click();
+  await expect(page.getByRole('alert')).toContainText('Transactions แถว 4: Transaction No ว่าง');
+  await expect.poll(names).toEqual(['begin', 'stage', 'stage', 'check', 'cancel', 'import_logs']);
+});
+
+test('repeated transactions that differ must be accepted first', async ({ browser }) => {
+  const { page, start, names } = await open(browser, {}, [[1, '2026-03-01', 67, 'W2', 0, 'I1', 0, 5, 50, 'Out']]);
+  const box = page.getByTestId('tx-duplicates');
+  await expect(box).toContainText('ข้อมูลต่างกัน 1 แถว');
+  await expect(box).toContainText('คนละคลัง 1 แถว');
+  await expect(box).toContainText('แถว 2 ไม่ถูกบันทึก (ใช้แถว 4): 1 / I1 / 0');
+  await expect(start).toBeDisabled();
+  expect(names()).toEqual([]);
+  await box.getByRole('checkbox').check();
+  await start.click();
+  await expect(page.getByText('✅ Import สำเร็จ')).toBeVisible();
 });

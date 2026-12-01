@@ -32,9 +32,30 @@ export interface ParsedData {
   stock_thresholds: any[];
   inventory_transactions: any[];
   inventory_lots: any[];
+  /** Rows that lack a key field. They are in none of the lists above; importing
+   *  their sheet is refused, so no row of a file is left out silently. */
+  rejected?: BadRow[];
+}
+
+export interface BadRow {
+  sheet: SheetConfigKey;
+  row: number | null;   // Excel row
+  field: string;
+  value: string | null;
+  reason: string;
+}
+
+/** Transactions that share Transaction No + Item Code + Line Num. The table holds
+ *  one row per key, so the last one in the file is kept. */
+export interface TxDuplicates {
+  /** Repeats equal in every column: nothing is lost. */
+  identical: number;
+  /** Repeats that differ from the row kept: their content is not imported. */
+  conflicting: { trans_num: unknown; item_code: string; doc_line_num: unknown; kept: number; dropped: number; otherWarehouse: boolean }[];
 }
 
 export interface ImportState {
+  txDuplicates: TxDuplicates;
   parsedData: ParsedData | null;
   sheetFound: Record<SheetConfigKey, boolean>;
   txDateMin: string;
@@ -63,8 +84,8 @@ const getVal = (row: Record<string, unknown>, keys: string[]): unknown => {
  * - For styled sheets, skips the description row that sits directly under
  *   the header.
  *
- * Returns an array of records keyed by the cleaned header text. Records
- * whose first column is empty are skipped (defensive — trailing blank rows).
+ * Returns an array of records keyed by the cleaned header text. Only rows with
+ * no content at all are skipped; the caller reports rows that lack a key field.
  */
 function parseSheet(
   wb: XLSX.WorkBook,
@@ -87,7 +108,7 @@ function parseSheet(
   const range = XLSX.utils.decode_range(sheet['!ref'] ?? 'A1');
   XLSX.utils.sheet_to_json<unknown[]>(sheet, { header: 1, raw: true, blankrows: true })
     .forEach((row, i) => {
-      if (!row.some(c => c != null)) return;
+      if (isBlank(row)) return;
       rows.push(row);
       excelRow.push(range.s.r + i + 1);
     });
@@ -140,8 +161,6 @@ function parseSheet(
   for (let r = dataStart; r < rows.length; r++) {
     const row = rows[r];
     if (!row) continue;
-    // skip rows where the first column is empty (trailing junk)
-    if (row[0] == null || String(row[0]).trim() === '') continue;
     const obj: Record<string, unknown> = {};
     for (let c = 0; c < headers.length; c++) {
       obj[headers[c]] = row[c];
@@ -162,6 +181,9 @@ function getPositional(row: Record<string, unknown>, idx1Based: number): unknown
   if (!arr) return undefined;
   return arr[idx1Based - 1];
 }
+
+const isBlank = (v: unknown): boolean =>
+  Array.isArray(v) ? !v.some(c => !isBlank(c)) : v == null || String(v).trim() === '';
 
 /** A number cell. Blank is 0; text that is not a number is kept as text, so the
  *  database reports it with its row instead of storing NULL. */
@@ -223,12 +245,22 @@ export const parseComprehensiveExcel = async (
           return s.split('T')[0].split(' ')[0] || null;
         };
 
+        // True when every key field is there; otherwise the row is reported.
+        const rejected: BadRow[] = [];
+        const hasKeys = (sheet: SheetConfigKey, row: Record<string, unknown>, keys: Record<string, unknown>): boolean => {
+          const missing = Object.keys(keys).filter(k => isBlank(keys[k]));
+          for (const field of missing) {
+            rejected.push({ sheet, row: (row.__excelRow as number) ?? null, field, value: null, reason: 'blank' });
+          }
+          return missing.length === 0;
+        };
+
         const warehouses = parseSheet(wb,
           ['Warehouses', 'คลังสินค้า'],
           ['Warehouse Code', 'Code'],
         ).map(row => {
           const code = getVal(row, ['Warehouse Code', 'Code']);
-          if (!code) return null;
+          if (!hasKeys('warehouses', row, { 'Warehouse Code': code })) return null;
           return {
             code: String(code).trim(),
             whs_name: String(getVal(row, ['Warehouse Name', 'Name']) ?? code).trim(),
@@ -243,7 +275,7 @@ export const parseComprehensiveExcel = async (
           ['Group Code', 'Code'],
         ).map(row => {
           const code = getVal(row, ['Group Code', 'Code']);
-          if (!code) return null;
+          if (!hasKeys('item_groups', row, { 'Group Code': code })) return null;
           return {
             group_code: Number(code),
             group_name: String(getVal(row, ['Group Name', 'Name']) ?? code).trim(),
@@ -259,7 +291,7 @@ export const parseComprehensiveExcel = async (
           ['Item Code', 'ItemCode'],
         ).map(row => {
           const code = getVal(row, ['Item Code', 'ItemCode']);
-          if (!code) return null;
+          if (!hasKeys('items', row, { 'Item Code': code })) return null;
           // FS Category lives at named column "Category" / "FS Category" if present,
           // otherwise in the original NSL file at the 9th column (col 8 is intentionally blank).
           const fsCatNamed = getVal(row, ['FS Category', 'Category', 'fs_category']);
@@ -285,7 +317,6 @@ export const parseComprehensiveExcel = async (
         ).map(row => {
           const item_code = getVal(row, ['Item Code']);
           const warehouse = getVal(row, ['Warehouse Code', 'Warehouse']);
-          if (!item_code || !warehouse) return null;
           // Skip rows with no thresholds set — handles null AND empty string AND zero.
           // (The master file has 37k threshold rows with empty values; importing them all
           // wastes ~70 round trips and pollutes the table with zeros.)
@@ -296,6 +327,7 @@ export const parseComprehensiveExcel = async (
           const ropN = rop == null || rop === '' ? 0 : Number(rop);
           const maxN = max == null || max === '' ? null : Number(max);
           if (!minN && !ropN && maxN == null) return null;
+          if (!hasKeys('stock_thresholds', row, { 'Item Code': item_code, 'Warehouse Code': warehouse })) return null;
           return {
             item_code:     String(item_code).trim(),
             warehouse:     String(warehouse).trim(),
@@ -311,7 +343,7 @@ export const parseComprehensiveExcel = async (
         ).map(row => {
           const transNum = getVal(row, ['Transaction No', 'TransNum']);
           const itemCode = getVal(row, ['Item Code', 'ItemCode']);
-          if (!transNum || !itemCode) return null;
+          if (!hasKeys('inventory_transactions', row, { 'Transaction No': transNum, 'Item Code': itemCode })) return null;
           return {
             _row: row.__excelRow,
             trans_num: numCell(transNum),
@@ -332,18 +364,26 @@ export const parseComprehensiveExcel = async (
           };
         }).filter(Boolean) as any[];
 
-        // Dedupe by the unique key (trans_num, item_code, doc_line_num) — keep last.
-        // The master file can contain duplicate rows for the same line which would
-        // crash an atomic batch insert; doing it in memory keeps the import going.
+        // One row per unique key (trans_num, item_code, doc_line_num) — keep last.
+        // SAP exports repeat keys, so a repeat is not refused, but the page shows
+        // the ones whose content differs and asks before importing.
         const txnDedupMap = new Map<string, any>();
-        let txnDupCount = 0;
+        const txDuplicates: TxDuplicates = { identical: 0, conflicting: [] };
+        const earlier: [string, any][] = [];
         for (const t of inventory_transactions_raw) {
           const k = `${t.trans_num}|${t.item_code}|${t.doc_line_num}`;
-          if (txnDedupMap.has(k)) txnDupCount++;
+          if (txnDedupMap.has(k)) earlier.push([k, txnDedupMap.get(k)]);
           txnDedupMap.set(k, t);
         }
-        if (txnDupCount > 0) {
-          console.warn(`[transactions] deduped ${txnDupCount} duplicate rows on (trans_num,item_code,doc_line_num)`);
+        for (const [k, t] of earlier) {
+          const kept = txnDedupMap.get(k);
+          if (Object.keys(t).every(f => f === '_row' || t[f] === kept[f])) txDuplicates.identical++;
+          else {
+            txDuplicates.conflicting.push({
+              trans_num: t.trans_num, item_code: t.item_code, doc_line_num: t.doc_line_num,
+              kept: kept._row, dropped: t._row, otherWarehouse: t.warehouse !== kept.warehouse,
+            });
+          }
         }
         const inventory_transactions = Array.from(txnDedupMap.values());
 
@@ -356,7 +396,7 @@ export const parseComprehensiveExcel = async (
         ).map(row => {
           const itemCode = getVal(row, ['Item Code', 'ItemCode']);
           const warehouse = getVal(row, ['Warehouse', 'Warehouse Code', 'WhsCode']);
-          if (!itemCode || !warehouse) return null;
+          if (!hasKeys('inventory_lots', row, { 'Item Code': itemCode, 'Warehouse': warehouse })) return null;
 
           const qty = numCell(getVal(row, ['Quantity', 'Qty', 'OnHand']));
           const amount = numCell(getVal(row, ['Total Amount', 'Amount', 'Value']));
@@ -404,17 +444,18 @@ export const parseComprehensiveExcel = async (
           lotSnapshotDate = [...counts.entries()].sort((a,b) => b[1] - a[1])[0]?.[0] ?? '';
         }
 
-        const parsedData = { warehouses, item_groups, items, stock_thresholds, inventory_transactions, inventory_lots };
+        const parsedData = { warehouses, item_groups, items, stock_thresholds, inventory_transactions, inventory_lots, rejected };
+        const hasRejected = (k: SheetConfigKey) => rejected.some(r => r.sheet === k);
         const sheetFound = {
-          warehouses: warehouses.length > 0,
-          item_groups: item_groups.length > 0,
-          items: items.length > 0,
-          stock_thresholds: stock_thresholds.length > 0,
-          inventory_transactions: inventory_transactions.length > 0,
-          inventory_lots: inventory_lots.length > 0,
+          warehouses: warehouses.length > 0 || hasRejected('warehouses'),
+          item_groups: item_groups.length > 0 || hasRejected('item_groups'),
+          items: items.length > 0 || hasRejected('items'),
+          stock_thresholds: stock_thresholds.length > 0 || hasRejected('stock_thresholds'),
+          inventory_transactions: inventory_transactions.length > 0 || hasRejected('inventory_transactions'),
+          inventory_lots: inventory_lots.length > 0 || hasRejected('inventory_lots'),
         };
 
-        resolve({ parsedData, sheetFound, txDateMin, txDateMax, lotSnapshotDate });
+        resolve({ parsedData, sheetFound, txDuplicates, txDateMin, txDateMax, lotSnapshotDate });
       } catch (err) {
         reject(err);
       }
@@ -482,11 +523,14 @@ interface ImportProblems {
   transactions: number;
   lots: number;
   unknown_types: number[];
-  rows: { sheet: StagedSheet; row: number | null; field: string; value: string | null; reason: string }[];
+  rows: BadRow[];
 }
 interface RpcError { code?: string; message?: string; details?: string | null }
 
-const SHEET_NAMES: Record<StagedSheet, string> = { inventory_transactions: 'Transactions', inventory_lots: 'Lot' };
+const SHEET_NAMES: Record<SheetConfigKey, string> = {
+  warehouses: 'Warehouses', item_groups: 'Item Groups', items: 'Items', stock_thresholds: 'Thresholds',
+  inventory_transactions: 'Transactions', inventory_lots: 'Lot',
+};
 const FIELD_NAMES: Record<string, string> = {
   trans_num: 'Transaction No', doc_date: 'Date', trans_type: 'Tx Type', warehouse: 'Warehouse', doc_line_num: 'Line Num',
   item_code: 'Item Code', in_qty: 'In Qty', out_qty: 'Out Qty', amount: 'Total Amount', direction: 'Direction',
@@ -497,6 +541,7 @@ const REASONS: Record<string, string> = {
 };
 
 const NOTHING_SAVED = 'ยังไม่มี Transactions หรือ Lot ถูกลบหรือบันทึก';
+const SHOWN_ROWS = 100;
 
 function problemsMessage(p: ImportProblems): string {
   const lines = p.rows.map(r => `• ${SHEET_NAMES[r.sheet]} แถว ${r.row ?? '?'}: ${FIELD_NAMES[r.field] ?? r.field} `
@@ -710,6 +755,7 @@ export const executeComprehensiveImport = async (
       inventory_transactions: includeSheets.inventory_transactions ? data.inventory_transactions : [],
       inventory_lots: includeSheets.inventory_lots ? data.inventory_lots : [],
     };
+    let checked: ImportProblems = { total: 0, transactions: 0, lots: 0, unknown_types: [], rows: [] };
     const stagedKeys = STAGED.filter(k => staged[k].length > 0);
 
     // ── 1. Upload and check before the first write of any kind ──
@@ -724,11 +770,20 @@ export const executeComprehensiveImport = async (
       onProgress('กำลังตรวจสอบข้อมูลทั้งไฟล์...', 'ยังไม่มีข้อมูลใดถูกเปลี่ยน', 47);
       const { data: problems, error } = await supabase.rpc('fn_import_check', { p_id: id });
       if (error) throw new Error(`${importErrorMessage(error)} — ${NOTHING_SAVED}`);
-      if (problems.total > 0) {
-        current = stagedKeys.filter(k => (k === 'inventory_transactions' ? problems.transactions : problems.lots) > 0);
-        throw new Error(problemsMessage(problems));
-      }
+      checked = problems;
       current = [];
+    }
+    // Rows the parser could not use are refused with the rest, in one list.
+    const rejected = (data.rejected ?? []).filter(r => includeSheets[r.sheet]);
+    if (checked.total + rejected.length > 0) {
+      const bad = new Set<SheetConfigKey>(rejected.map(r => r.sheet));
+      if (checked.transactions > 0) bad.add('inventory_transactions');
+      if (checked.lots > 0) bad.add('inventory_lots');
+      current = (Object.keys(SHEET_NAMES) as SheetConfigKey[]).filter(k => bad.has(k));
+      throw new Error(problemsMessage({
+        ...checked, total: checked.total + rejected.length,
+        rows: [...rejected, ...checked.rows].slice(0, SHOWN_ROWS),
+      }));
     }
 
     // ── 2. Master sheets, in STRICT FOREIGN KEY ORDER ──

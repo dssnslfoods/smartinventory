@@ -1550,7 +1550,7 @@ Tests: inventory 4250 and 5140 passed; Fish 601; 108 Vitest; 25 Playwright.
 
 ## All-or-nothing import — 2026-12-01
 
-`supabase/migration_v42.sql` (needs v35; independent of v39 to v41). Not applied yet.
+`supabase/migration_v42.sql` (needs v35; independent of v39 to v44). Not applied yet.
 Apply it before deploying the frontend, which needs it to import.
 
 - Transactions and lots are uploaded to a staging table, checked as a whole, and written by
@@ -1566,13 +1566,24 @@ Apply it before deploying the frontend, which needs it to import.
   on commit and cancel, abandoned ones after 24 hours
 - Check and commit have their own 300 s statement timeout
 
+No row is left out silently:
+
+- A row without its key (Transaction No or Item Code; lot Item Code or Warehouse; the code of
+  a master sheet; a threshold's Item or Warehouse) is listed with its Excel row and refuses
+  the import, master sheets included. A blank first column alone no longer drops a row. Only
+  rows with no content, and threshold rows that set no threshold, are skipped
+- Transactions that repeat Transaction No + Item Code + Line Num are not refused as lots are:
+  NSL's master file is known to repeat keys. The last one is still kept, but the page counts
+  the repeats, names the ones whose content differs (and how many are for another warehouse),
+  and does not start until the user accepts
+
 Files are read more strictly. Refused now: a lot repeated in the file (before, its whole
 batch was dropped and the import reported success); a date typed as text that is not
-year-first, such as 03/04/2026; a blank Tx Type (it became 0, Opening); text in a number
+year-first with separators, such as 03/04/2026 or 20260331; a blank Tx Type (it became 0, Opening); text in a number
 column (it became empty); a ToDate missing on some lot rows only.
 
 An old browser tab still imports the old way until it is reloaded.
 
-Tests: inventory 4582 and 5472 passed; Fish 601; 81 Vitest; 23 Playwright. With 288,715
+Tests: inventory 4706 and 5596 passed; Fish 601; 157 Vitest; 32 Playwright. With 288,715
 rows on a local Postgres 17: check 0.8 s, commit 1.2 s for an unchanged file and 7.6 s when
 every row differs.
