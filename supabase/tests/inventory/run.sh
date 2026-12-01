@@ -157,6 +157,34 @@ P -f "$ROOT/supabase/migration_v41.sql"
 P -f "$ROOT/supabase/migration_v41.sql"
 P -f "$HERE/v41_transaction_types.sql" >/dev/null
 
+# v43, v44: settings per company, and the values a form must not store.
+P -c "ALTER TABLE items ADD COLUMN expire_date DATE;
+  CREATE TABLE app_settings (company_id UUID, key TEXT, value JSONB, PRIMARY KEY (company_id, key))"
+# As production has it: the v20 function on the v8 trigger.
+sed -n '/^CREATE OR REPLACE FUNCTION public.fn_auto_expire_date/,/^\$\$;/p' "$ROOT/supabase/migration_v20.sql" | P
+P -c "CREATE TRIGGER trg_auto_expire_date BEFORE INSERT OR UPDATE OF expire_date, group_code ON items FOR EACH ROW EXECUTE FUNCTION fn_auto_expire_date()"
+if P -f "$ROOT/supabase/migration_v44.sql" >/dev/null 2>&1; then G=false; else G=true; fi
+P -c "SELECT t_eq('v44 refuses to run before v43', $G, true)" >/dev/null
+P -f "$ROOT/supabase/migration_v43.sql"
+P -f "$ROOT/supabase/migration_v43.sql"
+P -v stage=43 -f "$HERE/v43_settings.sql" >/dev/null
+# Until v44 the live frontend's key still works.
+P -c "SELECT t_eq('v43 keeps the old key', t_run('a_admin', 'INSERT INTO system_config (key, value) VALUES (''ai_provider'',''x'') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value'), 1)" >/dev/null
+P -f "$HERE/v37_clear_names.sql" >/dev/null
+P -f "$ROOT/supabase/migration_v44.sql"
+P -f "$ROOT/supabase/migration_v44.sql"
+P -f "$ROOT/supabase/migration_v43.sql"  # in either order again
+P -v stage=44 -f "$HERE/v43_settings.sql" >/dev/null
+P -f "$HERE/v44_settings.sql" >/dev/null
+P -f "$HERE/v37_clear_names.sql" >/dev/null
+# The documented rollbacks, then both go back on.
+P -c "DELETE FROM system_config"
+sed -n 's/^--   //p' "$ROOT/supabase/migration_v44.sql" | sed -n '/^BEGIN;/,/^COMMIT;/p' | P
+sed -n 's/^--   //p' "$ROOT/supabase/migration_v43.sql" | sed -n '/^BEGIN;/,/^COMMIT;/p' | P
+P -c "SELECT t_eq('v43 and v44 rollback', (SELECT string_agg(pg_get_constraintdef(oid), '' ORDER BY contype) FROM pg_constraint WHERE conrelid = 'system_config'::regclass AND contype IN ('p','u','c')), 'PRIMARY KEY (key)')" >/dev/null
+P -f "$ROOT/supabase/migration_v43.sql"
+P -f "$ROOT/supabase/migration_v44.sql"
+
 P -c "SELECT n, name, detail FROM t_results WHERE NOT ok ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")
 echo "v37 $V37_ORDER v36 + v38: $SUMMARY"

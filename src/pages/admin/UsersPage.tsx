@@ -3,6 +3,7 @@ import { Search, Loader2, Users, Save, X, UserPlus, KeyRound, AlertTriangle, Use
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, invokeAdminUsers } from '@/lib/supabase';
 import { cn, formatDateTime } from '@/utils/format';
+import { saveErrorMessage } from '@/lib/errors';
 import { useAuthStore } from '@/stores/authStore';
 import type { UserProfile, UserRole } from '@/types/auth';
 import { ROLE_LABELS, ROLE_COLORS } from '@/types/auth';
@@ -46,6 +47,7 @@ function UserRow({
   const [role, setRole] = useState<UserRole>(user.role);
   const [active, setActive] = useState(user.is_active);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [showReset, setShowReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -58,6 +60,7 @@ function UserRow({
 
   const handleSave = async () => {
     setSaving(true);
+    setSaveError('');
     try {
       await invokeAdminUsers({
         action: 'update-profile',
@@ -67,6 +70,8 @@ function UserRow({
       });
       onSaved();
       setEditing(false);
+    } catch (e) {
+      setSaveError(`บันทึกไม่สำเร็จ: ${saveErrorMessage(e)}`);
     } finally {
       setSaving(false);
     }
@@ -162,12 +167,13 @@ function UserRow({
               {saving ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
             </button>
             <button
-              onClick={() => { setRole(user.role); setActive(user.is_active); setEditing(false); }}
+              onClick={() => { setRole(user.role); setActive(user.is_active); setSaveError(''); setEditing(false); }}
               className="p-1.5 rounded-lg border"
               style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}
             >
               <X size={14} />
             </button>
+            {saveError && <span role="alert" className="text-xs text-red-500 max-w-[220px]">{saveError}</span>}
           </div>
         ) : (
           <div className="flex gap-2">

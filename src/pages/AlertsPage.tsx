@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { AlertTriangle, Bell, Download, Plus, Trash2, Save, Package, Layers, Clock } from 'lucide-react';
-import { useStockAlerts, useThresholds, useLotDetail, useLatestLotSnapshot } from '@/hooks/useSupabaseQuery';
+import { useStockAlerts, useThresholds, useLotDetail, useLatestLotSnapshot, useCompanyWarehouses } from '@/hooks/useSupabaseQuery';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
 import { tableWriteErrorMessage } from '@/lib/errors';
 import { formatNumber, formatCompact, formatDate, getStockStatusColor, getStockStatusLabel } from '@/utils/format';
-import { WAREHOUSES } from '@/types/database';
+import { PERMISSIONS } from '@/types/auth';
+import { thresholdError as checkThreshold } from '@/lib/formRules';
 import { exportToExcel } from '@/utils/export';
 import { useQueryClient } from '@tanstack/react-query';
 import { PageHeader } from '@/components/PageHeader';
@@ -16,6 +17,8 @@ type AlertTab = 'low_stock' | 'expiring_lots';
 export function AlertsPage() {
   const { data: alerts, isLoading } = useStockAlerts();
   const { data: thresholds } = useThresholds();
+  const warehouses = useCompanyWarehouses();
+  const canEdit = useAuthStore(s => s.hasPermission(PERMISSIONS.ACTION_THRESHOLDS_EDIT));
   const queryClient = useQueryClient();
   const [showThresholdForm, setShowThresholdForm] = useState(false);
   const [filterStatus, setFilterStatus] = useState('');
@@ -71,7 +74,11 @@ export function AlertsPage() {
     .reduce((s, a) => s + Number((a as any).stock_value ?? 0), 0);
 
   const handleSaveThreshold = async () => {
-    if (!newItemCode || !newWarehouse) return;
+    const invalid = checkThreshold({ itemCode: newItemCode, warehouse: newWarehouse, min: newMinLevel, reorder: newReorderPoint, max: newMaxLevel });
+    if (invalid) {
+      setThresholdError(invalid);
+      return;
+    }
     // Thresholds are keyed per company (migration_v20); send company_id so
     // the conflict target and the row agree on which company is meant.
     const companyId = useAuthStore.getState().profile?.company_id;
@@ -84,7 +91,7 @@ export function AlertsPage() {
     try {
       const { error } = await supabase.from('stock_thresholds').upsert({
         company_id: companyId,
-        item_code: newItemCode,
+        item_code: newItemCode.trim(),
         warehouse: newWarehouse,
         min_level: Number(newMinLevel) || 0,
         reorder_point: Number(newReorderPoint) || 0,
@@ -109,6 +116,7 @@ export function AlertsPage() {
   };
 
   const handleDeleteThreshold = async (itemCode: string, warehouse: string) => {
+    if (!window.confirm(`ลบเกณฑ์ของ ${itemCode} คลัง ${warehouse} หรือไม่?`)) return;
     setThresholdError('');
     const companyId = useAuthStore.getState().profile?.company_id;
     if (!companyId) {
@@ -275,9 +283,9 @@ export function AlertsPage() {
             <option value="overstock">Overstock</option>
           </select>
 
-          <button onClick={() => setShowThresholdForm(!showThresholdForm)} className="btn btn-primary">
+          {canEdit && (<button onClick={() => { setThresholdError(''); setShowThresholdForm(!showThresholdForm); }} className="btn btn-primary">
             <Plus size={16} /> Set Threshold
-          </button>
+          </button>)}
 
           <button onClick={handleExport} className="btn btn-secondary ml-auto">
             <Download size={16} /> Export
@@ -291,30 +299,30 @@ export function AlertsPage() {
         )}
 
         {/* Add Threshold Form */}
-        {showThresholdForm && (
+        {canEdit && showThresholdForm && (
           <div className="mt-4 p-4 rounded-lg grid grid-cols-1 md:grid-cols-6 gap-3 items-end" style={{ backgroundColor: 'var(--bg-alt)' }}>
             <div>
               <label className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Item Code</label>
-              <input value={newItemCode} onChange={(e) => setNewItemCode(e.target.value)} className="input mt-1" placeholder="e.g. F10100002" />
+              <input value={newItemCode} onChange={(e) => setNewItemCode(e.target.value)} aria-label="Item Code" className="input mt-1" placeholder="e.g. F10100002" />
             </div>
             <div>
               <label className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Warehouse</label>
-              <select value={newWarehouse} onChange={(e) => setNewWarehouse(e.target.value)} className="select w-full mt-1">
+              <select value={newWarehouse} onChange={(e) => setNewWarehouse(e.target.value)} aria-label="Warehouse" className="select w-full mt-1">
                 <option value="">Select...</option>
-                {WAREHOUSES.map(w => <option key={w.code} value={w.code}>{w.code}</option>)}
+                {warehouses.map(w => <option key={w.code} value={w.code}>{w.code}</option>)}
               </select>
             </div>
             <div>
               <label className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Min Level</label>
-              <input type="number" value={newMinLevel} onChange={(e) => setNewMinLevel(e.target.value)} className="input mt-1" />
+              <input type="number" min="0" value={newMinLevel} onChange={(e) => setNewMinLevel(e.target.value)} className="input mt-1" />
             </div>
             <div>
               <label className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Reorder Point</label>
-              <input type="number" value={newReorderPoint} onChange={(e) => setNewReorderPoint(e.target.value)} className="input mt-1" />
+              <input type="number" min="0" value={newReorderPoint} onChange={(e) => setNewReorderPoint(e.target.value)} className="input mt-1" />
             </div>
             <div>
               <label className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>Max Level</label>
-              <input type="number" value={newMaxLevel} onChange={(e) => setNewMaxLevel(e.target.value)} className="input mt-1" placeholder="Optional" />
+              <input type="number" min="0" value={newMaxLevel} onChange={(e) => setNewMaxLevel(e.target.value)} className="input mt-1" placeholder="Optional" />
             </div>
             <div>
               <button onClick={handleSaveThreshold} disabled={saving} className="btn btn-primary w-full">
@@ -375,13 +383,13 @@ export function AlertsPage() {
                       )}
                     </td>
                     <td>
-                      <button
+                      {canEdit && <button
                         onClick={() => handleDeleteThreshold(alert.item_code, alert.warehouse)}
                         className="p-1 rounded hover:bg-red-50 text-red-400 hover:text-red-600"
                         title="Remove threshold"
                       >
                         <Trash2 size={14} />
-                      </button>
+                      </button>}
                     </td>
                   </tr>
                 ))}
@@ -417,6 +425,7 @@ function ExpiringLotsView({
   onExport: () => void;
   snapshotDate?: string;
 }) {
+  const warehouses = useCompanyWarehouses();
   const bucketColor = (d: number | null) =>
     d == null     ? '#94a3b8' :
     d < 0         ? '#7f1d1d' :
@@ -483,7 +492,7 @@ function ExpiringLotsView({
           </div>
           <select className="select" value={warehouse} onChange={e => onWarehouseChange(e.target.value)}>
             <option value="">All Warehouses</option>
-            {WAREHOUSES.map(w => <option key={w.code} value={w.code}>{w.code}</option>)}
+            {warehouses.map(w => <option key={w.code} value={w.code}>{w.code}</option>)}
           </select>
           <button onClick={onExport} className="btn btn-secondary ml-auto" disabled={lots.length === 0}>
             <Download size={16} /> Export

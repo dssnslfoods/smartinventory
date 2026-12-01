@@ -1471,3 +1471,26 @@ production 2026-11-30; the frontend was deployed the same day.
 - The importer's unknown Tx Type message now says to ask a super_admin
 
 Tests: inventory 2922 and 3812 passed; Fish 601; 54 Vitest; 16 Playwright.
+
+## Form checks, visible save errors, settings per company — 2026-12-01
+
+`supabase/migration_v43.sql` and `supabase/migration_v44.sql` (need v39). Not applied yet.
+Order: apply v43, deploy the frontend, apply v44. The frontend that is live works with
+v43; the new one needs it to save Settings. After v44, an old browser tab cannot save
+Settings until it is reloaded.
+
+- A refused save is shown, and the form stays open, on Role Permissions, both Users
+  pages, Companies, Features and Modules. Before, nothing was shown
+- Switching a company off, all features off, and removing a threshold ask first
+- Low Stock Alerts lists the company's own warehouses from the database, refuses negative
+  or contradicting levels, says what is missing, and hides its buttons from roles that may
+  not edit thresholds
+- Shelf life takes whole days from 1 to 36500, per group and global, and the global save
+  confirms. v43 also stops a bad stored value from failing every item write
+- A duplicate species, customer or company slug is named; a new slug takes a-z, 0-9 and
+  hyphens. An allocation is held at most 8760 hours
+- system_config: one row per company and key (v43 adds the key, v44 makes it the primary
+  key and points clear_all_data at it), so a second company can save Settings
+- Never re-run v8 or v20 after v43, nor v15, v37 or v39 after v44
+
+Tests: inventory 4250 and 5140 passed; Fish 601; 108 Vitest; 25 Playwright.

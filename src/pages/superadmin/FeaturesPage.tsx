@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/format';
+import { saveErrorMessage } from '@/lib/errors';
 import { ToggleLeft, ToggleRight, Building2, Loader2, CheckCircle2, XCircle } from 'lucide-react';
 import type { Company, CompanyFeature } from '@/types/auth';
 import { FEATURE_GROUPS, PERMISSION_LABELS } from '@/types/auth';
@@ -42,6 +43,7 @@ export default function FeaturesPage() {
   const { data: companies = [], isLoading: loadingCompanies } = useCompanies();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toggling, setToggling] = useState<string | null>(null); // key being toggled
+  const [error, setError] = useState('');
 
   const selected = companies.find(c => c.id === selectedId) ?? null;
   const { data: features = [], isLoading: loadingFeatures } = useCompanyFeatures(selectedId);
@@ -59,45 +61,30 @@ export default function FeaturesPage() {
 
   const totalCount = FEATURE_GROUPS.reduce((s, g) => s + g.keys.length, 0);
 
-  const toggle = async (key: string) => {
+  const write = async (busyKey: string, keys: string[], on: boolean) => {
     if (!selectedId || toggling) return;
-    setToggling(key);
-    const current = isEnabled(key);
+    setToggling(busyKey);
+    setError('');
     try {
-      await supabase
-        .from('company_features')
-        .upsert(
-          { company_id: selectedId, feature_key: key, is_enabled: !current, updated_by: user?.id },
-          { onConflict: 'company_id,feature_key' }
-        );
+      const { error: e } = await supabase.from('company_features').upsert(
+        keys.map(key => ({ company_id: selectedId, feature_key: key, is_enabled: on, updated_by: user?.id })),
+        { onConflict: 'company_id,feature_key' }
+      );
+      if (e) throw e;
       qc.invalidateQueries({ queryKey: ['company_features', selectedId] });
+    } catch (e) {
+      setError(`บันทึกไม่สำเร็จ: ${saveErrorMessage(e)}`);
     } finally {
       setToggling(null);
     }
   };
 
-  const enableAll = async () => {
-    if (!selectedId || toggling) return;
-    setToggling('__all__');
-    const allKeys = FEATURE_GROUPS.flatMap(g => g.keys);
-    await supabase.from('company_features').upsert(
-      allKeys.map(key => ({ company_id: selectedId, feature_key: key, is_enabled: true, updated_by: user?.id })),
-      { onConflict: 'company_id,feature_key' }
-    );
-    qc.invalidateQueries({ queryKey: ['company_features', selectedId] });
-    setToggling(null);
-  };
-
-  const disableAll = async () => {
-    if (!selectedId || toggling) return;
-    setToggling('__all__');
-    const allKeys = FEATURE_GROUPS.flatMap(g => g.keys);
-    await supabase.from('company_features').upsert(
-      allKeys.map(key => ({ company_id: selectedId, feature_key: key, is_enabled: false, updated_by: user?.id })),
-      { onConflict: 'company_id,feature_key' }
-    );
-    qc.invalidateQueries({ queryKey: ['company_features', selectedId] });
-    setToggling(null);
+  const allKeys = FEATURE_GROUPS.flatMap(g => g.keys);
+  const toggle = (key: string) => write(key, [key], !isEnabled(key));
+  const enableAll = () => write('__all__', allKeys, true);
+  const disableAll = () => {
+    if (!window.confirm(`ปิดทุก feature ของ ${selected?.name ?? 'บริษัทนี้'} หรือไม่? ผู้ใช้ทุกคนในบริษัทจะเข้าใช้งานไม่ได้`)) return;
+    return write('__all__', allKeys, false);
   };
 
   return (
@@ -108,6 +95,10 @@ export default function FeaturesPage() {
           เลือกบริษัท แล้วเปิด/ปิด features ที่ต้องการ
         </p>
       </div>
+
+      {error && (
+        <div role="alert" className="mb-4 p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">{error}</div>
+      )}
 
       <div className="flex gap-6 items-start">
 

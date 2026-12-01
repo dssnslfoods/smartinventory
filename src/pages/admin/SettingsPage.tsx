@@ -6,7 +6,8 @@ import { PasswordConfirmModal } from '@/components/PasswordConfirmModal';
 import { useSystemConfig, useUpdateSystemConfig, useItemGroups, type AIProvider } from '@/hooks/useSupabaseQuery';
 import { supabase } from '@/lib/supabase';
 import { currentCompanyId } from '@/lib/companyScope';
-import { tableWriteErrorMessage } from '@/lib/errors';
+import { assertWrote, saveErrorMessage } from '@/lib/errors';
+import { shelfLifeError } from '@/lib/formRules';
 import { clearCompanyData } from '@/services/clearDataService';
 import { useAuthStore } from '@/stores/authStore';
 import { PERMISSIONS } from '@/types/auth';
@@ -17,11 +18,6 @@ const AI_PROVIDERS: { key: AIProvider; label: string; model: string; color: stri
   { key: 'claude',  label: 'Claude Fable 5', model: 'claude-fable-5',  color: '#7c3aed', secretKey: 'ANTHROPIC_API_KEY', desc: 'วิเคราะห์เชิงลึก เหมาะกับ complex reasoning' },
   { key: 'openai',  label: 'GPT-4o',         model: 'gpt-4o',          color: '#10a37f', secretKey: 'OPENAI_API_KEY',    desc: 'สมดุลทุกด้าน รู้จักกันดีในวงการ' },
 ];
-
-/** A database error carries a code and gets a Thai message; our own reads well. */
-function saveErrorMessage(err: unknown): string {
-  return err instanceof Error && !('code' in err) ? err.message : tableWriteErrorMessage(err);
-}
 
 export function SettingsPage() {
   const { data: config } = useSystemConfig();
@@ -76,6 +72,8 @@ export function SettingsPage() {
   const [shelfSaved, setShelfSaved] = useState<Record<number, boolean>>({});
   const [globalShelfLife, setGlobalShelfLife] = useState<string>('365');
   const [globalShelfSaving, setGlobalShelfSaving] = useState(false);
+  const [globalShelfSaved, setGlobalShelfSaved] = useState(false);
+  const [shelfError, setShelfError] = useState('');
 
   useEffect(() => {
     if (config) {
@@ -144,6 +142,7 @@ export function SettingsPage() {
       // Build all rows as one batch — much faster + atomic + easier to error-handle
       // than firing 18 parallel upserts.
       const rows = Object.entries(vv).map(([k, v]) => ({
+        company_id: currentCompanyId(),
         key:   `vv_${k}`,
         value: String(v),
       }));
@@ -152,7 +151,7 @@ export function SettingsPage() {
       // hangs indefinitely on a stuck connection.
       const upsert = supabase
         .from('system_config')
-        .upsert(rows, { onConflict: 'key' });
+        .upsert(rows, { onConflict: 'company_id,key' });
 
       const timeout = new Promise<never>((_, reject) =>
         setTimeout(() => reject(new Error('Request timeout (15s) — กรุณาลองอีกครั้ง')), 15_000),
@@ -178,18 +177,17 @@ export function SettingsPage() {
 
   // ── Shelf Life handlers ──
   const handleSaveShelfLife = async (groupCode: number) => {
+    const invalid = shelfLifeError(shelfEdits[groupCode] ?? '');
+    setShelfError(invalid ?? '');
+    if (invalid) return;
     const val = Number(shelfEdits[groupCode]);
-    if (!val || val <= 0) return;
     setShelfSaving(p => ({ ...p, [groupCode]: true }));
     try {
-      const { error, count } = await supabase
+      assertWrote(await supabase
         .from('item_groups')
         .update({ shelf_life_days: val }, { count: 'exact' })
         .eq('company_id', currentCompanyId())
-        .eq('group_code', groupCode);
-      if (error) throw error;
-      // RLS refuses an UPDATE by matching no rows, without an error.
-      if (count === 0) throw { code: '42501' };
+        .eq('group_code', groupCode));
       queryClient.invalidateQueries({ queryKey: ['itemGroups'] });
       setShelfSaved(p => ({ ...p, [groupCode]: true }));
       setTimeout(() => setShelfSaved(p => ({ ...p, [groupCode]: false })), 2000);
@@ -201,15 +199,19 @@ export function SettingsPage() {
   };
 
   const handleSaveGlobalShelfLife = async () => {
+    const invalid = shelfLifeError(globalShelfLife);
+    setShelfError(invalid ?? '');
+    if (invalid) return;
     const val = Number(globalShelfLife);
-    if (!val || val <= 0) return;
     setGlobalShelfSaving(true);
     try {
       const { error } = await supabase
         .from('system_config')
-        .upsert({ key: 'default_shelf_life_days', value: String(val) }, { onConflict: 'key' });
+        .upsert({ company_id: currentCompanyId(), key: 'default_shelf_life_days', value: String(val) }, { onConflict: 'company_id,key' });
       if (error) throw error;
       queryClient.invalidateQueries({ queryKey: ['systemConfig'] });
+      setGlobalShelfSaved(true);
+      setTimeout(() => setGlobalShelfSaved(false), 2500);
     } catch (err) {
       alert(`บันทึกไม่สำเร็จ: ${saveErrorMessage(err)}`);
     } finally {
@@ -770,6 +772,8 @@ export function SettingsPage() {
           </div>
         )}
 
+        {shelfError && <p role="alert" className="mt-3 text-sm text-red-600">{shelfError}</p>}
+
         {/* Global fallback */}
         <div className="mt-4 pt-4 border-t" style={{ borderColor: 'var(--border)' }}>
           <p className="text-xs font-semibold mb-2" style={{ color: 'var(--text-muted)' }}>
@@ -791,6 +795,11 @@ export function SettingsPage() {
             >
               {globalShelfSaving ? 'Saving...' : 'บันทึก Global'}
             </button>
+            {globalShelfSaved && (
+              <span role="status" className="flex items-center gap-1 text-xs text-emerald-600">
+                <CheckCircle2 size={14} /> บันทึกแล้ว
+              </span>
+            )}
           </div>
         </div>
       </div>

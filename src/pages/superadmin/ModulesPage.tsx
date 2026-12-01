@@ -3,6 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/format';
+import { saveErrorMessage } from '@/lib/errors';
 import { ToggleLeft, ToggleRight, Building2, Loader2, Info } from 'lucide-react';
 import type { Company } from '@/types/auth';
 import {
@@ -63,6 +64,7 @@ export default function ModulesPage() {
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [toggling, setToggling]     = useState<string | null>(null);
+  const [error, setError]           = useState('');
 
   const selected = companies.find(c => c.id === selectedId) ?? null;
   const { data: grants = [], isLoading: loadingGrants } = useCompanyModules(selectedId);
@@ -76,12 +78,16 @@ export default function ModulesPage() {
   const toggle = async (key: ModuleKey) => {
     if (!selectedId || toggling) return;
     setToggling(key);
+    setError('');
     try {
-      await supabase.from('company_modules').upsert(
+      const { error: e } = await supabase.from('company_modules').upsert(
         { company_id: selectedId, module_key: key, is_enabled: !isEnabled(key), updated_by: user?.id },
         { onConflict: 'company_id,module_key' }
       );
+      if (e) throw e;
       qc.invalidateQueries({ queryKey: ['company_modules', selectedId] });
+    } catch (e) {
+      setError(`บันทึกไม่สำเร็จ: ${saveErrorMessage(e)}`);
     } finally {
       setToggling(null);
     }
@@ -97,6 +103,10 @@ export default function ModulesPage() {
           {th.moduleAdmin.companySubtitle}
         </p>
       </div>
+
+      {error && (
+        <div role="alert" className="mb-4 p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">{error}</div>
+      )}
 
       <div className="flex gap-6 items-start">
 
