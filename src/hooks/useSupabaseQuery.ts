@@ -1,5 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
+import { currentCompanyId } from '@/lib/companyScope';
+import { useAuthStore } from '@/stores/authStore';
 import type {
   StockOnHand, InventoryTransaction, MovementMonthly,
   StockThreshold, Item, ImportLog,
@@ -10,6 +12,11 @@ import type {
   GoodsInTransit, StockPosition,
   LotDetailView,
 } from '@/types/database';
+
+/** Settings are per company, and a super_admin's SELECT returns every company's.
+ *  A user with no company has none. */
+const NO_COMPANY = '00000000-0000-0000-0000-000000000000';
+const ownCompanyId = () => useAuthStore.getState().profile?.company_id;
 
 // Supabase default max rows = 1,000 — always set an explicit limit above data size.
 // Right-sized for current data volume (≈66k transactions, ≈4k stock rows, ≈600 turnover rows)
@@ -195,6 +202,16 @@ export function useWarehouses() {
   });
 }
 
+/** The signed-in user's own warehouses, by code. A super_admin's SELECT also
+ *  returns other companies' rows. */
+export function useCompanyWarehouses(): Warehouse[] {
+  const companyId = useAuthStore(s => s.profile?.company_id);
+  const { data } = useWarehouses();
+  return (data ?? [])
+    .filter(w => w.company_id === companyId && w.is_active !== false)
+    .sort((a, b) => a.code.localeCompare(b.code));
+}
+
 // ============ Item Groups ============
 export function useItemGroups() {
   return useQuery({
@@ -332,8 +349,8 @@ export function useKPI() {
         supabase
           .from('system_config')
           .select('value')
-          .eq('key', 'last_sync_at')
-          .single(),
+          .match({ company_id: ownCompanyId() ?? NO_COMPANY, key: 'last_sync_at' })
+          .maybeSingle(),
       ]);
 
       const stockData      = (stockRes.data ?? []) as Array<{ stock_value: number }>;
@@ -967,7 +984,8 @@ export function useSystemConfig() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('system_config')
-        .select('*');
+        .select('*')
+        .eq('company_id', ownCompanyId() ?? NO_COMPANY);
       if (error) throw error;
       return data as Array<{ key: string; value: string }>;
     },
@@ -980,7 +998,7 @@ export function useUpdateSystemConfig() {
     mutationFn: async ({ key, value }: { key: string; value: string }) => {
       const { error } = await supabase
         .from('system_config')
-        .upsert({ key, value }, { onConflict: 'key' });
+        .upsert({ company_id: currentCompanyId(), key, value }, { onConflict: 'company_id,key' });
       if (error) throw error;
     },
     onSuccess: () => {

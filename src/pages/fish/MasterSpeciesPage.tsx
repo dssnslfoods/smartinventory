@@ -38,7 +38,7 @@ export function MasterSpeciesPage() {
       await save.mutateAsync({ ...draft, code, name_th });
       setDraft(null);
     } catch (e) {
-      setError(errorMessage(e));
+      setError((e as { code?: string })?.code === '23505' ? th.common.duplicateCode : errorMessage(e));
     }
   };
 

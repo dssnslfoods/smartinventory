@@ -32,6 +32,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   E_DUPLICATE_OPEN_REQUEST: 'มีคำขอที่รออนุมัติอยู่แล้วสำหรับล็อตนี้',
 };
 
+const DUPLICATE = 'มีรหัสหรือข้อมูลนี้อยู่แล้ว';
 const FALLBACK = 'เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง';
 
 function isErrorCode(value: string): value is ErrorCode {
@@ -84,5 +85,21 @@ export function tableWriteErrorMessage(err: unknown): string {
     : '';
   if (code === '42501') return ERROR_MESSAGES.E_FORBIDDEN;
   if (code === '23503') return 'ไม่พบรหัสสินค้าหรือคลังนี้ในระบบ';
+  if (code === '23505') return DUPLICATE;
+  if (code === '23514' || code === '22P02' || code === '22003') return 'ค่าที่กรอกไม่ถูกต้อง กรุณาตรวจสอบอีกครั้ง';
   return errorMessage(err);
+}
+
+/** A database error carries a code and gets a Thai message; our own reads well. */
+export function saveErrorMessage(err: unknown): string {
+  return err instanceof Error && !('code' in err) && err.message ? err.message : tableWriteErrorMessage(err);
+}
+
+/**
+ * Row-level security refuses an UPDATE or DELETE by matching no rows, without
+ * an error. Pass the result of a call made with `{ count: 'exact' }`.
+ */
+export function assertWrote({ error, count }: { error: unknown; count: number | null }): void {
+  if (error) throw error;
+  if (count === 0) throw { code: '42501' };
 }

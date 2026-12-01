@@ -166,6 +166,7 @@ test('Shelf life save names the company and shows a refusal', async ({ browser }
 test('Threshold delete by a super_admin names the company', async ({ browser }) => {
   const { page, deletes } = await open(browser, 'invsuper');
   await page.goto('/alerts');
+  page.on('dialog', d => d.accept());
   await page.getByTitle('Remove threshold').click();
   await expect.poll(() => deletes().length).toBe(1);
   expect(deletes()[0]).toContain(`company_id=eq.${CO}`);

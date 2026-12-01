@@ -21,6 +21,7 @@ export const th = {
     off:           'ปิด',
     notSet:        'ยังไม่กำหนด',
     none:          'ไม่มี',
+    duplicateCode: 'มีรหัสนี้อยู่แล้ว กรุณาใช้รหัสอื่น',
   },
 
   modules: {

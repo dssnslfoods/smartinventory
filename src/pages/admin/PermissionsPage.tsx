@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
 import { cn } from '@/utils/format';
+import { saveErrorMessage } from '@/lib/errors';
 import type { RolePermission, UserRole, PermissionKey, CompanyFeature } from '@/types/auth';
 import {
   PERMISSION_GROUPS,
@@ -100,6 +101,7 @@ export function PermissionsPage() {
   const [isDirty, setIsDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savedOk, setSavedOk] = useState(false);
+  const [error, setError] = useState('');
 
   // Initialise state once DB data loads
   useEffect(() => {
@@ -129,6 +131,7 @@ export function PermissionsPage() {
   const handleSave = async () => {
     if (!company?.id) return;
     setSaving(true);
+    setError('');
     try {
       const rows: { company_id: string; role: string; permission_key: string; is_enabled: boolean; updated_by: string | null }[] = [];
 
@@ -157,7 +160,7 @@ export function PermissionsPage() {
       setSavedOk(true);
       setTimeout(() => setSavedOk(false), 3000);
     } catch (e) {
-      console.error(e);
+      setError(`บันทึกไม่สำเร็จ: ${saveErrorMessage(e)}`);
     } finally {
       setSaving(false);
     }
@@ -227,6 +230,10 @@ export function PermissionsPage() {
         )}
       />
       <div className="mb-6" />
+
+      {error && (
+        <div role="alert" className="mb-5 p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">{error}</div>
+      )}
 
       {/* Info banner */}
       {!hasDbConfig && (

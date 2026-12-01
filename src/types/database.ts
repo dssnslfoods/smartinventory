@@ -1,6 +1,7 @@
 // ── Lookup / Reference Tables ─────────────────────────────────────────────────
 
 export interface Warehouse {
+  company_id: string;
   code: string;
   whs_name: string;
   whs_type: string;

@@ -3,6 +3,7 @@ import { Loader2, Save, Info } from 'lucide-react';
 import { useFishSettings, useSaveSetting } from '@/hooks/useFishQuery';
 import { ALLOCATOR_CANDIDATES } from '@/hooks/useFishAllocations';
 import { errorMessage } from '@/lib/errors';
+import { holdHoursError } from '@/lib/formRules';
 import { FISH_ROLE_LABELS } from '@/types/modules';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
@@ -41,10 +42,8 @@ export function FishSettingsPage() {
   const saveHold = async () => {
     const trimmed = holdHours.trim();
     // Empty means "never expires" (A-03 default), stored as JSON null.
-    if (trimmed !== '' && (!/^\d+$/.test(trimmed) || Number(trimmed) < 1)) {
-      setError('ระบุจำนวนชั่วโมงเป็นจำนวนเต็มตั้งแต่ 1 ขึ้นไป หรือเว้นว่างเพื่อไม่ให้หมดอายุ');
-      return;
-    }
+    const invalid = holdHoursError(trimmed);
+    if (invalid) { setError(invalid); return; }
     setError(null);
     try {
       await saveSetting.mutateAsync({

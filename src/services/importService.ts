@@ -722,7 +722,7 @@ export const executeComprehensiveImport = async (
       currentSheet = null;
     }
 
-    await supabase.from('system_config').upsert({ key: 'last_sync_at', value: new Date().toISOString() }, { onConflict: 'key' });
+    await supabase.from('system_config').upsert({ company_id: currentCompanyId(), key: 'last_sync_at', value: new Date().toISOString() }, { onConflict: 'company_id,key' });
 
     return { success: true };
   } catch (err: any) {

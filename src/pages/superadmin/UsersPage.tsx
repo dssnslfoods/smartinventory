@@ -3,6 +3,7 @@ import { Search, Loader2, Users, Save, X, UserPlus, KeyRound, Trash2, AlertTrian
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase, invokeAdminUsers } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
+import { assertWrote, saveErrorMessage } from '@/lib/errors';
 import { cn } from '@/utils/format';
 import { formatDateTime } from '@/utils/format';
 import type { UserProfile, Company, UserRole } from '@/types/auth';
@@ -57,6 +58,7 @@ function UserRow({
   const [companyId, setCompanyId] = useState(user.company_id ?? '');
   const [active, setActive] = useState(user.is_active);
   const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const [showReset, setShowReset] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -64,17 +66,20 @@ function UserRow({
 
   const handleSave = async () => {
     setSaving(true);
+    setSaveError('');
     try {
-      await supabase
+      assertWrote(await supabase
         .from('user_profiles')
         .update({
           role,
           company_id: companyId || null,
           is_active: active,
-        })
-        .eq('id', user.id);
+        }, { count: 'exact' })
+        .eq('id', user.id));
       onSaved();
       setEditing(false);
+    } catch (e) {
+      setSaveError(`บันทึกไม่สำเร็จ: ${saveErrorMessage(e)}`);
     } finally {
       setSaving(false);
     }
@@ -84,6 +89,7 @@ function UserRow({
     setRole(user.role);
     setCompanyId(user.company_id ?? '');
     setActive(user.is_active);
+    setSaveError('');
     setEditing(false);
   };
 
@@ -184,6 +190,7 @@ function UserRow({
             <button onClick={handleCancel} className="p-1.5 rounded-lg border transition-colors" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>
               <X size={14} />
             </button>
+            {saveError && <span role="alert" className="text-xs text-red-500 max-w-[220px]">{saveError}</span>}
           </div>
         ) : (
           <div className="flex gap-2">

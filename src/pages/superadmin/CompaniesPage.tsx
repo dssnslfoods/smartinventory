@@ -3,6 +3,8 @@ import { Plus, Edit2, ToggleLeft, ToggleRight, Sliders, X, Loader2, Building2 } 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useAuthStore } from '@/stores/authStore';
+import { assertWrote, saveErrorMessage } from '@/lib/errors';
+import { slugError } from '@/lib/formRules';
 import { formatDateTime } from '@/utils/format';
 import { cn } from '@/utils/format';
 import type { Company, CompanyFeature } from '@/types/auth';
@@ -56,16 +58,17 @@ function CompanyModal({
   const [error, setError] = useState('');
 
   const handleSave = async () => {
-    if (!name.trim() || !slug.trim()) { setError('Name and slug are required'); return; }
+    if (!name.trim() || !slug.trim()) { setError('กรุณาระบุชื่อบริษัทและ Slug'); return; }
+    const badSlug = slug.trim() === company?.slug ? null : slugError(slug.trim());
+    if (badSlug) { setError(badSlug); return; }
     setSaving(true);
     setError('');
     try {
       if (company) {
-        const { error: e } = await supabase
+        assertWrote(await supabase
           .from('companies')
-          .update({ name: name.trim(), slug: slug.trim(), description: desc.trim() || null })
-          .eq('id', company.id);
-        if (e) throw e;
+          .update({ name: name.trim(), slug: slug.trim(), description: desc.trim() || null }, { count: 'exact' })
+          .eq('id', company.id));
       } else {
         const { error: e } = await supabase
           .from('companies')
@@ -74,8 +77,8 @@ function CompanyModal({
       }
       qc.invalidateQueries({ queryKey: ['companies'] });
       onClose();
-    } catch (e: any) {
-      setError(e.message ?? 'Save failed');
+    } catch (e) {
+      setError((e as { code?: string })?.code === '23505' ? 'มี Slug นี้อยู่แล้ว กรุณาใช้ชื่ออื่น' : `บันทึกไม่สำเร็จ: ${saveErrorMessage(e)}`);
     } finally {
       setSaving(false);
     }
@@ -161,6 +164,7 @@ function FeaturesModal({
   const { user } = useAuthStore();
   const { data: features = [] } = useCompanyFeatures(company.id);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
 
   const isEnabled = (key: string): boolean => {
     const row = features.find(f => f.feature_key === key);
@@ -169,15 +173,19 @@ function FeaturesModal({
 
   const toggle = async (key: string) => {
     setSaving(true);
+    setError('');
     const current = isEnabled(key);
     try {
-      await supabase
+      const { error: e } = await supabase
         .from('company_features')
         .upsert(
           { company_id: company.id, feature_key: key, is_enabled: !current, updated_by: user?.id },
           { onConflict: 'company_id,feature_key' }
         );
+      if (e) throw e;
       qc.invalidateQueries({ queryKey: ['company_features', company.id] });
+    } catch (e) {
+      setError(`บันทึกไม่สำเร็จ: ${saveErrorMessage(e)}`);
     } finally {
       setSaving(false);
     }
@@ -199,6 +207,7 @@ function FeaturesModal({
         </div>
 
         <div className="p-5 space-y-5 max-h-[70vh] overflow-y-auto">
+          {error && <p role="alert" className="text-sm text-red-500">{error}</p>}
           {FEATURE_GROUPS.map(group => (
             <div key={group.label}>
               <h3 className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: 'var(--text-muted)' }}>
@@ -251,9 +260,16 @@ export default function CompaniesPage() {
   const [showCreate, setShowCreate] = useState(false);
   const [editCompany, setEditCompany] = useState<Company | null>(null);
   const [featureCompany, setFeatureCompany] = useState<Company | null>(null);
+  const [error, setError] = useState('');
 
   const toggleActive = async (c: Company) => {
-    await supabase.from('companies').update({ is_active: !c.is_active }).eq('id', c.id);
+    setError('');
+    if (c.is_active && !window.confirm(`ระงับบริษัท ${c.name} หรือไม่?`)) return;
+    try {
+      assertWrote(await supabase.from('companies').update({ is_active: !c.is_active }, { count: 'exact' }).eq('id', c.id));
+    } catch (e) {
+      setError(`บันทึกไม่สำเร็จ: ${saveErrorMessage(e)}`);
+    }
     qc.invalidateQueries({ queryKey: ['companies'] });
   };
 
@@ -275,6 +291,10 @@ export default function CompaniesPage() {
           New Company
         </button>
       </div>
+
+      {error && (
+        <div role="alert" className="mb-4 p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">{error}</div>
+      )}
 
       {/* Table */}
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
