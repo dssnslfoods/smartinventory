@@ -160,29 +160,48 @@ export function useCreateSo() {
 
 /** FR-4.2 — qty_kg up to what the allocation has free (migration_v45). */
 export function useAddSoLine() {
-  return useOrderMutation(async (v: {
-    so_id: string; allocation_id: string; qty_kg: number; processing_method_id?: string | null;
-  }) => {
-    // v51 — with a processing method, line and method are saved in one
-    // transaction, so a refused method leaves no half-added line behind.
-    const { error } = v.processing_method_id
-      ? await supabase.rpc('fn_add_so_line_processed', {
-          p_so_id: v.so_id, p_allocation_id: v.allocation_id, p_qty_kg: v.qty_kg,
-          p_method_id: v.processing_method_id,
-        })
-      : await supabase.rpc('fn_add_so_line', {
-          p_so_id: v.so_id, p_allocation_id: v.allocation_id, p_qty_kg: v.qty_kg,
-        });
+  return useOrderMutation(async (v: { so_id: string; allocation_id: string; qty_kg: number }) => {
+    const { error } = await supabase.rpc('fn_add_so_line', {
+      p_so_id: v.so_id, p_allocation_id: v.allocation_id, p_qty_kg: v.qty_kg,
+    });
     if (error) throw error;
   });
 }
 
-/** v51 — set or clear a DRAFT line's processing method. */
-export function useSetSoLineProcessing() {
-  return useOrderMutation(async (v: { line_id: string; method_id: string | null }) => {
-    const { error } = await supabase.rpc('fn_set_so_line_processing', {
-      p_line_id: v.line_id, p_method_id: v.method_id,
-    });
+/** v52 — one row of a sales order's processing split. */
+export interface SoProcessing {
+  id:        string;
+  so_id:     string;
+  method_id: string;
+  qty_kg:    number;
+  method?:   { code: string; name_th: string; sort_order: number } | null;
+}
+
+/** v52 — the processing split of one SO, in the master list's order. */
+export function useSoProcessing(soId: string | undefined) {
+  return useQuery({
+    queryKey: [...KEY, 'processing', soId],
+    enabled: !!soId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('sales_order_processing')
+        .select('id, so_id, method_id, qty_kg, method:fish_processing_methods(code, name_th, sort_order)')
+        .eq('so_id', soId!);
+      if (error) throw error;
+      return (data as unknown as SoProcessing[])
+        .map(r => ({ ...r, qty_kg: Number(r.qty_kg) }))
+        .sort((x, y) => (x.method?.sort_order ?? 0) - (y.method?.sort_order ?? 0));
+    },
+  });
+}
+
+/**
+ * v52 — replace a DRAFT SO's processing split. The kg of all methods together
+ * may not exceed what the order sells; [] clears it.
+ */
+export function useSetSoProcessing() {
+  return useOrderMutation(async (v: { so_id: string; items: { method_id: string; qty_kg: number }[] }) => {
+    const { error } = await supabase.rpc('fn_set_so_processing', { p_so_id: v.so_id, p_items: v.items });
     if (error) throw error;
   });
 }

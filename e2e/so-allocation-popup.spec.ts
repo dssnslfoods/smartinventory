@@ -109,25 +109,50 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   await sales.getByRole('button', { name: 'ดูสิทธิการจอง' }).click();
   const picker = dialog(sales);
   await picker.getByRole('spinbutton').first().fill('12');
-  // v51: each picked line names how it is to be cut.
-  await picker.getByLabel(/^รูปแบบการแปรรูป /).first().selectOption({ label: 'แล่ฟิเล่ (Fillet)' });
   await expect(picker.getByText('เลือกแล้ว 1 รายการ')).toBeVisible();
   await expect(picker.getByText('840.00')).toBeVisible();          // 12 × 70
   await expect(picker.getByText(/ส่วนที่เหลือ 8.000 กก./)).toBeVisible();
   await picker.getByRole('button', { name: 'ยืนยันจำนวนสั่ง' }).click();
   await expect(picker).toBeHidden();
   await expect(sales.getByText(/จะสร้างพร้อม 1 รายการ รวม 12.000 กก./)).toBeVisible();
-  // The form lists each picked line with its processing method before creating.
+  // The form lists each picked line before creating.
   const picked = sales.getByRole('list', { name: 'รายการที่จะสร้าง' });
   await expect(picked.getByRole('listitem')).toHaveCount(1);
   await expect(picked).toContainText(lotNo);
-  await expect(picked).toContainText('รูปแบบการแปรรูป: แล่ฟิเล่ (Fillet)');
+
+  // v52: the order's 12 kg is split over several methods; more than 12 is refused.
+  await sales.getByLabel('รูปแบบการแปรรูป 1', { exact: true }).selectOption({ label: 'แล่ฟิเล่ (Fillet)' });
+  await sales.getByLabel('กก. รูปแบบที่ 1', { exact: true }).fill('8');
+  await sales.getByRole('button', { name: 'เพิ่มรูปแบบการแปรรูป' }).click();
+  await sales.getByLabel('รูปแบบการแปรรูป 2', { exact: true }).selectOption({ label: 'หั่นเต๋า' });
+  await sales.getByLabel('กก. รูปแบบที่ 2', { exact: true }).fill('5');
+  await expect(sales.getByText('เกินที่สั่งขาย 1.000 กก.')).toBeVisible();
+  await sales.getByRole('button', { name: 'สร้างใบสั่งขาย + 1 รายการ' }).click();
+  await expect(sales.getByText('แก้รูปแบบการแปรรูปให้ถูกต้องก่อน')).toBeVisible();
+  await expect(sales).toHaveURL(/\/fish\/orders\/new$/);
+  await sales.getByLabel('กก. รูปแบบที่ 2', { exact: true }).fill('3');
+  await expect(sales.getByText('แปรรูปรวม 11.000 จาก 12.000 กก.')).toBeVisible();
+  await expect(sales.getByText('ไม่ระบุ 1.000 กก.')).toBeVisible();
 
   // Creating the order now brings the line with it — no second step.
   await sales.getByRole('button', { name: 'สร้างใบสั่งขาย + 1 รายการ' }).click();
   await sales.waitForURL(/\/fish\/orders\/[0-9a-f-]{36}/);
   await expect(sales.getByRole('row', { name: new RegExp(lotNo) })).toContainText('12.000');
   await expect(sales.getByRole('row', { name: new RegExp(lotNo) })).toContainText('840.00');
-  await expect(sales.getByLabel(/^รูปแบบการแปรรูป 1$/)).toHaveValue(/.+/);
-  await expect(sales.getByLabel(/^รูปแบบการแปรรูป 1$/).locator('option:checked')).toHaveText('แล่ฟิเล่ (Fillet)');
+  // The split came with it, and can still be changed while the order is DRAFT.
+  await expect(sales.getByLabel('รูปแบบการแปรรูป 1', { exact: true }).locator('option:checked')).toHaveText('แล่ฟิเล่ (Fillet)');
+  await expect(sales.getByLabel('กก. รูปแบบที่ 1', { exact: true })).toHaveValue('8');
+  await expect(sales.getByLabel('รูปแบบการแปรรูป 2', { exact: true }).locator('option:checked')).toHaveText('หั่นเต๋า');
+  await sales.getByLabel('กก. รูปแบบที่ 2', { exact: true }).fill('4');
+  await sales.getByRole('button', { name: 'บันทึกรูปแบบการแปรรูป' }).click();
+  await expect(sales.getByText('บันทึกแล้ว')).toBeVisible();
+  await expect(sales.getByText('แปรรูปรวม 12.000 จาก 12.000 กก.')).toBeVisible();
+
+  // Confirmed, it is read only: one pill per method.
+  await sales.getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
+  await dialog(sales).getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
+  await expect(dialog(sales)).toBeHidden();
+  const split = sales.getByRole('list', { name: 'รูปแบบการแปรรูป' });
+  await expect(split).toContainText('แล่ฟิเล่ (Fillet)8.000 กก.');
+  await expect(split).toContainText('หั่นเต๋า4.000 กก.');
 });

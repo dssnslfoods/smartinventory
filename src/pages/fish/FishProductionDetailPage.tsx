@@ -1,14 +1,15 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, PackageMinus, Scale, CheckCircle2, AlertTriangle, Scissors } from 'lucide-react';
+import { ArrowLeft, Loader2, PackageMinus, Scale, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import {
-  useProductionOrders, useProductionProcessing, useIssueFish, useRecordOutput, useCompleteProduction, yieldPct, remainingToIssue,
+  useProductionOrders, useProductionOrderProcessing, useIssueFish, useRecordOutput, useCompleteProduction, yieldPct, remainingToIssue,
   type ProductionRow,
 } from '@/hooks/useFishProduction';
 import { errorMessage } from '@/lib/errors';
 import { fmtKg, fmtDate, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
+import { SplitList } from '@/components/fish/ProcessingSplitEditor';
 import { cn } from '@/utils/format';
 import { Modal, Field, PrimaryButton, SecondaryButton, ProdStatusBadge } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
@@ -25,7 +26,7 @@ export function FishProductionDetailPage() {
   const role = useFishRole();
   const canWrite = role === 'production' || role === 'admin';
   const { orders, isLoading } = useProductionOrders(id);
-  const { data: processing } = useProductionProcessing();
+  const { data: split = [] } = useProductionOrderProcessing(id);
   const [dialog, setDialog] = useState<Dialog>(null);
 
   const po = orders.find(o => o.po_id === id);
@@ -69,6 +70,15 @@ export function FishProductionDetailPage() {
         {po.so_note && <p className="text-sm mt-2" style={{ color: 'var(--text)' }}>{po.so_note}</p>}
       </div>
 
+      {/* v52 — how the order is to be cut, for the whole order (all lots). */}
+      <div className="rounded-xl border px-4 py-3" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
+        <h2 className="text-sm font-semibold mb-2" style={{ color: 'var(--text)' }}>{th.fish.orders.splitTitle}</h2>
+        <SplitList
+          items={split.map(x => ({ method_id: x.code, name: x.name, qty_kg: x.qty_kg }))}
+          capKg={po.lines.reduce((n, l) => n + Math.round(l.planned_qty_kg * 1000), 0) / 1000}
+        />
+      </div>
+
       <div className="space-y-3">
         {po.lines.map(l => {
           const left = remainingToIssue(l);
@@ -78,11 +88,6 @@ export function FishProductionDetailPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-semibold" style={{ color: 'var(--text)' }}>{l.line_no}. {l.species}</p>
-                  {processing?.get(l.po_line_id) && (
-                    <p className="mt-1 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium bg-cyan-50 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-200">
-                      <Scissors size={12} />{th.fish.orders.processing}: {processing.get(l.po_line_id)}
-                    </p>
-                  )}
                   <p className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>{l.lot_no} · {l.allocation_no}</p>
                   <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{P.lotOnHand(fmtKg(l.lot_on_hand_kg))}</p>
                 </div>

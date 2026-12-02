@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Handshake, Info, Loader2, Pencil, Scissors } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Handshake, Info, Loader2, Pencil } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
-import { useFishRole, useFishCustomers, useProcessingMethods, type ProcessingMethod } from '@/hooks/useFishQuery';
+import { useFishRole, useFishCustomers, useProcessingMethods } from '@/hooks/useFishQuery';
 import {
   effectiveStatus,
   useAllocations,
@@ -11,13 +11,15 @@ import {
   useUserDirectory,
   type AllocationRow,
 } from '@/hooks/useFishAllocations';
-import { useAddSoLine, useCreateSo } from '@/hooks/useFishOrders';
+import { useAddSoLine, useCreateSo, useSetSoProcessing } from '@/hooks/useFishOrders';
 import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { DateField, Field, Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 import { AllocationPicker, PickSummary } from '@/components/fish/AllocationPicker';
+import { ProcessingSplitEditor } from '@/components/fish/ProcessingSplitEditor';
+import { checkSplit, newSplitRow, type SplitRow } from '@/components/fish/processingSplit';
 import {
   pickTotals, sortOptions, syncPicks, type PickOption, type PickState,
 } from '@/components/fish/allocationPicks';
@@ -36,6 +38,7 @@ export function FishOrderNewPage() {
   const isAdmin = role === 'admin';
   const create = useCreateSo();
   const addLine = useAddSoLine();
+  const setProcessing = useSetSoProcessing();
   const { data: customers = [] } = useFishCustomers();
   const { data: directory = [] } = useUserDirectory(isAdmin);
   const { data: allocations = [] } = useAllocations();
@@ -52,6 +55,8 @@ export function FishOrderNewPage() {
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [showAllocations, setShowAllocations] = useState(false);
+  // v52 — the processing split of the whole order (methods × kg, ≤ its kg).
+  const [splitRows, setSplitRows] = useState<SplitRow[]>(() => [newSplitRow()]);
   // Scoped to the owner and customer whose bookings they are: another
   // customer's are out of reach (v48), so changing either drops the picks
   // without an effect having to reset them.
@@ -88,6 +93,7 @@ export function FishOrderNewPage() {
     [picks, scope],
   );
   const totals = useMemo(() => pickTotals(options, inScope), [options, inScope]);
+  const split = checkSplit(splitRows, totals.kg);
 
   // Allocations the owner has not confirmed yet: the popup lets them confirm
   // without leaving the form (FR-3.3), which is the whole point of showing
@@ -100,13 +106,14 @@ export function FishOrderNewPage() {
       && effectiveStatus(a) === 'ALLOCATED');
   }, [allocations, free, ownerId, customerId]);
 
-  const busy = create.isPending || addLine.isPending;
+  const busy = create.isPending || addLine.isPending || setProcessing.isPending;
 
   const submit = async () => {
     if (!customerId || !delivery || (isAdmin && !salesId)) { setError(O.required); return; }
     // Re-checked against the quantities on offer right now: the free kg can
     // have moved while the form was open.
     if (totals.chosen.length > 0 && !totals.allOk) { setError(O.qtyOver); return; }
+    if (totals.lines.length > 0 && !split.ok) { setError(O.splitInvalid); return; }
     setError(null);
     let so: { id: string; so_no: string };
     try {
@@ -118,10 +125,19 @@ export function FishOrderNewPage() {
 
     for (const line of totals.lines) {
       try {
-        await addLine.mutateAsync({ so_id: so.id, allocation_id: line.a.id, qty_kg: line.qty, processing_method_id: line.proc });
+        await addLine.mutateAsync({ so_id: so.id, allocation_id: line.a.id, qty_kg: line.qty });
       } catch (e) {
         setCreated({ id: so.id, so_no: so.so_no });
         setError(O.linesPartial(so.so_no, line.a.allocation_no, errorMessage(e)));
+        return;
+      }
+    }
+    if (totals.lines.length > 0 && split.items.length > 0) {
+      try {
+        await setProcessing.mutateAsync({ so_id: so.id, items: split.items });
+      } catch (e) {
+        setCreated({ id: so.id, so_no: so.so_no });
+        setError(O.splitFailed(so.so_no, errorMessage(e)));
         return;
       }
     }
@@ -204,11 +220,7 @@ export function FishOrderNewPage() {
                     style={{ borderColor: 'var(--border)' }}>
                   <span className="font-mono" style={{ color: 'var(--text)' }}>{l.a.allocation_no}</span>
                   <span style={{ color: 'var(--text-muted)' }}>{l.a.lot_no}</span>
-                  <span className="tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(l.qty)} {th.fish.pool.unitKg}</span>
-                  <span className="ml-auto inline-flex items-center gap-1" style={{ color: l.proc ? 'var(--text)' : 'var(--text-muted)' }}>
-                    <Scissors size={11} aria-hidden />
-                    {O.processing}: {(l.proc && methodName.get(l.proc)) ?? O.processingNone}
-                  </span>
+                  <span className="ml-auto tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(l.qty)} {th.fish.pool.unitKg}</span>
                 </li>
               ))}
             </ul>
@@ -239,6 +251,24 @@ export function FishOrderNewPage() {
         <Field label={O.note}>
           <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} className={inputCls} style={inputStyle} />
         </Field>
+        <div>
+          <span className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>{O.splitTitle}</span>
+          {totals.lines.length === 0 ? (
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{O.splitNoLines}</p>
+          ) : (
+            <>
+              <p className="text-[11px] mb-2" style={{ color: 'var(--text-muted)' }}>{O.splitHint}</p>
+              <ProcessingSplitEditor
+                methods={methods}
+                names={methodName}
+                rows={splitRows}
+                onChange={setSplitRows}
+                capKg={totals.kg}
+                disabled={busy}
+              />
+            </>
+          )}
+        </div>
         {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
           {created ? (
@@ -262,7 +292,6 @@ export function FishOrderNewPage() {
           options={options}
           picks={inScope}
           waiting={waiting}
-          methods={methods}
           onConfirm={next => { setPicks({ ...next, scope }); setShowAllocations(false); }}
           onClose={() => setShowAllocations(false)}
         />
@@ -278,9 +307,8 @@ export function FishOrderNewPage() {
  * reaches the bookings made for its own customer, so this list is the
  * customer's, not the user's.
  */
-function AllocationsDialog({ customerName, options, picks, waiting, methods, onConfirm, onClose }: {
+function AllocationsDialog({ customerName, options, picks, waiting, onConfirm, onClose }: {
   customerName: string;
-  methods:   ProcessingMethod[];
   options:   PickOption[];
   picks:     PickState;
   waiting:   AllocationRow[];
@@ -360,7 +388,7 @@ function AllocationsDialog({ customerName, options, picks, waiting, methods, onC
                 {O.flowModalReady}
               </p>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{O.flowModalPick}</p>
-              <AllocationPicker options={options} state={state} onChange={setDraft} methods={methods} />
+              <AllocationPicker options={options} state={state} onChange={setDraft} />
               <PickSummary totals={totals} />
             </div>
           )}
