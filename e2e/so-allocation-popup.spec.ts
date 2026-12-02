@@ -103,4 +103,22 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   await expect(sales).toHaveURL(/\/fish\/orders\/new$/);
   await expect(sales.getByLabel('หมายเหตุ')).toHaveValue('ร่างที่ค้างไว้');
   await expect(sales.getByText(/มีสิทธิที่ยืนยันแล้วและยังว่างอยู่/)).toBeVisible();
+
+  // The popup also picks the lines: tick, part of the 20 kg booked, and the
+  // summary prices the pick at the approved 70 บาท/กก.
+  await sales.getByRole('button', { name: 'ดูสิทธิการจอง' }).click();
+  const picker = dialog(sales);
+  await picker.getByRole('spinbutton').first().fill('12');
+  await expect(picker.getByText('เลือกแล้ว 1 รายการ')).toBeVisible();
+  await expect(picker.getByText('840.00')).toBeVisible();          // 12 × 70
+  await expect(picker.getByText(/ส่วนที่เหลือ 8.000 กก./)).toBeVisible();
+  await picker.getByRole('button', { name: 'ยืนยันจำนวนสั่ง' }).click();
+  await expect(picker).toBeHidden();
+  await expect(sales.getByText(/จะสร้างพร้อม 1 รายการ รวม 12.000 กก./)).toBeVisible();
+
+  // Creating the order now brings the line with it — no second step.
+  await sales.getByRole('button', { name: 'สร้างใบสั่งขาย + 1 รายการ' }).click();
+  await sales.waitForURL(/\/fish\/orders\/[0-9a-f-]{36}/);
+  await expect(sales.getByRole('row', { name: new RegExp(lotNo) })).toContainText('12.000');
+  await expect(sales.getByRole('row', { name: new RegExp(lotNo) })).toContainText('840.00');
 });

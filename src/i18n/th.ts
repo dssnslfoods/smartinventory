@@ -593,6 +593,15 @@ export const th = {
       flowModalEmpty: (name: string) => `ยังไม่มีสิทธิการจองของ ${name} ให้จองล็อตที่หน้าความต้องการปลา หรือให้ส่วนกลาง Allocate ตามความต้องการของลูกค้ารายนี้ก่อน`,
       flowModalFull:  'เปิดหน้าสิทธิการจองเต็ม',
       flowModalNote:  'ยืนยันรับสิทธิที่นี่ได้เลย แล้วกลับมากรอกใบสั่งขายต่อโดยไม่ต้องออกจากหน้านี้',
+      // Picking the lines while the header is still being filled in
+      flowModalPick:  'ติ๊กเลือกสิทธิที่จะขายและแก้จำนวนได้ แต่ไม่เกินที่ยังว่าง แล้วกดยืนยันจำนวนสั่ง ระบบจะสร้างใบพร้อมรายการให้ทันทีที่กดสร้างใบสั่งขาย',
+      flowModalPickQty: 'ยืนยันจำนวนสั่ง',
+      flowPicked:     (n: number, kg: string, avg: string) => `จะสร้างพร้อม ${n} รายการ รวม ${kg} กก. ราคาขายเฉลี่ย ${avg} บาท/กก.`,
+      flowEditPicks:  'แก้จำนวนสั่ง',
+      createWithLines:(n: number) => `สร้างใบสั่งขาย + ${n} รายการ`,
+      linesPartial:   (soNo: string, alloc: string, msg: string) =>
+        `สร้างใบ ${soNo} เป็นร่างแล้ว แต่เพิ่มรายการ ${alloc} ไม่สำเร็จ: ${msg} — เปิดใบแล้วเพิ่มรายการที่เหลือได้`,
+      goToOrder:      (soNo: string) => `ไปที่ใบ ${soNo}`,
       addTitle:       'เพิ่มรายการจากสิทธิที่ยืนยันแล้ว',
       addHint:        'ระบบเลือกสิทธิที่จองให้ลูกค้ารายนี้ไว้ให้แล้ว แก้จำนวนได้แต่ไม่เกินที่ยังว่าง ส่วนที่ไม่ได้ขายยังเป็นสิทธิของคุณ ราคาคือราคาที่อนุมัติล่าสุดของล็อต',
       noAllocations:  'ไม่มีสิทธิที่ยืนยันแล้วและยังมีปลาว่าง',
@@ -603,6 +612,10 @@ export const th = {
       qtyOver:        'จำนวนต้องมากกว่า 0 และไม่เกินที่ยังว่าง',
       addSelected:    (n: number) => `เพิ่ม ${n} รายการ`,
       pickOne:        'เลือกอย่างน้อย 1 รายการ',
+      // Totals under the picker: how much is picked, at what average price
+      pickCount:      (n: number) => `เลือกแล้ว ${n} รายการ`,
+      avgPrice:       'ราคาขายเฉลี่ย/กก.',
+      sumAmount:      'ยอดรวม',
       noPrice:        'ยังไม่มีราคาอนุมัติ',
       priceChanged:   (now: string) => `ราคาปัจจุบัน ${now} — จะใช้ราคานี้เมื่อยืนยัน`,
       removeLine:     'ลบรายการ',
