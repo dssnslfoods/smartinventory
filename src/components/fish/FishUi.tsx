@@ -179,10 +179,13 @@ export function Modal({
   );
 }
 
+// Status pills follow the app's theme (the .dark class on <html>), not the
+// OS setting that Tailwind's dark: variant reads: on a Mac in dark mode with
+// the app in light theme, dark: made these pale and unreadable.
 const LOT_STATUS_CLS: Record<LotStatus, string> = {
-  AUCTIONED: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
-  IN_POOL:   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
-  CANCELLED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  AUCTIONED: 'bg-amber-100 text-amber-700 [.dark_&]:bg-amber-900/40 [.dark_&]:text-amber-300',
+  IN_POOL:   'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-900/40 [.dark_&]:text-emerald-300',
+  CANCELLED: 'bg-gray-100 text-gray-600 [.dark_&]:bg-gray-800 [.dark_&]:text-gray-400',
 };
 
 export function LotStatusBadge({ status }: { status: LotStatus }) {
@@ -194,10 +197,10 @@ export function LotStatusBadge({ status }: { status: LotStatus }) {
 }
 
 const PRICE_STATUS_CLS: Record<PriceReqStatus, string> = {
-  PENDING:    'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
-  APPROVED:   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
-  REJECTED:   'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
-  SUPERSEDED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  PENDING:    'bg-amber-100 text-amber-700 [.dark_&]:bg-amber-900/40 [.dark_&]:text-amber-300',
+  APPROVED:   'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-900/40 [.dark_&]:text-emerald-300',
+  REJECTED:   'bg-red-100 text-red-700 [.dark_&]:bg-red-900/40 [.dark_&]:text-red-300',
+  SUPERSEDED: 'bg-gray-100 text-gray-600 [.dark_&]:bg-gray-800 [.dark_&]:text-gray-400',
 };
 
 export function PriceStatusBadge({ status }: { status: PriceReqStatus }) {
@@ -209,11 +212,11 @@ export function PriceStatusBadge({ status }: { status: PriceReqStatus }) {
 }
 
 const ALLOC_STATUS_CLS: Record<AllocStatus, string> = {
-  ALLOCATED: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
-  CONFIRMED: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
-  CONSUMED:  'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
-  CANCELLED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
-  EXPIRED:   'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+  ALLOCATED: 'bg-amber-100 text-amber-700 [.dark_&]:bg-amber-900/40 [.dark_&]:text-amber-300',
+  CONFIRMED: 'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-900/40 [.dark_&]:text-emerald-300',
+  CONSUMED:  'bg-sky-100 text-sky-700 [.dark_&]:bg-sky-900/40 [.dark_&]:text-sky-300',
+  CANCELLED: 'bg-gray-100 text-gray-600 [.dark_&]:bg-gray-800 [.dark_&]:text-gray-400',
+  EXPIRED:   'bg-red-100 text-red-700 [.dark_&]:bg-red-900/40 [.dark_&]:text-red-300',
 };
 
 export function AllocStatusBadge({ status }: { status: AllocStatus }) {
@@ -225,9 +228,9 @@ export function AllocStatusBadge({ status }: { status: AllocStatus }) {
 }
 
 const DEMAND_STATUS_CLS: Record<DemandStatus, string> = {
-  OPEN:      'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
-  FULFILLED: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
-  CANCELLED: 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  OPEN:      'bg-amber-100 text-amber-700 [.dark_&]:bg-amber-900/40 [.dark_&]:text-amber-300',
+  FULFILLED: 'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-900/40 [.dark_&]:text-emerald-300',
+  CANCELLED: 'bg-gray-100 text-gray-600 [.dark_&]:bg-gray-800 [.dark_&]:text-gray-400',
 };
 
 export function DemandStatusBadge({ status }: { status: DemandStatus }) {
@@ -239,13 +242,13 @@ export function DemandStatusBadge({ status }: { status: DemandStatus }) {
 }
 
 const SO_STATUS_CLS: Record<SoStatus, string> = {
-  DRAFT:         'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
-  CONFIRMED:     'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
-  IN_PRODUCTION: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
-  READY_TO_SHIP: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40 dark:text-indigo-300',
-  IN_DELIVERY:   'bg-violet-100 text-violet-700 dark:bg-violet-900/40 dark:text-violet-300',
-  DELIVERED:     'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
-  CANCELLED:     'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+  DRAFT:         'bg-gray-100 text-gray-700 [.dark_&]:bg-gray-800 [.dark_&]:text-gray-300',
+  CONFIRMED:     'bg-amber-100 text-amber-700 [.dark_&]:bg-amber-900/40 [.dark_&]:text-amber-300',
+  IN_PRODUCTION: 'bg-sky-100 text-sky-700 [.dark_&]:bg-sky-900/40 [.dark_&]:text-sky-300',
+  READY_TO_SHIP: 'bg-indigo-100 text-indigo-700 [.dark_&]:bg-indigo-900/40 [.dark_&]:text-indigo-300',
+  IN_DELIVERY:   'bg-violet-100 text-violet-700 [.dark_&]:bg-violet-900/40 [.dark_&]:text-violet-300',
+  DELIVERED:     'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-900/40 [.dark_&]:text-emerald-300',
+  CANCELLED:     'bg-red-100 text-red-700 [.dark_&]:bg-red-900/40 [.dark_&]:text-red-300',
 };
 
 export function SoStatusBadge({ status }: { status: SoStatus }) {
@@ -257,10 +260,10 @@ export function SoStatusBadge({ status }: { status: SoStatus }) {
 }
 
 const PROD_STATUS_CLS: Record<ProdStatus, string> = {
-  PLANNED:     'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
-  IN_PROGRESS: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
-  COMPLETED:   'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
-  CANCELLED:   'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400',
+  PLANNED:     'bg-amber-100 text-amber-700 [.dark_&]:bg-amber-900/40 [.dark_&]:text-amber-300',
+  IN_PROGRESS: 'bg-sky-100 text-sky-700 [.dark_&]:bg-sky-900/40 [.dark_&]:text-sky-300',
+  COMPLETED:   'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-900/40 [.dark_&]:text-emerald-300',
+  CANCELLED:   'bg-gray-100 text-gray-600 [.dark_&]:bg-gray-800 [.dark_&]:text-gray-400',
 };
 
 export function ProdStatusBadge({ status }: { status: ProdStatus }) {
@@ -272,11 +275,11 @@ export function ProdStatusBadge({ status }: { status: ProdStatus }) {
 }
 
 const DELIVERY_STATUS_CLS: Record<DeliveryStatus, string> = {
-  PLANNED:    'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
-  DISPATCHED: 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300',
-  IN_TRANSIT: 'bg-sky-100 text-sky-700 dark:bg-sky-900/40 dark:text-sky-300',
-  DELIVERED:  'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
-  FAILED:     'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-300',
+  PLANNED:    'bg-gray-100 text-gray-700 [.dark_&]:bg-gray-800 [.dark_&]:text-gray-300',
+  DISPATCHED: 'bg-amber-100 text-amber-700 [.dark_&]:bg-amber-900/40 [.dark_&]:text-amber-300',
+  IN_TRANSIT: 'bg-sky-100 text-sky-700 [.dark_&]:bg-sky-900/40 [.dark_&]:text-sky-300',
+  DELIVERED:  'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-900/40 [.dark_&]:text-emerald-300',
+  FAILED:     'bg-red-100 text-red-700 [.dark_&]:bg-red-900/40 [.dark_&]:text-red-300',
 };
 
 export function DeliveryStatusBadge({ status }: { status: DeliveryStatus }) {
