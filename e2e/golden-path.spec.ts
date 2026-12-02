@@ -252,6 +252,32 @@ test('Smart Inventory fits a phone and a tablet, with the menu as a drawer', asy
   }
 });
 
+test('the Super Admin console is a drawer on a phone too', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await ctx.route(/supabase\.(co|in)/, r => r.abort());
+  const page = await ctx.newPage();
+  await page.goto('/login');
+  await page.getByPlaceholder('you@company.com').fill('invsuper@e2e.test');
+  await page.locator('input[type=password]').fill('e2e-fixture');
+  await page.locator('button[type=submit]').first().click();
+  await page.waitForURL(u => u.pathname !== '/login');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/superadmin/companies');
+  await expect(page.getByRole('heading', { level: 1, name: 'Companies' })).toBeVisible();
+
+  // Closed, the drawer must be out of reach — not merely pushed off-screen.
+  const companiesLink = page.getByRole('link', { name: 'Companies', exact: true });
+  await expect(companiesLink).toBeHidden();
+  const burger = page.getByRole('button', { name: 'เปิดเมนู' });
+  await expect(burger).toBeVisible();
+  await burger.click();
+  await expect(companiesLink).toBeVisible();
+  await page.getByRole('link', { name: 'All Users', exact: true }).click();
+  await expect(page).toHaveURL(/\/superadmin\/users$/);
+  await expect(companiesLink).toBeHidden();
+  await ctx.close();
+});
+
 test('Smart Inventory: the manual opens from the side menu, with links by permission', async ({ browser }) => {
   // Links offered = the default permissions of the role; import is supervisor only.
   for (const [role, links, denied] of [['invexecutive', 7, 1], ['invsupervisor', 8, 0]] as const) {

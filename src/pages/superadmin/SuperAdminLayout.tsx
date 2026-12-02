@@ -33,8 +33,10 @@ export function SuperAdminLayout({ children }: { children: React.ReactNode }) {
       )}
       <aside
         className={cn(
-          'w-60 flex flex-col shrink-0 fixed inset-y-0 left-0 z-40 transition-transform lg:static lg:translate-x-0',
-          navOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0',
+          'w-60 flex flex-col shrink-0 fixed inset-y-0 left-0 z-40 transition-transform lg:static lg:translate-x-0 lg:visible',
+          // `invisible` keeps the closed drawer out of the tab order and out of
+          // a screen reader's reach, which `-translate-x-full` alone does not.
+          navOpen ? 'translate-x-0' : '-translate-x-full invisible lg:translate-x-0',
         )}
         style={{ backgroundColor: '#1e1b4b' }}
         onClick={e => { if ((e.target as HTMLElement).closest('a')) setNavOpen(false); }}
