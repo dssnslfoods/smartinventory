@@ -155,10 +155,12 @@ export function useCreateSo() {
   });
 }
 
-/** FR-4.2 */
+/** FR-4.2 — qty_kg up to what the allocation has free (migration_v45). */
 export function useAddSoLine() {
-  return useOrderMutation(async (v: { so_id: string; allocation_id: string }) => {
-    const { error } = await supabase.rpc('fn_add_so_line', { p_so_id: v.so_id, p_allocation_id: v.allocation_id });
+  return useOrderMutation(async (v: { so_id: string; allocation_id: string; qty_kg: number }) => {
+    const { error } = await supabase.rpc('fn_add_so_line', {
+      p_so_id: v.so_id, p_allocation_id: v.allocation_id, p_qty_kg: v.qty_kg,
+    });
     if (error) throw error;
   });
 }

@@ -6,11 +6,12 @@ import { useFishRole, useFishCustomers } from '@/hooks/useFishQuery';
 import {
   effectiveStatus,
   useAllocations,
+  useAllocationFree,
   useConfirmAllocation,
   useUserDirectory,
   type AllocationRow,
 } from '@/hooks/useFishAllocations';
-import { useCreateSo, useSoLines } from '@/hooks/useFishOrders';
+import { useCreateSo } from '@/hooks/useFishOrders';
 import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
@@ -30,7 +31,7 @@ export function FishOrderNewPage() {
   const { data: customers = [] } = useFishCustomers();
   const { data: directory = [] } = useUserDirectory(isAdmin);
   const { data: allocations = [] } = useAllocations();
-  const { data: lines = [] } = useSoLines();
+  const { data: free } = useAllocationFree();
   const myId = useAuthStore(st => st.profile?.id ?? null);
 
   const [customerId, setCustomerId] = useState('');
@@ -44,19 +45,20 @@ export function FishOrderNewPage() {
   const active = customers.filter(c => c.is_active);
   const chosen = active.find(c => c.id === customerId);
 
-  // BR-07: a line may only come from the owner's CONFIRMED allocation that no
-  // other SO line holds. Same filter as the add-line dialog, so the number
-  // shown here is exactly what step 2 will offer.
+  // BR-07: a line may only come from the owner's CONFIRMED allocation that
+  // still has fish free (migration_v45: not issued, not on an open SO). Same
+  // filter as the add-line dialog, so the number shown here is what step 2
+  // will offer.
   const ownerId = isAdmin ? (salesId || null) : myId;
   const ready = useMemo(() => {
     if (!ownerId) return [];
     return allocations.filter(a =>
       a.sales_user_id === ownerId
       && effectiveStatus(a) === 'CONFIRMED'
-      && a.qty_kg - a.issued_kg > 0
-      && !lines.some(l => l.allocation_id === a.id));
-  }, [allocations, lines, ownerId]);
-  const readyKg = ready.reduce((n, a) => n + (a.qty_kg - a.issued_kg), 0);
+      && (free?.get(a.id)?.free_kg ?? 0) > 0);
+  }, [allocations, free, ownerId]);
+  const freeKg = (a: AllocationRow) => free?.get(a.id)?.free_kg ?? 0;
+  const readyKg = ready.reduce((n, a) => n + freeKg(a), 0);
 
   // Allocations the owner has not confirmed yet: the popup lets them confirm
   // without leaving the form (FR-3.3), which is the whole point of showing
@@ -149,16 +151,17 @@ export function FishOrderNewPage() {
       </div>
 
       {showAllocations && (
-        <AllocationsDialog ready={ready} waiting={waiting} onClose={() => setShowAllocations(false)} />
+        <AllocationsDialog ready={ready} waiting={waiting} freeKg={freeKg} onClose={() => setShowAllocations(false)} />
       )}
     </div>
   );
 }
 
 /** FR-3.3 / BR-07 — the owner's allocations, with confirm in place. */
-function AllocationsDialog({ ready, waiting, onClose }: {
+function AllocationsDialog({ ready, waiting, freeKg, onClose }: {
   ready:   AllocationRow[];
   waiting: AllocationRow[];
+  freeKg:  (a: AllocationRow) => number;
   onClose: () => void;
 }) {
   const confirm = useConfirmAllocation();
@@ -220,7 +223,7 @@ function AllocationsDialog({ ready, waiting, onClose }: {
               <div className="divide-y rounded-lg border" style={{ borderColor: 'var(--border)' }}>
                 {ready.map(a => (
                   <div key={a.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                    <AllocationLabel a={a} />
+                    <AllocationLabel a={a} kg={freeKg(a)} />
                     <Check size={16} className="shrink-0 text-emerald-500" />
                   </div>
                 ))}
@@ -235,7 +238,7 @@ function AllocationsDialog({ ready, waiting, onClose }: {
   );
 }
 
-function AllocationLabel({ a }: { a: AllocationRow }) {
+function AllocationLabel({ a, kg = a.qty_kg - a.issued_kg }: { a: AllocationRow; kg?: number }) {
   return (
     <span className="min-w-0">
       <span className="block text-sm font-medium truncate" style={{ color: 'var(--text)' }}>
@@ -244,7 +247,7 @@ function AllocationLabel({ a }: { a: AllocationRow }) {
       <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>
         <span className="font-mono">{a.allocation_no}</span>
         {' · '}
-        <span className="tabular-nums">{fmtKg(a.qty_kg - a.issued_kg)} {th.fish.pool.unitKg}</span>
+        <span className="tabular-nums">{fmtKg(kg)} {th.fish.pool.unitKg}</span>
         {a.approved_price_per_kg !== null && (
           <>{' · '}<span className="tabular-nums">{fmtBaht(a.approved_price_per_kg)}/{th.fish.pool.unitKg}</span></>
         )}

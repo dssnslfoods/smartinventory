@@ -81,7 +81,7 @@ skip a phase.
 
 ### Agreed deviations from the SRS
 
-The SRS was written for a standalone single-tenant app. These four changes were
+The SRS was written for a standalone single-tenant app. These five changes were
 agreed with the project owner; everything else follows the SRS exactly.
 
 | # | SRS says | This repo does | Why |
@@ -90,6 +90,7 @@ agreed with the project owner; everything else follows the SRS exactly.
 | 2 | create `profiles` + `handle_new_user` | reuse `user_profiles` (v9/v11); SRS `app_role` lives in `user_module_roles` | one user table, one trigger; avoids widening the platform role enum |
 | 3 | table `audit_log` | table `fish_audit_log` | `audit_log` already exists for platform login auditing with an incompatible shape |
 | 4 | `supabase/migrations/*.sql` | `supabase/migration_vNN.sql` | the convention this repo already uses |
+| 5 | an SO line takes the whole allocation; cancelling the SO cancels it (A-06, BR-07, BR-11, A-13) | a line takes any quantity up to what the allocation has free; the rest stays the sales user's, also after an SO is cancelled, until `fn_release_allocation` (v45; SRS updated) | sales sell part of what they booked (agreed 2026-12-02) |
 
 ### Phase status
 
@@ -172,7 +173,7 @@ defaults must match `DEFAULT_ROLE_PERMISSIONS` (a Vitest checks).
 Never re-run v9 or v25 after it. A new `SECURITY DEFINER` function that writes
 `user_profiles` bypasses both, so it must check its caller itself.
 Applied on the `inventory` project (`abhrghwszegwgkparkgb`): through v44.
-Never re-run v10, v15, v17 or v24 after v37. Re-run v39 after any re-run of v37. Never re-run v3, v5 or v16 after v40. Re-run v38 after any re-run of v12, v13, v33, v35 or v36.
+Never re-run v10, v15, v17 or v24 after v37. Re-run v39 after any re-run of v37. Never re-run v3, v5 or v16 after v40. Re-run v38 after any re-run of v12, v13, v33, v35 or v36. Re-run v45 after any re-run of v30, v31 or v34.
 Never re-run v8 or v20 after v43 (they restore the old `fn_auto_expire_date`), nor v15, v37 or v39 after v44 (their `clear_all_data` needs the old `system_config` key). If one is re-run anyway, re-run v43 or v44 after it. `system_config` is keyed by `(company_id, key)` since v44: every upsert on it uses that conflict target.
 `supabase/tests/fish/run.sh` builds that throwaway cluster and runs the
 Fish MRP database tests; extend it in each phase. `npm test` runs Vitest;
