@@ -124,6 +124,12 @@ test('golden path: auction → delivery → dashboard', async ({ browser }) => {
   await expect(dialog(sales).getByRole('spinbutton').first()).toHaveValue('50');
   await dialog(sales).getByRole('button', { name: 'เพิ่ม 1 รายการ' }).click();
   await expect(dialog(sales)).toBeHidden();
+  // v53: the order confirms only with every kg split; whole fish is a method too.
+  await expect(sales.getByRole('button', { name: 'ยืนยันใบสั่งขาย' })).toBeDisabled();
+  await sales.getByLabel('รูปแบบการแปรรูป 1', { exact: true }).selectOption({ label: 'ทั้งตัว (ไม่แปรรูป)' });
+  await sales.getByLabel('กก. รูปแบบที่ 1', { exact: true }).fill('50');
+  await sales.getByRole('button', { name: 'บันทึกรูปแบบการแปรรูป' }).click();
+  await expect(sales.getByText('บันทึกแล้ว')).toBeVisible();
   await sales.getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
   await dialog(sales).getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
   await expect(dialog(sales)).toBeHidden();

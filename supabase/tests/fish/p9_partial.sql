@@ -103,6 +103,7 @@ SELECT t_ok('CANCEL A stays CONFIRMED, its 30 free again',
 -- ── Production: 28 of 30 issued, close; the unissued 2 kg go back ──
 CREATE TEMP TABLE vs4 AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'C002'), current_date + 4);
 SELECT fn_add_so_line((SELECT id FROM vs4), (SELECT id FROM va));
+SELECT t_cover((SELECT id FROM vs4));
 SELECT fn_confirm_so((SELECT id FROM vs4));
 RESET ROLE;
 CREATE TEMP TABLE vp4 AS SELECT pol.* FROM production_order_lines pol JOIN production_orders po ON po.id = pol.po_id WHERE po.so_id = (SELECT id FROM vs4);

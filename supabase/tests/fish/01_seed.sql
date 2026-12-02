@@ -61,3 +61,21 @@ EXCEPTION WHEN OTHERS THEN
   PERFORM t_ok(p_name, position(p_expect in SQLERRM) > 0, SQLERRM);
 END $$;
 GRANT EXECUTE ON FUNCTION t_as(TEXT), t_ok(TEXT,BOOLEAN,TEXT), t_err(TEXT,TEXT,TEXT) TO anon, authenticated;
+-- v53: an order confirms only with its whole kg split. Tests about other
+-- things split it all as WHOLE right before they confirm. Definer rights: the
+-- test roles cannot write the table, which is the point of the table.
+CREATE FUNCTION public.t_cover(p_so UUID) RETURNS VOID LANGUAGE plpgsql SECURITY DEFINER AS $$
+BEGIN
+  -- Phases before p12 run without v51's starting list of methods.
+  INSERT INTO fish_processing_methods (company_id, code, name_th, sort_order)
+  SELECT so.company_id, 'WHOLE', 'ทั้งตัว (ไม่แปรรูป)', 10 FROM sales_orders so WHERE so.id = p_so
+  ON CONFLICT (company_id, code) DO NOTHING;
+  DELETE FROM sales_order_processing WHERE so_id = p_so;
+  INSERT INTO sales_order_processing (company_id, so_id, method_id, qty_kg)
+  SELECT so.company_id, so.id, m.id, (SELECT sum(l.qty_kg) FROM sales_order_lines l WHERE l.so_id = so.id)
+    FROM sales_orders so
+    JOIN fish_processing_methods m ON m.company_id = so.company_id AND m.code = 'WHOLE'
+   WHERE so.id = p_so;
+END $$;
+REVOKE ALL ON FUNCTION t_cover(UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION t_cover(UUID) TO authenticated;
