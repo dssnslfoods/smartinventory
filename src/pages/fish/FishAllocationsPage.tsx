@@ -167,11 +167,14 @@ export function FishAllocationsPage() {
         ) : (
           <>
             <div className="overflow-x-auto">
-              <table className="w-full text-sm">
+              <table className="w-full min-w-[1040px] text-sm">
                 <thead>
                   <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                    {[A.allocationNo, A.lot, A.species, A.customer, ...(isSales ? [] : [A.sales]), A.qty, A.price, A.demand, A.allocatedAt, A.expiresAt, A.status, ''].map((h, i) => (
-                      <th key={i} className={cn('px-3 py-2.5 text-xs font-semibold whitespace-nowrap', ([A.qty, A.price] as string[]).includes(h) ? 'text-right' : 'text-left')} style={{ color: 'var(--text-muted)' }}>{h}</th>
+                    {[
+                      { h: A.booking }, { h: A.customer }, { h: A.qty, right: true }, { h: A.price, right: true },
+                      { h: A.demand }, { h: A.allocatedAt }, { h: A.status }, { h: '' },
+                    ].map((c, i) => (
+                      <th key={i} className={cn('px-4 py-3 text-xs font-semibold whitespace-nowrap', c.right ? 'text-right' : 'text-left')} style={{ color: 'var(--text-muted)' }}>{c.h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -179,55 +182,68 @@ export function FishAllocationsPage() {
                   {list.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE).map(r => {
                     const st = effectiveStatus(r);
                     const free = freeMap?.get(r.id)?.free_kg ?? 0;
+                    const canEdit = (isSales || isAdmin) && st === 'CONFIRMED' && free > 0;
+                    const canCancel = isAdmin && (st === 'ALLOCATED' || st === 'CONFIRMED') && r.issued_kg === 0;
                     return (
-                      <tr key={r.id}>
-                        <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{r.allocation_no}</td>
-                        <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{r.lot_no}</td>
-                        <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{r.species}</td>
-                        <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{customerName(r.id) ?? '–'}</td>
-                        {!isSales && <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{r.sales_name ?? '–'}</td>}
-                        <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>
-                          {fmtKg(r.qty_kg)}
+                      <tr key={r.id} className="align-top transition-colors hover:bg-[var(--bg-alt)]">
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className="block font-mono text-xs font-semibold" style={{ color: 'var(--text)' }}>{r.allocation_no}</span>
+                          <span className="mt-1 block text-sm" style={{ color: 'var(--text)' }}>{r.species}</span>
+                          <span className="block font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>{r.lot_no}</span>
+                        </td>
+                        <td className="px-4 py-3 min-w-[12rem]">
+                          <span className="block" style={{ color: 'var(--text)' }}>{customerName(r.id) ?? '–'}</span>
+                          {!isSales && (
+                            <span className="block text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{A.salesBy(r.sales_name ?? '–')}</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
+                          <span className="block font-semibold" style={{ color: 'var(--text)' }}>{fmtKg(r.qty_kg)}</span>
                           {st === 'CONFIRMED' && (
-                            <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{A.free(fmtKg(free))}</span>
+                            <span className="block text-[11px] mt-0.5" style={{ color: free > 0 ? '#0891b2' : 'var(--text-muted)' }}>{A.free(fmtKg(free))}</span>
                           )}
                         </td>
-                        <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(r.approved_price_per_kg)}</td>
-                        <td className="px-3 py-2.5 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>{r.demand_no ?? A.noDemand}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text)' }}>{fmtDateTime(r.created_at)}</td>
-                        <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{r.expires_at ? fmtDateTime(r.expires_at) : A.noExpiry}</td>
-                        <td className="px-3 py-2.5">
+                        <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(r.approved_price_per_kg)}</td>
+                        <td className="px-4 py-3 whitespace-nowrap font-mono text-xs" style={{ color: 'var(--text-muted)' }}>{r.demand_no ?? A.noDemand}</td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <span className="block tabular-nums" style={{ color: 'var(--text)' }}>{fmtDateTime(r.created_at)}</span>
+                          <span className="block text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                            {r.expires_at ? A.expiresLine(fmtDateTime(r.expires_at)) : A.noExpiry}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
                           <AllocStatusBadge status={st} />
-                          {r.cancel_reason && <span className="block text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>{r.cancel_reason}</span>}
+                          {r.cancel_reason && <span className="block text-[11px] mt-1 max-w-[12rem]" style={{ color: 'var(--text-muted)' }}>{r.cancel_reason}</span>}
                         </td>
-                        <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-1.5">
-                          {(isSales || isAdmin) && st === 'CONFIRMED' && free > 0 && (
-                            <>
+                        <td className="px-4 py-3">
+                          <div className="flex justify-end gap-1.5">
+                            {canEdit && (
+                              <>
+                                <button
+                                  onClick={() => setDialog({ kind: 'editQty', row: r, free })}
+                                  className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-alt)]"
+                                  style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                                >
+                                  <Pencil size={13} />{A.actEditQty}
+                                </button>
+                                <button
+                                  onClick={() => setDialog({ kind: 'release', row: r, free })}
+                                  className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-medium border text-red-600 border-red-200 hover:bg-red-50 [.dark_&]:text-red-400 [.dark_&]:border-red-900 [.dark_&]:hover:bg-red-950/30"
+                                >
+                                  <Undo2 size={13} />{free >= r.qty_kg ? A.actReleaseAll : A.actRelease}
+                                </button>
+                              </>
+                            )}
+                            {canCancel && (
                               <button
-                                onClick={() => setDialog({ kind: 'editQty', row: r, free })}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border hover:bg-[var(--bg-alt)]"
+                                onClick={() => setDialog({ kind: 'cancel', row: r })}
+                                className="inline-flex items-center gap-1 whitespace-nowrap px-2.5 py-1.5 rounded-lg text-xs font-medium border hover:bg-[var(--bg-alt)]"
                                 style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                               >
-                                <Pencil size={13} />{A.actEditQty}
+                                <Ban size={13} />{A.actCancel}
                               </button>
-                              <button
-                                onClick={() => setDialog({ kind: 'release', row: r, free })}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border hover:bg-[var(--bg-alt)]"
-                                style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-                              >
-                                <Undo2 size={13} />{free >= r.qty_kg ? A.actReleaseAll : A.actRelease}
-                              </button>
-                            </>
-                          )}
-                          {isAdmin && (st === 'ALLOCATED' || st === 'CONFIRMED') && r.issued_kg === 0 && (
-                            <button
-                              onClick={() => setDialog({ kind: 'cancel', row: r })}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border hover:bg-[var(--bg-alt)]"
-                              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-                            >
-                              <Ban size={13} />{A.actCancel}
-                            </button>
-                          )}
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
