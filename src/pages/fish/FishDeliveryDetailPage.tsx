@@ -80,9 +80,9 @@ export function FishDeliveryDetailPage() {
             {canWrite && d.status === 'PLANNED' && so && (
               <SecondaryButton onClick={() => setDialog('edit')}><Pencil size={14} />{D.actEditPlan}</SecondaryButton>
             )}
-            <a href={`/fish/deliveries/${d.id}/print`} target="_blank" rel="noreferrer" className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm border hover:bg-[var(--bg-alt)]" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
+            <Link to={`/fish/deliveries/${d.id}/print`} className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm border hover:bg-[var(--bg-alt)]" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
               <Printer size={14} />{D.actPrint}
-            </a>
+            </Link>
           </div>
         </div>
       </div>

@@ -1,5 +1,5 @@
-import { useParams } from 'react-router-dom';
-import { Printer } from 'lucide-react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Printer } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useDeliveries, useSosForDelivery } from '@/hooks/useFishDeliveries';
 import { th } from '@/i18n/th';
@@ -26,7 +26,18 @@ export function FishDeliveryPrintPage() {
       delivery={d}
       so={so}
       companyName={company?.name ?? th.fish.moduleName}
-      toolbar={<PrimaryButton onClick={() => window.print()}><Printer size={15} />{D.actPrint}</PrimaryButton>}
+      toolbar={
+        <div className="flex items-center gap-2">
+          <Link
+            to={`/fish/deliveries/${d.id}`}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm border hover:bg-[var(--bg-alt)]"
+            style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+          >
+            <ArrowLeft size={15} />{D.backToNote}
+          </Link>
+          <PrimaryButton onClick={() => window.print()}><Printer size={15} />{D.actPrint}</PrimaryButton>
+        </div>
+      }
     />
   );
 }
