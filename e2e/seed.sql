@@ -32,4 +32,7 @@ INSERT INTO role_modules (company_id, role, module_key, is_enabled)
   ON CONFLICT (company_id, role, module_key) DO UPDATE SET is_enabled = true;
 UPDATE user_profiles SET email = replace(full_name, ' ', '') || '@e2e.test';
 INSERT INTO customers (company_id, code, name, address) VALUES
-  ('00000000-0000-0000-0000-000000000001', 'E2E', 'ลูกค้าทดสอบ', '99 ถนนทดสอบ');
+  ('00000000-0000-0000-0000-000000000001', 'E2E', 'ลูกค้าทดสอบ', '99 ถนนทดสอบ'),
+  -- v48 ties a booking to a customer, so the booking spec uses one of its own:
+  -- its bookings then stay out of the other specs' sales-order pickers.
+  ('00000000-0000-0000-0000-000000000001', 'E2E2', 'ลูกค้าจอง', '1 ถนนจอง');

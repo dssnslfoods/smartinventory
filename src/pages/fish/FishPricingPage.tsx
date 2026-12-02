@@ -1,14 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2, Tag, ListChecks, Search, Send, Check, X as XIcon, Gavel, History } from 'lucide-react';
+import { Loader2, Tag, ListChecks, Search, Send, Check, X as XIcon, Gavel, History, Receipt } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
-import { usePoolBalance } from '@/hooks/useFishLots';
+import { usePoolBalance, useAuctionLot } from '@/hooks/useFishLots';
 import {
   usePriceRequests, usePriceBroadcast, useRequestPrice, useDecidePrice, useSetLotPrice,
   type PriceRequest,
 } from '@/hooks/useFishPricing';
 import { errorMessage } from '@/lib/errors';
-import { fmtKg, fmtBaht, fmtDateTime } from '@/lib/fishFormat';
+import { fmtKg, fmtBaht, fmtDate, fmtDateTime, daysSince } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import {
@@ -21,12 +21,13 @@ import { PriceHistory } from '@/components/fish/PriceHistory';
 // executive / admin may set a lot's price directly. Buttons follow SRS 3.2;
 // the RPCs enforce the same rules.
 
-type Tab = 'pending' | 'lots' | 'history';
+type Tab = 'noprice' | 'pending' | 'lots' | 'history';
 type Dialog =
   | { kind: 'request'; lotId: string; lotNo: string }
   | { kind: 'approve' | 'reject'; req: PriceRequest }
   | { kind: 'set'; lotId: string; lotNo: string; current: number | null }
   | { kind: 'history'; lotId: string; lotNo: string }
+  | { kind: 'cost'; lotId: string; lotNo: string; price: number | null }
   | null;
 
 const P = th.fish.pricing;
@@ -76,7 +77,9 @@ export function FishPricingPage() {
   const { data: requests = [], isLoading } = usePriceRequests();
   const { data: pool = [] } = usePoolBalance();
 
-  const [tab, setTab] = useState<Tab>(canDecide ? 'pending' : 'lots');
+  // The unpriced lots lead the page; whoever approves still lands on their
+  // own queue, and everyone else on the lots waiting for a price.
+  const [tab, setTab] = useState<Tab>(canDecide ? 'pending' : 'noprice');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -90,11 +93,16 @@ export function FishPricingPage() {
 
   const needle = q.trim().toLowerCase();
   const lots = pool.filter(l => !needle || l.lot_no.toLowerCase().includes(needle) || l.species.toLowerCase().includes(needle));
+  // v48: a lot sitting in the pool that nobody can sell yet, because it has
+  // no approved price. These are the ones the pricing work is about.
+  const noPriceAll = pool.filter(l => !approvedByLot.has(l.lot_id));
+  const noPrice = noPriceAll.filter(l => !needle || l.lot_no.toLowerCase().includes(needle) || l.species.toLowerCase().includes(needle));
   const history = requests.filter(r => !needle || (r.lot?.lot_no ?? '').toLowerCase().includes(needle));
   const pages = Math.ceil(history.length / PAGE_SIZE);
   const current = Math.min(page, Math.max(pages, 1));
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
+    { id: 'noprice', label: P.tabNoPrice, count: noPriceAll.length },
     { id: 'pending', label: P.tabPending, count: pending.length },
     { id: 'lots',    label: P.tabLots },
     { id: 'history', label: P.tabHistory },
@@ -144,6 +152,46 @@ export function FishPricingPage() {
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
           <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+        ) : tab === 'noprice' ? (
+          noPrice.length === 0 ? <Empty text={P.emptyNoPrice} /> : (
+            <div className="overflow-x-auto">
+              <p className="px-3 py-2 text-xs" style={{ color: 'var(--text-muted)', backgroundColor: 'var(--bg-alt)' }}>{P.noPriceHint}</p>
+              <table className="w-full text-sm">
+                <thead><tr style={{ backgroundColor: 'var(--bg-alt)' }}>
+                  <Th>{P.lot}</Th><Th>{P.species}</Th><Th right>{P.available}</Th><Th>{P.inPoolSince}</Th><Th>{P.status}</Th><Th>{''}</Th>
+                </tr></thead>
+                <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                  {noPrice.map(l => {
+                    const isPending = pendingLots.has(l.lot_id);
+                    const age = daysSince(l.received_at);
+                    return (
+                      <tr key={l.lot_id}>
+                        <Td className="font-mono text-xs whitespace-nowrap">
+                          <Link to={`/fish/lots/${l.lot_id}`} className="hover:underline">{l.lot_no}</Link>
+                        </Td>
+                        <Td>{l.species}</Td>
+                        <Td right>{fmtKg(l.available_kg)}</Td>
+                        <Td muted className="whitespace-nowrap">{age === null ? '–' : P.days(age)}</Td>
+                        <Td>{isPending ? <PriceStatusBadge status="PENDING" /> : <span style={{ color: 'var(--text-muted)' }}>{P.noPrice}</span>}</Td>
+                        <Td className="text-right whitespace-nowrap">
+                          <span className="inline-flex gap-1.5">
+                            <IconBtn title={P.actCost} onClick={() => setDialog({ kind: 'cost', lotId: l.lot_id, lotNo: l.lot_no, price: null })}><Receipt size={13} />{P.actCost}</IconBtn>
+                            {canRequest && !isPending && (
+                              <IconBtn title={P.actRequest} onClick={() => setDialog({ kind: 'request', lotId: l.lot_id, lotNo: l.lot_no })}><Send size={13} />{P.actRequest}</IconBtn>
+                            )}
+                            {canSet && (
+                              <IconBtn title={P.actSetPrice} onClick={() => setDialog({ kind: 'set', lotId: l.lot_id, lotNo: l.lot_no, current: null })}><Gavel size={13} />{P.actSetPrice}</IconBtn>
+                            )}
+                            <IconBtn title={P.actHistory} onClick={() => setDialog({ kind: 'history', lotId: l.lot_id, lotNo: l.lot_no })}><History size={13} /></IconBtn>
+                          </span>
+                        </Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )
         ) : tab === 'pending' ? (
           pending.length === 0 ? <Empty text={P.emptyPending} /> : (
             <div className="overflow-x-auto">
@@ -205,6 +253,7 @@ export function FishPricingPage() {
                             {canSet && (
                               <IconBtn title={P.actSetPrice} onClick={() => setDialog({ kind: 'set', lotId: l.lot_id, lotNo: l.lot_no, current: cur?.approved_price_per_kg ?? null })}><Gavel size={13} />{P.actSetPrice}</IconBtn>
                             )}
+                            <IconBtn title={P.actCost} onClick={() => setDialog({ kind: 'cost', lotId: l.lot_id, lotNo: l.lot_no, price: cur?.approved_price_per_kg ?? null })}><Receipt size={13} /></IconBtn>
                             <IconBtn title={P.actHistory} onClick={() => setDialog({ kind: 'history', lotId: l.lot_id, lotNo: l.lot_no })}><History size={13} /></IconBtn>
                           </span>
                         </Td>
@@ -247,11 +296,75 @@ export function FishPricingPage() {
         <DecideDialog req={dialog.req} approve={dialog.kind === 'approve'} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'set' && <SetPriceDialog lotId={dialog.lotId} lotNo={dialog.lotNo} current={dialog.current} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'cost' && (
+        <CostDialog lotId={dialog.lotId} lotNo={dialog.lotNo} price={dialog.price} onClose={() => setDialog(null)} />
+      )}
       {dialog?.kind === 'history' && (
         <Modal title={`${P.historyTitle} · ${dialog.lotNo}`} onClose={() => setDialog(null)} width="max-w-4xl">
           <PriceHistory lotId={dialog.lotId} />
         </Modal>
       )}
+    </div>
+  );
+}
+
+/**
+ * migration_v48 — the auction and the cost behind one lot, so the price can be
+ * set against what the fish actually cost. Only purchase, ho_sales, executive
+ * and admin reach this page, and RLS on auction_lots allows exactly those four
+ * roles, so no cost reaches sales, production or logistics.
+ */
+function CostDialog({ lotId, lotNo, price, onClose }: {
+  lotId: string; lotNo: string; price: number | null; onClose: () => void;
+}) {
+  const { data: lot, isLoading } = useAuctionLot(lotId);
+  const L = th.fish.lots;
+  const margin = price !== null && lot?.cost_per_kg != null ? price - lot.cost_per_kg : null;
+  const marginPct = margin !== null && lot?.cost_per_kg ? (margin / lot.cost_per_kg) * 100 : null;
+
+  return (
+    <Modal title={`${P.costTitle} · ${lotNo}`} onClose={onClose} width="max-w-2xl">
+      {isLoading ? (
+        <p className="text-sm py-4" style={{ color: 'var(--text-muted)' }}>{P.costLoading}</p>
+      ) : !lot ? (
+        <p className="text-sm py-4" style={{ color: 'var(--text-muted)' }}>{P.costDenied}</p>
+      ) : (
+        <>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+            <CostCell label={L.auctionDate} value={fmtDate(lot.auction_date)} />
+            <CostCell label={L.source} value={lot.source_name ?? '–'} />
+            <CostCell label={L.species} value={lot.species?.name_th ?? '–'} />
+            <CostCell label={L.auctionedQty} value={fmtKg(lot.auctioned_qty_kg)} />
+            <CostCell label={L.unitPrice} value={fmtBaht(lot.unit_price)} />
+            <CostCell label={L.otherCost} value={fmtBaht(lot.other_cost)} />
+            <CostCell label={L.receivedQty} value={lot.received_qty_kg === null ? '–' : fmtKg(lot.received_qty_kg)} />
+            <CostCell label={L.receivedAt} value={lot.received_at ? fmtDateTime(lot.received_at) : '–'} />
+            <CostCell label={L.totalCost} value={fmtBaht(lot.total_cost)} />
+          </div>
+          <div className="rounded-lg border px-4 py-3" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-alt)' }}>
+            <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{L.costPerKg}</span>
+            <span className="text-2xl font-bold tabular-nums" style={{ color: 'var(--text)' }}>
+              {lot.cost_per_kg === null ? '–' : fmtBaht(lot.cost_per_kg)}
+            </span>
+            {margin !== null && (
+              <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
+                {P.marginAt(fmtBaht(price))}: <span className="font-semibold tabular-nums" style={{ color: margin >= 0 ? '#059669' : '#dc2626' }}>{fmtBaht(margin)}</span>
+                {marginPct !== null && ` · ${P.marginPct(marginPct.toFixed(1))}`}
+              </p>
+            )}
+          </div>
+          {lot.note && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{L.note}: {lot.note}</p>}
+        </>
+      )}
+    </Modal>
+  );
+}
+
+function CostCell({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div>
+      <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{label}</span>
+      <span className="block text-sm font-medium tabular-nums mt-0.5" style={{ color: 'var(--text)' }}>{value}</span>
     </div>
   );
 }

@@ -65,7 +65,7 @@ SELECT t_ok('FR-7.2 range filters by creation date', (SELECT count(*) = 0 FROM r
 
 -- ── More documents: an open demand, a waiting and an expired allocation, a late SO ──
 SELECT t_as('sales');
-SELECT fn_create_demand(:SN, 7, current_date + 1);
+SELECT fn_create_demand(:SN, 7, current_date + 1, (SELECT id FROM customers WHERE code = 'G1'));
 SELECT t_as('ho_sales');
 CREATE TEMP TABLE g2 AS SELECT * FROM fn_allocate((SELECT id FROM g), :SALES, 5);
 CREATE TEMP TABLE g3 AS SELECT * FROM fn_allocate((SELECT id FROM g), :SALES, 6);

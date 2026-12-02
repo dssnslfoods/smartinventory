@@ -123,11 +123,11 @@
 - **BR-04** Allocation ที่ยัง `ALLOCATED` (รอยืนยัน) **กันยอด available ทันที** (soft hold) เพื่อกัน Allocate ซ้ำ [ยืนยัน A-02]
 - **BR-05** เฉพาะ sales ที่เป็นเจ้าของสิทธิเท่านั้นที่ยืนยัน/ปฏิเสธได้ และทำได้เมื่อสถานะ `ALLOCATED` และยังไม่หมดอายุ; สิทธิที่ sales จองเองด้วย `fn_book_lots` เป็น `CONFIRMED` ทันทีโดยไม่ต้องยืนยันอีกรอบ [แก้ 2026-12-02]
 - **BR-06** Allocation หมดอายุตาม `app_settings.allocation_hold_hours`; ค่า default = `null` (ไม่หมดอายุ) [ยืนยัน A-03]; เมื่อหมดอายุเปลี่ยนเป็น `EXPIRED` และปลาคืนสู่ available
-- **BR-07** รายการใน SO ต้องอ้างอิง Allocation ที่ `CONFIRMED` ของ sales คนเดียวกับเจ้าของ SO และต้องมีราคาที่อนุมัติของ Lot นั้น; ราคา/กก. ดึงจากราคาอนุมัติล่าสุดของ Lot (แก้เองไม่ได้); จำนวนกำหนดเองได้ ไม่เกินส่วนที่ยังว่างของ Allocation (ยังไม่เบิกและยังไม่อยู่ใน SO ที่เปิดอยู่) มิฉะนั้น `E_QTY_INVALID`; Allocation หนึ่งแบ่งลงได้หลาย SO แต่ไม่ซ้ำใน SO เดียวกัน; ส่วนที่ไม่ได้ขายยังเป็นสิทธิของ sales คนเดิมจนกว่าจะคืนด้วย `fn_release_allocation` [ยืนยัน A-06, แก้ 2026-12-02]
+- **BR-07** รายการใน SO ต้องอ้างอิง Allocation ที่ `CONFIRMED` ของ sales คนเดียวกับเจ้าของ SO และต้องมีราคาที่อนุมัติของ Lot นั้น; ราคา/กก. ดึงจากราคาอนุมัติล่าสุดของ Lot (แก้เองไม่ได้); จำนวนกำหนดเองได้ ไม่เกินส่วนที่ยังว่างของ Allocation (ยังไม่เบิกและยังไม่อยู่ใน SO ที่เปิดอยู่) มิฉะนั้น `E_QTY_INVALID`; ส่วนที่เหลือของ Allocation หลังหักจำนวนในรายการนี้ ถูกคืนเข้า Pool ทันที (Allocation ลดลงเท่าที่ขายจริง) จึงลงได้ SO เดียวต่อหนึ่ง Allocation ที่ยังเปิดอยู่ [ยืนยัน A-06, แก้ 2026-12-02 (v45), คืนอัตโนมัติ 2026-12-02 (v48)]
 - **BR-08** ยืนยัน SO แล้วระบบสร้างใบสั่งผลิตอัตโนมัติใน transaction เดียวกัน (กระบวนการ 5.1)
 - **BR-09** เบิกปลาต้องไม่เกินจำนวนคงเหลือของ Allocation และไม่เกิน `on_hand_kg`; เมื่อปิดใบสั่งผลิต ส่วนที่ไม่ได้เบิกคืนสู่ available (Allocation → `CONSUMED`)
 - **BR-10** SO ส่งได้ครั้งละ 1 ใบจัดส่งที่ไม่ใช่ `FAILED` [ยืนยัน A-06]; ส่งไม่สำเร็จ (`FAILED`) ต้องระบุเหตุผลและสร้างใบจัดส่งใหม่ได้
-- **BR-11** ยกเลิก SO ได้เมื่อสถานะ `DRAFT` หรือ `CONFIRMED` (ก่อนเบิกปลา) Allocation ที่ผูกอยู่คงสถานะ `CONFIRMED` และจำนวนในใบนั้นกลับเป็นส่วนว่างของสิทธิ (ไม่คืน available) [ยืนยัน A-13, แก้ 2026-12-02]
+- **BR-11** ยกเลิก SO ได้เมื่อสถานะ `DRAFT` หรือ `CONFIRMED` (ก่อนเบิกปลา) Allocation ที่ผูกอยู่คงสถานะ `CONFIRMED` และจำนวนในใบนั้นกลับเป็นส่วนว่างของสิทธิ (ไม่คืน available) ซึ่ง sales นำไปลง SO ใบใหม่ ลดจำนวน หรือคืน Pool ด้วย `fn_release_allocation` ได้ [ยืนยัน A-13, แก้ 2026-12-02]
 - **BR-12** ทุกการเปลี่ยนสถานะบันทึกใน `audit_log` (old/new, user, เวลา) ผ่าน trigger
 - **BR-13** ต้นทุน/กก. ของ Lot = `total_cost / received_qty_kg` คำนวณตอนรับปลาเข้า Pool [ยืนยัน A-04]
 - **BR-14** คำขอราคาเปิดได้ครั้งละ 1 รายการต่อ Lot (สถานะ `PENDING`); คำขอใหม่ที่อนุมัติแล้วทำให้รายการ `APPROVED` เก่าเป็น `SUPERSEDED`; ผู้บริหาร (executive) กำหนดราคาของ Lot โดยตรงได้ (`fn_set_lot_price`) ราคามีผลทันทีด้วยสถานะ `APPROVED` และ `source = 'DIRECT'` และทำให้คำขอ `PENDING` กับรายการ `APPROVED` เดิมของ Lot นั้นเป็น `SUPERSEDED` [ยืนยัน A-17]
@@ -203,7 +203,7 @@
 
 | ID | กระบวนการ | ข้อกำหนด | AC |
 |---|---|---|---|
-| FR-3.1 | 3.1 | Sales บันทึกความต้องการปลา: ชนิดปลา, จำนวน kg, วันที่ต้องการ, ลูกค้า (ถ้ามี), หมายเหตุ และจองล็อตได้ในขั้นเดียวกัน ระบบเสนอล็อตที่ราคาขายอนุมัติต่ำสุดก่อน (ราคาเท่ากันให้ล็อตที่รับเข้าก่อน) แก้จำนวนต่อล็อตได้ ตัวเลขยอดว่างอัปเดตเองผ่าน Realtime | `fn_create_demand` ได้ `DMD-…` สถานะ `OPEN`; sales เห็นเฉพาะของตน; `fn_book_lots(lines, demand?, …)` ล็อกทุก Lot ตามลำดับ id แล้วจองแต่ละล็อตเท่าที่ว่างจริงขณะนั้นไม่เกินที่ขอ (BR-03) เป็น Allocation `CONFIRMED`; ส่วนที่ขาดให้ demand ค้าง `OPEN` และแจ้ง ho_sales/purchase; ต่อ demand ที่ยัง `OPEN` ได้ภายหลัง; รวมที่ขอเกินที่ demand ยังขาด → `E_QTY_INVALID` [แก้ 2026-12-02] |
+| FR-3.1 | 3.1 | Sales บันทึกความต้องการปลา: ชนิดปลา, จำนวน kg, วันที่ต้องการ, ลูกค้า (บังคับ ตั้งแต่ v48), หมายเหตุ และจองล็อตได้ในขั้นเดียวกัน ระบบเสนอล็อตที่ราคาขายอนุมัติต่ำสุดก่อน (ราคาเท่ากันให้ล็อตที่รับเข้าก่อน) แก้จำนวนต่อล็อตได้ ตัวเลขยอดว่างอัปเดตเองผ่าน Realtime | `fn_create_demand` ได้ `DMD-…` สถานะ `OPEN` (ไม่ระบุลูกค้า → `E_CUSTOMER_REQUIRED`); sales เห็นเฉพาะของตน; `fn_book_lots(lines, demand?, …)` ล็อกทุก Lot ตามลำดับ id แล้วจองแต่ละล็อตเท่าที่ว่างจริงขณะนั้นไม่เกินที่ขอ (BR-03) เป็น Allocation `CONFIRMED`; ส่วนที่ขาดให้ demand ค้าง `OPEN` และแจ้ง ho_sales/purchase; ต่อ demand ที่ยัง `OPEN` ได้ภายหลัง; รวมที่ขอเกินที่ demand ยังขาด → `E_QTY_INVALID` [แก้ 2026-12-02] |
 | FR-3.2 | 3.2 | Allocate: เลือก Lot, พนักงานขาย, จำนวน kg (และอ้างอิง demand ได้) เพื่อให้สิทธิการจอง | `fn_allocate` ล็อก Lot, ตรวจ `qty ≤ available` (BR-03) มิฉะนั้น `E_INSUFFICIENT_STOCK`; สร้าง Allocation `ALLOCATED` (`ALC-…`) พร้อม `allocated_by`, `expires_at` (ถ้าตั้งค่า); แจ้งเตือน sales ที่ได้รับสิทธิ; available ลดลงทันที (BR-04) |
 | FR-3.3 | 3.3 | Sales ยืนยันรับสิทธิ หรือปฏิเสธ (ระบุเหตุผล) | `fn_confirm_allocation` → `CONFIRMED` เฉพาะเจ้าของสิทธิ (`E_NOT_OWNER` มิฉะนั้น); หมดอายุแล้ว → `E_EXPIRED`; ยืนยันซ้ำ → `E_ALREADY_PROCESSED`; `fn_reject_allocation` → `CANCELLED` และปลาคืน available; แจ้งเตือนผู้ Allocate |
 | FR-3.4 | 3.4 | บันทึกการจองและแสดงยอด Pool | ทุก Allocation เปลี่ยนสถานะแล้ว `v_pool_balance` (on_hand, held, available) ต้องถูกต้องตาม BR-02 |
@@ -215,7 +215,7 @@
 | ID | กระบวนการ | ข้อกำหนด | AC |
 |---|---|---|---|
 | FR-4.1 | 4.1 | Sales สร้าง SO (DRAFT): ลูกค้า, วันที่ต้องส่ง, ที่อยู่/ปลายทางจัดส่ง, หมายเหตุ | `fn_create_so` ได้ `SO-…` สถานะ `DRAFT` ผู้สร้างเป็นเจ้าของ |
-| FR-4.2 | 4.2 | เพิ่มรายการปลาโดยเลือก Allocation `CONFIRMED` ของตนเอง ระบบเลือกสิทธิที่อ้างอิงความต้องการของลูกค้ารายเดียวกับ SO ไว้ให้ก่อน | `fn_add_so_line(so, allocation, qty)` จำนวน ≤ ส่วนที่ยังว่าง (ไม่ระบุ = ทั้งหมดที่ว่าง) มิฉะนั้น `E_QTY_INVALID`; ไม่มีส่วนว่างหรือ Allocation อยู่ใน SO นี้แล้ว → `E_INVALID_STATE`; ราคา/กก. = ราคาอนุมัติล่าสุดของ Lot; ไม่มีราคาอนุมัติ → `E_NO_APPROVED_PRICE`; `fn_remove_so_line` ใช้ได้เฉพาะ `DRAFT`; `fn_release_allocation` ให้เจ้าของสิทธิหรือ admin คืนส่วนที่ว่างเข้า available |
+| FR-4.2 | 4.2 | เพิ่มรายการปลาโดยเลือก Allocation `CONFIRMED` ของตนเอง หน้าจอแสดงเฉพาะสิทธิที่อ้างอิงความต้องการของลูกค้ารายเดียวกับ SO และสิทธิที่ยังไม่ได้ระบุลูกค้า (v48) | `fn_add_so_line(so, allocation, qty)` จำนวน ≤ ส่วนที่ยังว่าง (ไม่ระบุ = ทั้งหมดที่ว่าง) มิฉะนั้น `E_QTY_INVALID`; ส่วนที่เหลือคืน Pool ทันที (v48); ไม่มีส่วนว่างหรือ Allocation อยู่ใน SO นี้แล้ว → `E_INVALID_STATE`; ราคา/กก. = ราคาอนุมัติล่าสุดของ Lot; ไม่มีราคาอนุมัติ → `E_NO_APPROVED_PRICE`; `fn_remove_so_line` ใช้ได้เฉพาะ `DRAFT`; `fn_release_allocation(id, reason, qty?)` ให้เจ้าของสิทธิหรือ admin คืนส่วนที่ว่างเข้า available ทั้งหมดหรือบางส่วน (v48) |
 | FR-4.3 | 4.3 | ยืนยัน SO | `fn_confirm_so` ตรวจว่ามีอย่างน้อย 1 รายการและทุกรายการถูกต้อง; คำนวณยอดรวม (`Σ qty × price`); สถานะ `CONFIRMED`; สร้างใบสั่งผลิตใน transaction เดียวกัน (FR-5.1); ยืนยันซ้ำ → `E_ALREADY_PROCESSED` |
 | FR-4.4 | 4.0 | ยกเลิก SO | `fn_cancel_so` ตาม BR-11 ต้องระบุเหตุผล; ใบสั่งผลิตที่ `PLANNED` เป็น `CANCELLED` |
 | FR-4.5 | 4.0 | รายการ SO: ค้นหา/กรอง (สถานะ, ลูกค้า, วันที่) | sales เห็นเฉพาะของตน; ho_sales/executive/admin เห็นทั้งหมด |
@@ -387,7 +387,7 @@ notifications(user_id uuid, title text, body text, link text, read_at timestampt
 - `handle_new_user` บน `auth.users` สร้าง `profiles`
 
 ### 6.6 รหัสข้อผิดพลาด (RAISE EXCEPTION message)
-`E_FORBIDDEN`, `E_NOT_FOUND`, `E_INVALID_STATE`, `E_QTY_INVALID`, `E_INSUFFICIENT_STOCK`, `E_NO_APPROVED_PRICE`, `E_NOT_OWNER`, `E_EXPIRED`, `E_ALREADY_PROCESSED`, `E_DUPLICATE_OPEN_REQUEST`
+`E_FORBIDDEN`, `E_NOT_FOUND`, `E_INVALID_STATE`, `E_QTY_INVALID`, `E_INSUFFICIENT_STOCK`, `E_NO_APPROVED_PRICE`, `E_NOT_OWNER`, `E_EXPIRED`, `E_ALREADY_PROCESSED`, `E_DUPLICATE_OPEN_REQUEST`, `E_CUSTOMER_REQUIRED` (v48)
 
 ### 6.7 RLS
 - เปิด RLS ทุกตาราง; ทุก policy ตรวจ `profiles.is_active = true` ผ่านฟังก์ชัน `app_current_role()` (`SECURITY DEFINER`, `STABLE`)
@@ -564,14 +564,14 @@ Source of truth: docs/SRS.md. Follow phases in section 9; do not skip a phase.
 | A-03 | สิทธิหมดอายุถ้าไม่ยืนยัน | ไม่หมดอายุ (`allocation_hold_hours = null`); ตั้งค่าได้ | ตั้งค่าแล้วใช้ `pg_cron` เปลี่ยนเป็น `EXPIRED` |
 | A-04 | สูตรต้นทุน/กก. | `total_cost ÷ received_qty_kg` | เปลี่ยนเป็นหารด้วยน้ำหนักประมูลได้ที่ `fn_receive_lot` |
 | A-05 | การซ่อนต้นทุนจาก sales/production/logistics | ซ่อน | ปรับ view และ RLS |
-| A-06 | ความสัมพันธ์ Allocation : รายการ SO : ใบจัดส่ง | Allocation 1 : รายการ SO หลายรายการ (ต่างใบกัน จำนวนรวมไม่เกินสิทธิ) และ SO ละ 1 ใบจัดส่งที่ไม่ใช่ `FAILED` — แก้ 2026-12-02 (migration v45) จากเดิม 1 : 1 จำนวนเท่ากัน | ถ้าต้องการส่งหลายเที่ยวต่อ SO ต้องแก้ schema D7 |
+| A-06 | ความสัมพันธ์ Allocation : รายการ SO : ใบจัดส่ง | Allocation 1 : รายการ SO 1 รายการที่เปิดอยู่ (จำนวนน้อยกว่าสิทธิได้ ส่วนที่เหลือคืน Pool ทันที — v48) และ SO ละ 1 ใบจัดส่งที่ไม่ใช่ `FAILED` | ถ้าต้องการส่งหลายเที่ยวต่อ SO ต้องแก้ schema D7 |
 | A-07 | VAT, ใบกำกับภาษี, GL | ไม่รวมใน v1; ราคาไม่รวม VAT | เพิ่มคอลัมน์ภาษีและรายงาน |
 | A-08 | ผลผลิต (output) | บันทึกเป็นน้ำหนัก kg + หมายเหตุ ยังไม่มี product master/สเปกสินค้า | ถ้ามีสินค้าสำเร็จรูปหลายประเภทต้องเพิ่ม master |
 | A-09 | Tracking ขนส่ง | อัปเดตสถานะด้วยมือ ไม่มี GPS | เพิ่มพิกัด/ผู้ให้บริการภายนอก |
 | A-10 | หลายคลัง/หลายสาขา | Pool เดียว | เพิ่ม `warehouse_id` ใน D1/D2 |
 | A-11 | ปลาไม่พอสำหรับ demand | แสดง demand ที่ยัง `OPEN` บน Dashboard ไม่แจ้งจัดซื้ออัตโนมัติ | เพิ่มกฎแจ้งเตือน/สร้างงานจัดซื้อ |
 | A-12 | ข้อความลายมือใต้ ① ในภาพร่าง ("ไม่ปลาทอ / ห้าวปลาทอ") อ่านไม่ชัด | ยังไม่ครอบคลุม | ต้องให้ผู้ใช้ระบุความหมายก่อนเพิ่ม |
-| A-13 | ผลของการยกเลิก SO | Allocation คง `CONFIRMED` จำนวนในใบกลับเป็นส่วนว่างของสิทธิ sales คืนเข้า available เองด้วย `fn_release_allocation` — แก้ 2026-12-02 (migration v45) จากเดิม Allocation → `CANCELLED` | — |
+| A-13 | ผลของการยกเลิก SO | Allocation คง `CONFIRMED` จำนวนในใบกลับเป็นส่วนว่างของสิทธิ sales นำไปลงใบใหม่ ลดจำนวน หรือคืนเข้า available เองด้วย `fn_release_allocation` — แก้ 2026-12-02 (migration v45) จากเดิม Allocation → `CANCELLED` | — |
 | A-14 | หน่วยนับ | kg เท่านั้น | เพิ่มหน่วย/ตัวแปลงหน่วย |
 | A-15 | `pg_cron` ใน Supabase | ใช้ได้ตามแผนที่ใช้งานอยู่ | ถ้าไม่มี ให้ตรวจหมดอายุตอนอ่าน/ยืนยันแทน (lazy expiry) |
 | A-16 | ราคาแนะนำจากหลักเกณฑ์ | ใช้ 2 วิธี `markup_pct`, `margin_per_kg` | ต้องการกฎซับซ้อนกว่านี้ให้ระบุหลักเกณฑ์จริงของ HO Sales |

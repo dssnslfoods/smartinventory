@@ -54,6 +54,10 @@ test('sales books the cheapest lots first, re-plans after someone else books, an
   const d = dialog(sales);
   await d.locator('select').first().selectOption({ label: 'SNAPPER · ปลากะพง' });
   await d.getByLabel('ต้องการ (กก.)').fill('100');
+  // v48: the booking must name the customer it is for.
+  await d.getByRole('button', { name: 'บันทึกและจอง 100.000 กก.' }).click();
+  await expect(d.getByText('กรอกชนิดปลา จำนวน วันที่ต้องการ และลูกค้าให้ครบ')).toBeVisible();
+  await d.getByLabel('ลูกค้า').selectOption({ label: 'E2E2 · ลูกค้าจอง' });
 
   // The plan: 60 from the cheaper lot, the other 40 from the dearer one.
   await expect(d.getByLabel(`จอง (กก.) ${cheap}`)).toHaveValue('60');
@@ -98,11 +102,12 @@ test('sales books the cheapest lots first, re-plans after someone else books, an
   await dialog(sales).getByRole('textbox').fill('e2e cleanup');
   await dialog(sales).getByRole('button', { name: 'ปฏิเสธ' }).click();
   await expect(sales.getByRole('dialog')).toHaveCount(0);
+  // Nothing of these bookings is on an order, so handing them back cancels them.
   for (const lotNo of [cheap, dear]) {
     await sales.getByRole('row', { name: new RegExp(lotNo) }).filter({ hasText: 'ยืนยันแล้ว' })
-      .getByRole('button', { name: 'คืนส่วนที่เหลือ' }).click();
-    await dialog(sales).getByRole('button', { name: 'คืนส่วนที่เหลือ' }).click();
+      .getByRole('button', { name: 'ยกเลิกการจอง' }).click();
+    await dialog(sales).getByRole('button', { name: 'ยกเลิกการจอง' }).click();
     await expect(sales.getByRole('dialog')).toHaveCount(0);
   }
-  await expect(sales.getByRole('button', { name: 'คืนส่วนที่เหลือ' })).toHaveCount(0);
+  await expect(sales.getByRole('button', { name: 'ยกเลิกการจอง' })).toHaveCount(0);
 });

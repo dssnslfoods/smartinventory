@@ -31,7 +31,7 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36 v45 v45 v46 v46 v47 v47; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36 v45 v45 v46 v46 v47 v47 v48 v48; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
@@ -151,26 +151,32 @@ P -c "SELECT t_ok('CONCURRENCY issue and close do not deadlock', $L_OK)" >/dev/n
 B_OUT=$(R -c "SELECT (SELECT issued_qty_kg FROM production_order_lines) || ' ' || (SELECT status FROM production_orders) || ' ' || (SELECT status FROM allocations)")
 P -c "SELECT t_ok('CONCURRENCY issue then close both took effect', '$B_OUT' = '30.000 COMPLETED CONSUMED', '$B_OUT')" >/dev/null
 
-# v45: two SOs share allocations A and B, listed in opposite orders. A third
-# session holds A for 2 s while both confirm; without one lock order they
-# deadlock when it lets go.
+# v45/v48: two SOs each hold two of the same lot's bookings, listed in
+# opposite orders. A third session holds the lowest-id booking for 2 s while
+# both confirm; without one lock order they deadlock when it lets go. (Before
+# v48 the two SOs shared one booking; a partial line now hands the rest back,
+# so one booking can only ever be on one open SO.)
 R >/dev/null <<SQL
 SET ROLE authenticated;
 SELECT t_as('admin');
 CREATE TEMP TABLE l2 AS SELECT * FROM fn_create_lot(current_date, '20000000-0000-0000-0000-000000000001', 'race2', 40, 50, 0);
 SELECT fn_receive_lot((SELECT id FROM l2), 40);
 SELECT fn_set_lot_price((SELECT id FROM l2), 80, 'race2');
-CREATE TEMP TABLE aa AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 20);
-CREATE TEMP TABLE ab AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 20);
+CREATE TEMP TABLE aa AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10);
+CREATE TEMP TABLE ab AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10);
+CREATE TEMP TABLE ac AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10);
+CREATE TEMP TABLE ad AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10);
 SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM aa));
 SELECT fn_confirm_allocation((SELECT id FROM ab));
+SELECT fn_confirm_allocation((SELECT id FROM ac));
+SELECT fn_confirm_allocation((SELECT id FROM ad));
 CREATE TEMP TABLE s1 AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'R1'), current_date, 'race-s1');
 CREATE TEMP TABLE s2 AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'R1'), current_date, 'race-s2');
 SELECT fn_add_so_line((SELECT id FROM s1), (SELECT id FROM aa), 10);
 SELECT fn_add_so_line((SELECT id FROM s1), (SELECT id FROM ab), 10);
-SELECT fn_add_so_line((SELECT id FROM s2), (SELECT id FROM ab), 10);
-SELECT fn_add_so_line((SELECT id FROM s2), (SELECT id FROM aa), 10);
+SELECT fn_add_so_line((SELECT id FROM s2), (SELECT id FROM ad), 10);
+SELECT fn_add_so_line((SELECT id FROM s2), (SELECT id FROM ac), 10);
 SQL
 S1=$(R -c "SELECT id FROM sales_orders WHERE delivery_address = 'race-s1'")
 S2=$(R -c "SELECT id FROM sales_orders WHERE delivery_address = 'race-s2'")
@@ -199,14 +205,15 @@ SELECT fn_receive_lot((SELECT id FROM k2), 100);
 SELECT fn_set_lot_price((SELECT id FROM k1), 80, 'race');
 SELECT fn_set_lot_price((SELECT id FROM k2), 80, 'race');
 SQL
+RCUST=$(R -c "SELECT id FROM customers WHERE code = 'R1'")
 K1=$(R -c "SELECT id FROM auction_lots WHERE source_name = 'book-race-1'")
 K2=$(R -c "SELECT id FROM auction_lots WHERE source_name = 'book-race-2'")
 R -c "BEGIN; SELECT 1 FROM auction_lots WHERE id = '$K1' FOR UPDATE; SELECT pg_sleep(2); COMMIT;" >/dev/null &
 sleep 0.5
 R -c "SET ROLE authenticated" -c "SELECT t_as('sales')" \
-  -c "SELECT fn_book_lots('[{\"lot_id\":\"$K1\",\"qty_kg\":60},{\"lot_id\":\"$K2\",\"qty_kg\":10}]', NULL, '20000000-0000-0000-0000-000000000001', 70, current_date)" >"$WORK/b1.txt" 2>&1 &
+  -c "SELECT fn_book_lots('[{\"lot_id\":\"$K1\",\"qty_kg\":60},{\"lot_id\":\"$K2\",\"qty_kg\":10}]', NULL, '20000000-0000-0000-0000-000000000001', 70, current_date, '$RCUST')" >"$WORK/b1.txt" 2>&1 &
 R -c "SET ROLE authenticated" -c "SELECT t_as('sales2')" \
-  -c "SELECT fn_book_lots('[{\"lot_id\":\"$K2\",\"qty_kg\":10},{\"lot_id\":\"$K1\",\"qty_kg\":60}]', NULL, '20000000-0000-0000-0000-000000000001', 70, current_date)" >"$WORK/b2.txt" 2>&1 &
+  -c "SELECT fn_book_lots('[{\"lot_id\":\"$K2\",\"qty_kg\":10},{\"lot_id\":\"$K1\",\"qty_kg\":60}]', NULL, '20000000-0000-0000-0000-000000000001', 70, current_date, '$RCUST')" >"$WORK/b2.txt" 2>&1 &
 wait || true
 if grep -qi "deadlock\|ERROR" "$WORK/b1.txt" "$WORK/b2.txt"; then K_OK=false; else K_OK=true; fi
 P -c "SELECT t_ok('CONCURRENCY two bookings of the same lots: no deadlock, no error', $K_OK)" >/dev/null

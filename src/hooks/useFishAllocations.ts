@@ -299,10 +299,16 @@ export function useCancelAllocation() {
   });
 }
 
-/** migration_v45 — the owning sales user or admin hands the free part back to the pool. */
+/**
+ * migration_v45 — the owning sales user or admin hands the free part back to
+ * the pool. migration_v48 — `qty_kg` hands back only that much and keeps the
+ * rest; leaving it out still releases everything that is free.
+ */
 export function useReleaseAllocation() {
-  return useAllocMutation(async (v: { id: string; reason: string }) => {
-    const { error } = await supabase.rpc('fn_release_allocation', { p_id: v.id, p_reason: v.reason || null });
+  return useAllocMutation(async (v: { id: string; reason: string; qty_kg?: number }) => {
+    const { error } = await supabase.rpc('fn_release_allocation', {
+      p_id: v.id, p_reason: v.reason || null, p_qty_kg: v.qty_kg ?? null,
+    });
     if (error) throw error;
   });
 }

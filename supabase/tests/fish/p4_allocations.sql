@@ -41,7 +41,12 @@ DO $$ DECLARE r TEXT; BEGIN
   END LOOP;
 END $$;
 SELECT t_as('sales');
-CREATE TEMP TABLE d2 AS SELECT * FROM fn_create_demand(:SN, 20, current_date + 1);
+-- v48: every demand names its customer.
+SELECT t_err('v48 demand without a customer',
+  $$SELECT fn_create_demand('20000000-0000-0000-0000-000000000001', 1, current_date)$$, 'E_CUSTOMER_REQUIRED');
+SELECT t_err('v48 demand with another tenant''s customer',
+  $$SELECT fn_create_demand('20000000-0000-0000-0000-000000000001', 1, current_date, '00000000-0000-0000-0000-0000000000ff')$$, 'E_NOT_FOUND');
+CREATE TEMP TABLE d2 AS SELECT * FROM fn_create_demand(:SN, 20, current_date + 1, (SELECT id FROM customers WHERE code = 'C001'));
 DO $$ DECLARE r TEXT; n INT; BEGIN
   FOREACH r IN ARRAY ARRAY['sales','sales2','purchase','ho_sales','executive','admin','production','logistics','purchase2'] LOOP
     PERFORM t_as(r); SELECT count(*) INTO n FROM fish_demands;

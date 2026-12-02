@@ -59,7 +59,7 @@ SELECT t_as('sales2');
 CREATE TEMP TABLE r2 AS SELECT fn_book_lots(
   jsonb_build_array(jsonb_build_object('lot_id', (SELECT id FROM b2), 'qty_kg', 50),
                     jsonb_build_object('lot_id', (SELECT id FROM b1), 'qty_kg', 100)),
-  NULL, :SN, 200, current_date + 1) AS r;
+  NULL, :SN, 200, current_date + 1, (SELECT id FROM customers WHERE code = 'C002')) AS r;
 SELECT t_ok('SHORT booked 100 of 150 asked, 50 short, demand OPEN',
   (r->>'booked_kg')::NUMERIC = 100 AND (r->>'short_kg')::NUMERIC = 50 AND r->>'demand_status' = 'OPEN', r::TEXT) FROM r2;
 SELECT t_ok('SHORT the taken lot shows 0 booked, no allocation',
@@ -91,14 +91,18 @@ SELECT t_err('BAD more than 3 decimals',
 SELECT t_err('BAD zero',
   format($$SELECT fn_book_lots('[{"lot_id":"%s","qty_kg":0}]', NULL, %L, 5, current_date)$$, (SELECT id FROM b1), '20000000-0000-0000-0000-000000000001'), 'E_QTY_INVALID');
 SELECT t_err('BAD lines above the demand',
-  format($$SELECT fn_book_lots('[{"lot_id":"%s","qty_kg":6}]', NULL, %L, 5, current_date)$$, (SELECT id FROM b1), '20000000-0000-0000-0000-000000000001'), 'E_QTY_INVALID');
+  format($$SELECT fn_book_lots('[{"lot_id":"%s","qty_kg":6}]', NULL, %L, 5, current_date, %L)$$, (SELECT id FROM b1), '20000000-0000-0000-0000-000000000001', (SELECT id FROM customers WHERE code = 'C002')), 'E_QTY_INVALID');
+SELECT t_err('v48 no customer on a new demand',
+  $$SELECT fn_book_lots('[]', NULL, '20000000-0000-0000-0000-000000000001', 5, current_date)$$, 'E_CUSTOMER_REQUIRED');
+SELECT t_err('v48 customer of another tenant',
+  $$SELECT fn_book_lots('[]', NULL, '20000000-0000-0000-0000-000000000001', 5, current_date, '00000000-0000-0000-0000-0000000000ff')$$, 'E_NOT_FOUND');
 SELECT t_err('BAD not an array', $$SELECT fn_book_lots('{}', NULL, '20000000-0000-0000-0000-000000000001', 5, current_date)$$, 'E_QTY_INVALID');
 SELECT t_err('BAD unpriced lot',
-  format($$SELECT fn_book_lots('[{"lot_id":"%s","qty_kg":1}]', NULL, %L, 5, current_date)$$, (SELECT id FROM b4), '20000000-0000-0000-0000-000000000001'), 'E_NO_APPROVED_PRICE');
+  format($$SELECT fn_book_lots('[{"lot_id":"%s","qty_kg":1}]', NULL, %L, 5, current_date, %L)$$, (SELECT id FROM b4), '20000000-0000-0000-0000-000000000001', (SELECT id FROM customers WHERE code = 'C002')), 'E_NO_APPROVED_PRICE');
 SELECT t_err('BAD lot of another species',
-  format($$SELECT fn_book_lots('[{"lot_id":"%s","qty_kg":1}]', NULL, %L, 5, current_date)$$, (SELECT id FROM bg), '20000000-0000-0000-0000-000000000001'), 'E_INVALID_STATE');
+  format($$SELECT fn_book_lots('[{"lot_id":"%s","qty_kg":1}]', NULL, %L, 5, current_date, %L)$$, (SELECT id FROM bg), '20000000-0000-0000-0000-000000000001', (SELECT id FROM customers WHERE code = 'C002')), 'E_INVALID_STATE');
 SELECT t_err('BAD unknown lot',
-  $$SELECT fn_book_lots('[{"lot_id":"20000000-0000-0000-0000-000000000099","qty_kg":1}]', NULL, '20000000-0000-0000-0000-000000000001', 5, current_date)$$, 'E_NOT_FOUND');
+  format($$SELECT fn_book_lots('[{"lot_id":"20000000-0000-0000-0000-000000000099","qty_kg":1}]', NULL, '20000000-0000-0000-0000-000000000001', 5, current_date, %L)$$, (SELECT id FROM customers WHERE code = 'C002')), 'E_NOT_FOUND');
 SELECT t_err('BAD other tenant species', $$SELECT fn_book_lots('[]', NULL, '20000000-0000-0000-0000-000000000002', 5, current_date)$$, 'E_NOT_FOUND');
 SELECT t_ok('BAD a refused call books nothing',
   NOT EXISTS (SELECT 1 FROM allocations WHERE lot_id IN ((SELECT id FROM b4), (SELECT id FROM bg))));
@@ -114,10 +118,10 @@ END $$;
 SELECT t_as('sales');
 CREATE TEMP TABLE r3 AS SELECT fn_book_lots(
   jsonb_build_array(jsonb_build_object('lot_id', (SELECT id FROM bg), 'qty_kg', 30)),
-  NULL, :GR, 50, current_date + 1) AS r;
+  NULL, :GR, 50, current_date + 1, (SELECT id FROM customers WHERE code = 'C002')) AS r;
 SELECT t_ok('V47 a plan short from the start books in full, demand OPEN',
   (r->>'booked_kg')::NUMERIC = 30 AND (r->>'short_kg')::NUMERIC = 0 AND r->>'demand_status' = 'OPEN', r::TEXT) FROM r3;
-CREATE TEMP TABLE r4 AS SELECT fn_book_lots('[]', NULL, :GR, 5, current_date + 1) AS r;
+CREATE TEMP TABLE r4 AS SELECT fn_book_lots('[]', NULL, :GR, 5, current_date + 1, (SELECT id FROM customers WHERE code = 'C002')) AS r;
 RESET ROLE;
 SELECT t_ok('V47 the short plan is reported with what the demand still lacks',
   (SELECT count(*) >= 2 FROM notifications

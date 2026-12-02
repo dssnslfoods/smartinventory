@@ -1,8 +1,8 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-// migration_v45: an SO line takes part of an allocation. What is not sold
-// stays the sales user's (shown as free on the allocation) until another SO
-// takes it or the sales user hands it back to the pool.
+// migration_v45/v48: an SO line takes part of an allocation, and from v48 the
+// part it leaves goes straight back to the pool. The sales user can also lower
+// a booking by hand, or hand the whole of it back.
 
 async function login(browser: Browser, role: string): Promise<Page> {
   const ctx = await browser.newContext();
@@ -17,7 +17,7 @@ async function login(browser: Browser, role: string): Promise<Page> {
 }
 const dialog = (p: Page) => p.getByRole('dialog');
 
-test('sales sells 12 of a 20 kg allocation, then releases the other 8', async ({ browser }) => {
+test('an SO line for 12 of 20 kg gives the other 8 back, and a booking can be lowered or cancelled', async ({ browser }) => {
   // A priced lot of its own.
   const purchase = await login(browser, 'purchase');
   await purchase.goto('/fish/lots/new');
@@ -79,14 +79,50 @@ test('sales sells 12 of a 20 kg allocation, then releases the other 8', async ({
   await expect(sales.getByRole('cell', { name: '12.000' })).toBeVisible();
   await expect(sales.getByText('840.00').first()).toBeVisible();          // 12 × 70
 
-  // 8 kg left with the sales user; release it
+  // v48: the 8 kg nobody sold went back by itself — the booking is 12 now.
   await sales.goto('/fish/allocations');
-  await expect(row.getByText('ว่าง 8.000 กก.')).toBeVisible();
-  await row.getByRole('button', { name: 'คืนส่วนที่เหลือ' }).click();
-  await expect(dialog(sales).getByText(/ปลา 8.000 กก./)).toBeVisible();
-  await dialog(sales).getByRole('button', { name: 'คืนส่วนที่เหลือ' }).click();
-  await expect(dialog(sales)).toBeHidden();
+  await expect(row.getByRole('cell', { name: /^12\.000/ })).toBeVisible();
   await expect(row.getByText('ว่าง 0.000 กก.')).toBeVisible();
   await expect(row.getByRole('button', { name: 'คืนส่วนที่เหลือ' })).toHaveCount(0);
-  await expect(row.getByRole('cell', { name: /^12\.000/ })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'แก้จำนวน' })).toHaveCount(0);
+  await ho.goto('/fish/pool');
+  await expect(ho.getByRole('row', { name: new RegExp(lotNo) }).getByText('48.000')).toBeVisible();
+
+  // ── A second booking: lower it by hand, then cancel what is left ──
+  await ho.goto('/fish/allocations/new');
+  await ho.locator('select').nth(0).selectOption({ label: 'sales' });
+  const lotSelect2 = ho.locator('select').nth(2);
+  await lotSelect2.selectOption((await lotSelect2.locator('option', { hasText: lotNo }).first().getAttribute('value'))!);
+  await ho.getByRole('spinbutton').fill('10');
+  await ho.getByRole('button', { name: 'Allocate สิทธิ' }).click();
+  await ho.waitForURL(/\/fish\/allocations$/);
+
+  await sales.goto('/fish/allocations');
+  await sales.locator('div.rounded-xl', { hasText: lotNo }).getByRole('button', { name: 'ยืนยันรับสิทธิ' }).click();
+  await dialog(sales).getByRole('button', { name: 'ยืนยันรับสิทธิ' }).click();
+  await expect(dialog(sales)).toBeHidden();
+  const row10 = sales.getByRole('row', { name: new RegExp(lotNo) }).filter({ hasText: 'ว่าง 10.000 กก.' });
+
+  await row10.getByRole('button', { name: 'แก้จำนวน' }).click();
+  await dialog(sales).getByRole('spinbutton').fill('12');
+  await dialog(sales).getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await expect(dialog(sales).getByText('จำนวนใหม่ต้องน้อยกว่าเดิม')).toBeVisible();
+  await dialog(sales).getByRole('spinbutton').fill('6');
+  await expect(dialog(sales).getByText('คืนเข้า Pool 4.000 กก.')).toBeVisible();
+  await dialog(sales).getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await expect(dialog(sales)).toBeHidden();
+
+  const row6 = sales.getByRole('row', { name: new RegExp(lotNo) }).filter({ hasText: 'ว่าง 6.000 กก.' });
+  await expect(row6.getByRole('cell', { name: /^6\.000/ })).toBeVisible();
+  await ho.goto('/fish/pool');
+  await expect(ho.getByRole('row', { name: new RegExp(lotNo) }).getByText('42.000')).toBeVisible();
+
+  // Nothing is on an order, so handing it all back cancels the booking.
+  await sales.goto('/fish/allocations');
+  await row6.getByRole('button', { name: 'ยกเลิกการจอง' }).click();
+  await dialog(sales).getByRole('button', { name: 'ยกเลิกการจอง' }).click();
+  await expect(dialog(sales)).toBeHidden();
+  await expect(sales.getByRole('row', { name: new RegExp(lotNo) }).filter({ hasText: 'ยกเลิก' })).toBeVisible();
+  await ho.goto('/fish/pool');
+  await expect(ho.getByRole('row', { name: new RegExp(lotNo) }).getByText('48.000')).toBeVisible();
 });
