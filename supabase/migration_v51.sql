@@ -12,7 +12,10 @@
 --
 -- 1. fish_processing_methods (master)
 -- 2. sales_order_lines.processing_method_id (nullable — old lines stay as is)
--- 3. fn_set_so_line_processing(line, method) — owner of a DRAFT SO only
+-- 3. fn_set_so_line_processing(line, method) — owner of a DRAFT SO only;
+--    fn_add_so_line_processed(so, allocation, qty, method) — adds the line
+--    and sets its method in one transaction, so a refused method leaves
+--    nothing behind (fn_add_so_line alone already hands unsold kg back)
 -- 4. v_production_processing — the method per production line, for the
 --    roles that read the production order (production cannot read
 --    sales_order_lines)
@@ -113,6 +116,51 @@ $$;
 REVOKE ALL ON FUNCTION public.fn_set_so_line_processing(UUID, UUID) FROM PUBLIC, anon;
 GRANT EXECUTE ON FUNCTION public.fn_set_so_line_processing(UUID, UUID) TO authenticated;
 
+-- Add a line with its method in one call. The method is checked before
+-- fn_add_so_line runs, and both writes share the caller's transaction, so a
+-- refused method (switched off, another company's) adds no line and returns
+-- no kg to the pool.
+CREATE OR REPLACE FUNCTION public.fn_add_so_line_processed(
+  p_so_id         UUID,
+  p_allocation_id UUID,
+  p_qty_kg        NUMERIC,
+  p_method_id     UUID
+)
+RETURNS public.sales_order_lines
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_so   public.sales_orders;
+  v_line public.sales_order_lines;
+BEGIN
+  IF auth.uid() IS NULL THEN
+    RAISE EXCEPTION USING MESSAGE = 'E_FORBIDDEN';
+  END IF;
+  -- Role, company and ownership; locks the SO.
+  v_so := public.fn_so_for_write(p_so_id);
+
+  IF p_method_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1 FROM public.fish_processing_methods m
+     WHERE m.id = p_method_id AND m.company_id = v_so.company_id AND m.is_active
+  ) THEN
+    RAISE EXCEPTION USING MESSAGE = 'E_NOT_FOUND', DETAIL = 'processing method';
+  END IF;
+
+  v_line := public.fn_add_so_line(p_so_id, p_allocation_id, p_qty_kg);
+
+  IF p_method_id IS NOT NULL THEN
+    UPDATE public.sales_order_lines
+       SET processing_method_id = p_method_id
+     WHERE id = v_line.id
+    RETURNING * INTO v_line;
+  END IF;
+  RETURN v_line;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.fn_add_so_line_processed(UUID, UUID, NUMERIC, UUID) FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.fn_add_so_line_processed(UUID, UUID, NUMERIC, UUID) TO authenticated;
+
 -- ── 4. What production sees ─────────────────────────────────────────────────
 -- Same roles and rows as fn_so_for_production_rows (v31/v33), one row per
 -- production line that names a method.
@@ -168,6 +216,7 @@ COMMIT;
 -- Rollback (only while no line names a method):
 --   DROP VIEW IF EXISTS public.v_production_processing;
 --   DROP FUNCTION IF EXISTS public.fn_production_processing_rows();
+--   DROP FUNCTION IF EXISTS public.fn_add_so_line_processed(UUID, UUID, NUMERIC, UUID);
 --   DROP FUNCTION IF EXISTS public.fn_set_so_line_processing(UUID, UUID);
 --   ALTER TABLE public.sales_order_lines DROP COLUMN IF EXISTS processing_method_id;
 --   DROP TABLE IF EXISTS public.fish_processing_methods;

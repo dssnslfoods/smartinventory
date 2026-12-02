@@ -20,6 +20,7 @@ SELECT t_ok('V51 anon has no access to the master or the view',
   NOT has_table_privilege('anon', 'public.fish_processing_methods', 'SELECT')
   AND NOT has_table_privilege('anon', 'public.v_production_processing', 'SELECT')
   AND NOT has_function_privilege('anon', 'public.fn_set_so_line_processing(uuid,uuid)', 'EXECUTE')
+  AND NOT has_function_privilege('anon', 'public.fn_add_so_line_processed(uuid,uuid,numeric,uuid)', 'EXECUTE')
   AND NOT has_function_privilege('anon', 'public.fn_production_processing_rows()', 'EXECUTE'));
 
 -- Read as postgres: under RLS another tenant's id is invisible, which would
@@ -55,6 +56,30 @@ SELECT fn_confirm_allocation((SELECT id FROM ka));
 CREATE TEMP TABLE ks AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'C002'), current_date + 2);
 CREATE TEMP TABLE kline AS SELECT * FROM fn_add_so_line((SELECT id FROM ks), (SELECT id FROM ka), 20);
 SELECT t_ok('V51 a new line has no method', processing_method_id IS NULL) FROM kline;
+
+-- ── Adding a line with its method in one call ──
+SELECT t_as('sales');
+CREATE TEMP TABLE kd2 AS SELECT * FROM fn_create_demand(:SN, 10, current_date + 2, (SELECT id FROM customers WHERE code = 'C002'));
+SELECT t_as('ho_sales');
+CREATE TEMP TABLE ka2 AS SELECT * FROM fn_allocate((SELECT id FROM kl), :SALES, 10, (SELECT id FROM kd2));
+SELECT t_as('sales');
+SELECT fn_confirm_allocation((SELECT id FROM ka2));
+SELECT t_err('V51 a switched-off method adds no line',
+  format('SELECT fn_add_so_line_processed(%L, %L, 4, %L)', (SELECT id FROM ks), (SELECT id FROM ka2),
+         (SELECT id FROM fish_processing_methods WHERE company_id = :NSL AND code = 'SLICE')), 'E_NOT_FOUND');
+SELECT t_ok('V51 ... and leaves the booking whole (10 kg, nothing returned)',
+  (SELECT qty_kg = 10 FROM allocations WHERE id = (SELECT id FROM ka2))
+  AND NOT EXISTS (SELECT 1 FROM sales_order_lines WHERE allocation_id = (SELECT id FROM ka2)));
+SELECT t_err('V51 another company''s method adds no line',
+  format('SELECT fn_add_so_line_processed(%L, %L, 4, %L)', (SELECT id FROM ks), (SELECT id FROM ka2), :'other_cube'), 'E_NOT_FOUND');
+SELECT t_ok('V51 line and method saved together',
+  qty_kg = 4 AND processing_method_id = (SELECT id FROM fish_processing_methods WHERE company_id = :NSL AND code = 'CUBE'))
+  FROM fn_add_so_line_processed((SELECT id FROM ks), (SELECT id FROM ka2), 4,
+       (SELECT id FROM fish_processing_methods WHERE company_id = :NSL AND code = 'CUBE'));
+SELECT t_as('sales2');
+SELECT t_err('V51 another sales user cannot add with a method',
+  format('SELECT fn_add_so_line_processed(%L, %L, 1, NULL)', (SELECT id FROM ks), (SELECT id FROM ka2)), 'E_NOT_OWNER');
+SELECT t_as('sales');
 
 -- ── Setting the method ──
 SELECT t_ok('V51 owner sets FILLET on a DRAFT line',

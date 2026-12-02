@@ -163,17 +163,17 @@ export function useAddSoLine() {
   return useOrderMutation(async (v: {
     so_id: string; allocation_id: string; qty_kg: number; processing_method_id?: string | null;
   }) => {
-    const { data, error } = await supabase.rpc('fn_add_so_line', {
-      p_so_id: v.so_id, p_allocation_id: v.allocation_id, p_qty_kg: v.qty_kg,
-    });
+    // v51 — with a processing method, line and method are saved in one
+    // transaction, so a refused method leaves no half-added line behind.
+    const { error } = v.processing_method_id
+      ? await supabase.rpc('fn_add_so_line_processed', {
+          p_so_id: v.so_id, p_allocation_id: v.allocation_id, p_qty_kg: v.qty_kg,
+          p_method_id: v.processing_method_id,
+        })
+      : await supabase.rpc('fn_add_so_line', {
+          p_so_id: v.so_id, p_allocation_id: v.allocation_id, p_qty_kg: v.qty_kg,
+        });
     if (error) throw error;
-    // v51 — the processing method is set on the new line right after.
-    if (v.processing_method_id) {
-      const { error: e2 } = await supabase.rpc('fn_set_so_line_processing', {
-        p_line_id: (data as SoLine).id, p_method_id: v.processing_method_id,
-      });
-      if (e2) throw e2;
-    }
   });
 }
 
