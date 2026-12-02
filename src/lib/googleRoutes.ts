@@ -76,7 +76,10 @@ export async function roadMatrix(points: LatLng[], key = GOOGLE_MAPS_KEY, f: Fet
       const i = start + (e.originIndex ?? 0);
       const j = e.destinationIndex ?? 0;
       if (i >= n || j >= n || i === j) continue;
-      if ((e.status?.code ?? 0) !== 0 || e.condition !== 'ROUTE_EXISTS') continue;
+      // An element error is Google failing to compute, not proof there is no
+      // road: fail the whole table so the caller falls back to the straight line.
+      if ((e.status?.code ?? 0) !== 0) throw new GoogleRoutesError(`element error ${e.status?.code}`);
+      if (e.condition !== 'ROUTE_EXISTS') continue;
       m[i][j] = e.distanceMeters ?? 0;
     }
   }));

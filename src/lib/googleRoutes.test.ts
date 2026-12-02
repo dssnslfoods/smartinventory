@@ -22,7 +22,7 @@ describe('roadMatrix', () => {
       { originIndex: 1, condition: 'ROUTE_EXISTS', distanceMeters: 1300 },       // destinationIndex 0 left out
       { originIndex: 1, destinationIndex: 2, condition: 'ROUTE_EXISTS' },        // 0 m left out
       { destinationIndex: 2, condition: 'ROUTE_NOT_FOUND' },
-      { originIndex: 2, destinationIndex: 0, condition: 'ROUTE_EXISTS', distanceMeters: 5, status: { code: 5 } },
+      { originIndex: 2, destinationIndex: 0, condition: 'ROUTE_NOT_FOUND' },
       { originIndex: 2, destinationIndex: 1, condition: 'ROUTE_EXISTS', distanceMeters: 700 },
     ]));
     const m = await roadMatrix(pts(3), 'k', f as unknown as typeof fetch);
@@ -49,6 +49,14 @@ describe('roadMatrix', () => {
     expect(f).toHaveBeenCalledTimes(3);
     expect(m[39][0]).toBe(1);
     expect(m.every((row, i) => row[i] === 0 && row.every(v => v !== null))).toBe(true);
+  });
+
+  it('fails when Google could not compute an element, rather than calling it unreachable', async () => {
+    const f = vi.fn(() => ok([
+      { destinationIndex: 1, condition: 'ROUTE_EXISTS', distanceMeters: 1200 },
+      { originIndex: 1, status: { code: 13, message: 'internal' } },
+    ]));
+    await expect(roadMatrix(pts(2), 'k', f as unknown as typeof fetch)).rejects.toBeInstanceOf(GoogleRoutesError);
   });
 
   it('needs no request for one point', async () => {
