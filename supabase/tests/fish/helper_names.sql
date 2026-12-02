@@ -6,4 +6,6 @@ FROM pg_proc WHERE proconfig::text = '{"search_path=public, pg_temp"}'
                       'fn_complete_production', 'fn_confirm_so', 'fn_release_allocation',
                       'fn_book_lots', 'fn_trg_stock_broadcast',
                       -- v49 rewrote fn_allocate and set the search_path with it.
-                      'fn_allocate');
+                      'fn_allocate',
+                      -- v50 rewrote fn_set_lot_price the same way.
+                      'fn_set_lot_price');

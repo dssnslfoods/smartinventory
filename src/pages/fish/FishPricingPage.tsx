@@ -466,7 +466,7 @@ function SetPriceDialog({ lotId, lotNo, current, onClose }: { lotId: string; lot
     const n = Number(price);
     if (price.trim() === '') { setError(P.priceRequired); return; }
     if (!Number.isFinite(n) || n < 0) { setError(P.priceNonNeg); return; }
-    if (!reason.trim()) { setError(th.fish.lots.reasonRequired); return; }
+    // v50: the reason is optional; a blank one is stored as NULL.
     try { await setPriceRpc.mutateAsync({ lotId, price: n, reason: reason.trim() }); onClose(); }
     catch (e) { setError(errorMessage(e)); }
   };

@@ -150,7 +150,7 @@ SET ROLE authenticated;
 SELECT t_as('purchase');
 CREATE TEMP TABLE r4 AS SELECT * FROM fn_request_price((SELECT id FROM p3l));
 SELECT t_as('executive');
-SELECT t_err('FR-2.6 reason required', format($$SELECT fn_set_lot_price(%L, 65, '')$$, (SELECT id FROM p3l)), 'E_INVALID_STATE');
+-- v50: the reason is optional now; p11_direct_price.sql covers it.
 SELECT t_err('FR-2.6 AUCTIONED lot refused', format($$SELECT fn_set_lot_price(%L, 65, 'x')$$, (SELECT id FROM p3a)), 'E_INVALID_STATE');
 SELECT t_err('FR-2.6 negative price', format($$SELECT fn_set_lot_price(%L, -1, 'x')$$, (SELECT id FROM p3l)), 'E_QTY_INVALID');
 CREATE TEMP TABLE d1 AS SELECT * FROM fn_set_lot_price((SELECT id FROM p3l), 65, 'นโยบายผู้บริหาร');

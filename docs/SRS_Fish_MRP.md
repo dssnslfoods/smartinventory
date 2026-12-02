@@ -197,7 +197,7 @@
 | FR-2.3 | 2.3 | HO Sales หรือผู้บริหารอนุมัติ (ระบุราคา/กก. ≥ 0) หรือปฏิเสธ (ต้องมีเหตุผล) | `fn_decide_price` (เรียกได้เฉพาะ ho_sales, executive, admin; role อื่นได้ `E_FORBIDDEN`) เปลี่ยนสถานะ; บันทึกผู้ตัดสินและเวลา; รายการเก่าที่ `APPROVED` ของ Lot เดียวกันเป็น `SUPERSEDED` |
 | FR-2.4 | 2.3 | แจ้งราคาที่อนุมัติไปยังฝ่ายขาย | sales เห็นราคาใน `v_sellable_lots` ทันทีที่อนุมัติ (Realtime) โดยไม่เห็นต้นทุน |
 | FR-2.5 | 2.0 | ประวัติราคาต่อ Lot | เปิดดูลำดับคำขอ/อนุมัติ/ปฏิเสธทั้งหมดของ Lot ได้ (เฉพาะ role ที่เห็นต้นทุน) และเห็นว่าราคามาจากคำขอ (`REQUEST`) หรือกำหนดโดยตรง (`DIRECT`) |
-| FR-2.6 | 2.3 | ผู้บริหารกำหนดราคาขายของ Lot โดยตรง (ไม่ต้องมีคำขอ): ระบุราคา/กก. และเหตุผล | `fn_set_lot_price(lot_id, price_per_kg, reason)` ใช้ได้เฉพาะ executive/admin และ Lot ที่ `IN_POOL`; สร้างแถว `source = 'DIRECT'`, `requested_by` = null, snapshot ต้นทุน/กก., สถานะ `APPROVED` ทันที; คำขอ `PENDING` และราคา `APPROVED` เดิมของ Lot เป็น `SUPERSEDED`; แจ้งเตือน purchase และ ho_sales; sales เห็นราคาใหม่ใน `v_sellable_lots` ทันที |
+| FR-2.6 | 2.3 | ผู้บริหารกำหนดราคาขายของ Lot โดยตรง (ไม่ต้องมีคำขอ): ระบุราคา/กก. และเหตุผล (ไม่บังคับ) | `fn_set_lot_price(lot_id, price_per_kg, reason)` ใช้ได้เฉพาะ executive/admin และ Lot ที่ `IN_POOL`; เหตุผลเว้นว่างได้ เก็บเป็น null ใน `decision_note` [v50, ตกลง 2026-12-02]; สร้างแถว `source = 'DIRECT'`, `requested_by` = null, snapshot ต้นทุน/กก., สถานะ `APPROVED` ทันที; คำขอ `PENDING` และราคา `APPROVED` เดิมของ Lot เป็น `SUPERSEDED`; แจ้งเตือน purchase และ ho_sales; sales เห็นราคาใหม่ใน `v_sellable_lots` ทันที |
 
 ### 5.3 โมดูล 3.0 Allocate สิทธิและจองปลา
 
