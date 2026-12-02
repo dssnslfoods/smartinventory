@@ -21,6 +21,33 @@ async function login(browser: Browser, role: string): Promise<Page> {
   return page;
 }
 const dialog = (p: Page) => p.getByRole('dialog');
+
+/**
+ * v48: an allocation takes its customer from the demand it is for, and a
+ * sales order only reaches the bookings of its own customer. So the allocator
+ * needs a demand to point at. Books no lot: the plan is cleared first.
+ */
+async function openDemand(sales: Page, customer: string): Promise<string> {
+  await sales.goto('/fish/demands');
+  await sales.getByRole('button', { name: 'บันทึกความต้องการ' }).click();
+  const d = dialog(sales);
+  await d.locator('select').first().selectOption({ label: 'SNAPPER · ปลากะพง' });
+  await d.getByLabel('ต้องการ (กก.)').fill('100');
+  await d.getByLabel('ลูกค้า').selectOption({ label: customer });
+  for (const plan of await d.locator('input[aria-label^="จอง (กก.)"]').all()) await plan.fill('');
+  await d.getByRole('button', { name: 'บันทึกความต้องการ' }).click();
+  const no = (await d.getByText(/DMD-\d{8}-\d{3}/).first().textContent())!.match(/DMD-\d{8}-\d{3}/)![0];
+  await d.getByText('ปิด', { exact: true }).click();   // the footer, not the header X
+  await expect(d).toBeHidden();
+  return no;
+}
+
+/** Point the open allocate form at that demand (it also picks the species). */
+async function pickDemand(ho: Page, demandNo: string) {
+  const sel = ho.locator('select').nth(1);
+  await sel.selectOption((await sel.locator('option', { hasText: demandNo }).first().getAttribute('value'))!);
+}
+
 /** The first document number of a kind on screen. */
 const firstText = async (p: Page, re: RegExp) => (await p.getByText(re).first().textContent())!.match(re)![0];
 
@@ -59,9 +86,13 @@ test('golden path: auction → delivery → dashboard', async ({ browser }) => {
   await expect(sales.getByText(lotNo)).toBeVisible();
   await expect(sales.getByText('80.00')).toBeVisible();
 
+  // v48: the demand names the customer the allocation is for.
+  const dmd = await openDemand(sales, 'E2E · ลูกค้าทดสอบ');
+
   // 3. ho_sales allocates 50 kg → available 48 at once
   await ho.goto('/fish/allocations/new');
   await ho.locator('select').nth(0).selectOption({ label: 'sales' });
+  await pickDemand(ho, dmd);
   // By lot number: other specs may leave lots of their own in the pool.
   const lotSelect = ho.locator('select').nth(2);
   await lotSelect.selectOption((await lotSelect.locator('option', { hasText: lotNo }).first().getAttribute('value'))!);
@@ -79,9 +110,11 @@ test('golden path: auction → delivery → dashboard', async ({ browser }) => {
 
   // 5. sales creates and confirms the SO → production order
   await sales.goto('/fish/orders/new');
+  // v48: the count is per customer, so the order names one first.
+  await expect(sales.getByText('เลือกลูกค้าก่อน', { exact: false })).toBeVisible();
+  await sales.locator('select').first().selectOption({ label: 'E2E · ลูกค้าทดสอบ' });
   // FR-4.1: the page counts the confirmed allocations step 2 will offer.
   await expect(sales.getByText(/มีสิทธิที่ยืนยันแล้วและยังว่างอยู่ 1 รายการ/)).toBeVisible();
-  await sales.locator('select').first().selectOption({ label: 'E2E · ลูกค้าทดสอบ' });
   await sales.getByRole('button', { name: 'สร้างใบสั่งขาย' }).click();
   await sales.waitForURL(/\/fish\/orders\/[0-9a-f-]{36}/);
   const soNo = await firstText(sales, /SO-\d{6}-\d{4}/);

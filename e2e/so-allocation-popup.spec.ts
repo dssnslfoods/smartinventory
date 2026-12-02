@@ -18,6 +18,33 @@ async function login(browser: Browser, role: string): Promise<Page> {
 }
 const dialog = (p: Page) => p.getByRole('dialog');
 
+/**
+ * v48: an allocation takes its customer from the demand it is for, and a
+ * sales order only reaches the bookings of its own customer. So the allocator
+ * needs a demand to point at. Books no lot: the plan is cleared first.
+ */
+async function openDemand(sales: Page, customer: string): Promise<string> {
+  await sales.goto('/fish/demands');
+  await sales.getByRole('button', { name: 'บันทึกความต้องการ' }).click();
+  const d = dialog(sales);
+  await d.locator('select').first().selectOption({ label: 'SNAPPER · ปลากะพง' });
+  await d.getByLabel('ต้องการ (กก.)').fill('100');
+  await d.getByLabel('ลูกค้า').selectOption({ label: customer });
+  for (const plan of await d.locator('input[aria-label^="จอง (กก.)"]').all()) await plan.fill('');
+  await d.getByRole('button', { name: 'บันทึกความต้องการ' }).click();
+  const no = (await d.getByText(/DMD-\d{8}-\d{3}/).first().textContent())!.match(/DMD-\d{8}-\d{3}/)![0];
+  await d.getByText('ปิด', { exact: true }).click();   // the footer, not the header X
+  await expect(d).toBeHidden();
+  return no;
+}
+
+/** Point the open allocate form at that demand (it also picks the species). */
+async function pickDemand(ho: Page, demandNo: string) {
+  const sel = ho.locator('select').nth(1);
+  await sel.selectOption((await sel.locator('option', { hasText: demandNo }).first().getAttribute('value'))!);
+}
+
+
 test('sales confirms an allocation from the create-SO popup and keeps the form', async ({ browser }) => {
   // A lot of its own, priced, so this spec does not lean on another one.
   const purchase = await login(browser, 'purchase');
@@ -46,8 +73,13 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   await dialog(ho).getByRole('button', { name: 'อนุมัติ', exact: true }).click();
   await expect(dialog(ho)).toBeHidden();
 
+  // sales goes straight to the order form — never to /fish/allocations
+  const sales = await login(browser, 'sales');
+  const dmd = await openDemand(sales, 'E2E4 · ลูกค้าป๊อปอัป');
+
   await ho.goto('/fish/allocations/new');
   await ho.locator('select').nth(0).selectOption({ label: 'sales' });
+  await pickDemand(ho, dmd);
   const lotSelect = ho.locator('select').nth(2);
   const lotValue = await lotSelect.locator('option', { hasText: lotNo }).first().getAttribute('value');
   await lotSelect.selectOption(lotValue!);
@@ -55,9 +87,9 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   await ho.getByRole('button', { name: 'Allocate สิทธิ' }).click();
   await ho.waitForURL(/\/fish\/allocations$/);
 
-  // sales goes straight to the order form — never to /fish/allocations
-  const sales = await login(browser, 'sales');
   await sales.goto('/fish/orders/new');
+  // The popup is per customer (v48), so the order names one first.
+  await sales.locator('select').first().selectOption({ label: 'E2E4 · ลูกค้าป๊อปอัป' });
   await sales.getByLabel('หมายเหตุ').fill('ร่างที่ค้างไว้');
 
   await sales.getByRole('button', { name: 'ดูสิทธิการจอง' }).click();

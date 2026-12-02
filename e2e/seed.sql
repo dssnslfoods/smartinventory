@@ -33,6 +33,9 @@ INSERT INTO role_modules (company_id, role, module_key, is_enabled)
 UPDATE user_profiles SET email = replace(full_name, ' ', '') || '@e2e.test';
 INSERT INTO customers (company_id, code, name, address) VALUES
   ('00000000-0000-0000-0000-000000000001', 'E2E', 'ลูกค้าทดสอบ', '99 ถนนทดสอบ'),
-  -- v48 ties a booking to a customer, so the booking spec uses one of its own:
-  -- its bookings then stay out of the other specs' sales-order pickers.
-  ('00000000-0000-0000-0000-000000000001', 'E2E2', 'ลูกค้าจอง', '1 ถนนจอง');
+  -- v48 ties a booking to a customer and a sales order only reaches its own
+  -- customer's bookings, so each spec that books gets a customer of its own:
+  -- its bookings then stay out of the other specs' pickers.
+  ('00000000-0000-0000-0000-000000000001', 'E2E2', 'ลูกค้าจอง', '1 ถนนจอง'),
+  ('00000000-0000-0000-0000-000000000001', 'E2E3', 'ลูกค้าแบ่งขาย', '3 ถนนแบ่ง'),
+  ('00000000-0000-0000-0000-000000000001', 'E2E4', 'ลูกค้าป๊อปอัป', '4 ถนนป๊อป');

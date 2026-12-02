@@ -18,6 +18,33 @@ async function login(browser: Browser, role: string): Promise<Page> {
 }
 const dialog = (p: Page) => p.getByRole('dialog').last();
 
+/**
+ * v48: an allocation takes its customer from the demand it is for, and a
+ * sales order only reaches the bookings of its own customer. So the allocator
+ * needs a demand to point at. Books no lot: the plan is cleared first.
+ */
+async function openDemand(sales: Page, customer: string): Promise<string> {
+  await sales.goto('/fish/demands');
+  await sales.getByRole('button', { name: 'บันทึกความต้องการ' }).click();
+  const d = dialog(sales);
+  await d.locator('select').first().selectOption({ label: 'SNAPPER · ปลากะพง' });
+  await d.getByLabel('ต้องการ (กก.)').fill('100');
+  await d.getByLabel('ลูกค้า').selectOption({ label: customer });
+  for (const plan of await d.locator('input[aria-label^="จอง (กก.)"]').all()) await plan.fill('');
+  await d.getByRole('button', { name: 'บันทึกความต้องการ' }).click();
+  const no = (await d.getByText(/DMD-\d{8}-\d{3}/).first().textContent())!.match(/DMD-\d{8}-\d{3}/)![0];
+  await d.getByText('ปิด', { exact: true }).click();   // the footer, not the header X
+  await expect(d).toBeHidden();
+  return no;
+}
+
+/** Point the open allocate form at that demand (it also picks the species). */
+async function pickDemand(ho: Page, demandNo: string) {
+  const sel = ho.locator('select').nth(1);
+  await sel.selectOption((await sel.locator('option', { hasText: demandNo }).first().getAttribute('value'))!);
+}
+
+
 async function pricedLot(purchase: Page, ho: Page, kg: string, price: string): Promise<string> {
   await purchase.goto('/fish/lots/new');
   await purchase.locator('select').first().selectOption({ label: 'SNAPPER · ปลากะพง' });
@@ -49,6 +76,9 @@ test('sales books the cheapest lots first, re-plans after someone else books, an
   const dear = await pricedLot(purchase, ho, '60', '49');
 
   const sales = await login(browser, 'sales');
+  // v48: ho_sales allocates against a demand, so sales opens one up front.
+  const spare = await openDemand(sales, 'E2E2 · ลูกค้าจอง');
+
   await sales.goto('/fish/demands');
   await sales.getByRole('button', { name: 'บันทึกความต้องการ' }).click();
   const d = dialog(sales);
@@ -72,6 +102,7 @@ test('sales books the cheapest lots first, re-plans after someone else books, an
   // Meanwhile ho_sales gives 30 kg of the cheaper lot to sales.
   await ho.goto('/fish/allocations/new');
   await ho.locator('select').nth(0).selectOption({ label: 'sales' });
+  await pickDemand(ho, spare);
   const lotSelect = ho.locator('select').nth(2);
   await lotSelect.selectOption((await lotSelect.locator('option', { hasText: cheap }).first().getAttribute('value'))!);
   await ho.getByRole('spinbutton').fill('30');
@@ -87,11 +118,13 @@ test('sales books the cheapest lots first, re-plans after someone else books, an
   await d.getByRole('button', { name: 'บันทึกและจอง 90.000 กก.' }).click();
   const result = dialog(sales);
   await expect(result.getByRole('status')).toContainText('จองได้ 90.000 จาก 100.000 กก. ยังขาด 10.000 กก.');
+  // This demand, not the spare one opened for the allocator at the start.
+  const booked = (await result.getByRole('status').textContent())!.match(/DMD-\d{8}-\d{3}/)![0];
   await result.getByRole('button', { name: 'ปิด', exact: true }).last().click();
   await expect(sales.getByRole('dialog')).toHaveCount(0);
 
   // The demand stays open with 10 kg to go; the allocations are already confirmed.
-  const row = sales.getByRole('row', { name: /DMD-/ }).first();
+  const row = sales.getByRole('row', { name: new RegExp(booked) });
   await expect(row.getByText('10.000')).toBeVisible();
   await expect(row.getByRole('button', { name: 'จองล็อต' })).toBeVisible();
   await sales.goto('/fish/allocations');
