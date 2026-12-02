@@ -1,5 +1,32 @@
 # Changelog
 
+## Fish MRP: workflow-shaped navigation and milestones — 2026-12-02
+
+UI only. No migration, no RPC, no change to what any role may read or write —
+route guards and RLS are untouched.
+
+- New `src/config/fishWorkflow.ts`: one map of the module's workflow — the
+  seven steps in the order the work happens, which menu entries belong to each,
+  which Fish MRP role acts in it, and what its pending queue is called.
+- Sidebar (`FishLayout`) is grouped from that map: a numbered, collapsible
+  group per step, with the count of documents waiting in it. A step opens by
+  default when it is the user's own, when the current page belongs to it, or
+  when it holds a single link. Overview, notifications, master data and the
+  manual each keep a section of their own, so notifications never sit between
+  two workflow steps. The header shows which step the current page is in.
+- New `useFishWorkflow` counts the pending documents of each step
+  (`head: true` counts, RLS decides what is counted, no cost column selected).
+  A role that may not read a queue gets no number rather than a wrong zero.
+- Module home page now shows, in order: what this user has to do next
+  (`FishNextSteps`), the whole chain as milestones with the user's own steps
+  highlighted (`FishWorkflowRail`), and the notifications section
+  (`FishNotificationSection`, newest five + "mark all read"). The phase
+  delivery plan, a build-time artefact, was dropped from it.
+- All UI text in `th.fish.workflow`.
+- `src/lib/fishWorkflow.test.ts` checks the map against the route guards in
+  `App.tsx`: no role may be offered a menu entry or a queue link its guard
+  would reject.
+
 ## Module dispatch: always choose when more than one module — 2026-11-28
 
 - `/home` (`ModuleLanding`) no longer resumes the module used last. One

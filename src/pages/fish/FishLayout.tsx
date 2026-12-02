@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -7,124 +7,95 @@ import {
   Users,
   Settings,
   Shield,
-  Boxes,
-  Tag,
-  Handshake,
-  ClipboardList,
-  Factory,
-  Truck,
-  BarChart2,
-  Lock,
-  Store,
   Menu,
   BookOpen,
   LogOut,
+  ChevronDown,
+  Dot,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useFishNotifications, useFishRole } from '@/hooks/useFishQuery';
+import { useFishWorkflow } from '@/hooks/useFishWorkflow';
 import { cn } from '@/utils/format';
 import { ROLE_LABELS } from '@/types/auth';
 import { FISH_ROLE_LABELS, type FishRole } from '@/types/modules';
+import { canSeeItem, type FishNavItem } from '@/config/fishWorkflow';
 import { th } from '@/i18n/th';
 import { ModuleSwitcher } from '@/components/layout/ModuleSwitcher';
 
 // ── Navigation ────────────────────────────────────────────────────────────────
-// `roles` lists the Fish MRP roles that may see the item (SRS section 7).
-// `phase` marks items whose pages arrive in a later phase — they render as
-// disabled so the module shows its real shape without pretending to work.
+//
+// The workflow part of the menu is generated from src/config/fishWorkflow.ts:
+// one collapsible group per step of the chain, in the order the work happens,
+// each showing how many documents wait in it. Everything that is not a step of
+// the workflow — the overview, notifications, master data and the manual —
+// keeps its own section so it never hides between two steps.
+//
+// Role visibility still mirrors the route guards in App.tsx (SRS section 7);
+// guards and RLS remain the real boundary, this is only the shape of the menu.
 
-type FishNav = {
-  path:   string;
-  label:  string;
-  icon:   React.ElementType;
-  roles:  readonly FishRole[] | 'all';
-  phase?: string;
-};
+const ALL_ROLES: readonly FishRole[] =
+  ['admin', 'purchase', 'ho_sales', 'sales', 'production', 'logistics', 'executive'];
 
-const ALL_ROLES = 'all' as const;
-
-const fishNav: FishNav[] = [
-  { path: '/fish',                    label: 'ภาพรวม',            icon: LayoutDashboard, roles: ALL_ROLES },
-  { path: '/fish/notifications',      label: 'การแจ้งเตือน',      icon: Bell,            roles: ALL_ROLES },
-
-  { path: '/fish/lots',               label: th.fish.lots.title,  icon: Boxes,       roles: ['purchase', 'ho_sales', 'executive', 'admin'] },
-  { path: '/fish/pool',               label: th.fish.pool.title,  icon: Fish,        roles: ['purchase', 'ho_sales', 'production', 'executive', 'admin'] },
-
-  { path: '/fish/pricing',            label: th.fish.pricing.title,  icon: Tag,      roles: ['purchase', 'ho_sales', 'executive', 'admin'] },
-  { path: '/fish/sellable',           label: th.fish.sellable.title, icon: Store,    roles: ['purchase', 'ho_sales', 'sales', 'executive', 'admin'] },
-
-  { path: '/fish/demands',            label: th.fish.demands.title,     icon: ClipboardList, roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'] },
-  { path: '/fish/allocations',        label: th.fish.allocations.title, icon: Handshake,     roles: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'] },
-
-  { path: '/fish/orders',             label: th.fish.orders.title, icon: ClipboardList, roles: ['sales', 'ho_sales', 'executive', 'admin'] },
-
-  { path: '/fish/production',         label: th.fish.production.title, icon: Factory, roles: ['production', 'ho_sales', 'executive', 'admin'] },
-
-  { path: '/fish/deliveries',         label: th.fish.deliveries.title, icon: Truck,   roles: ['logistics', 'ho_sales', 'executive', 'admin', 'sales'] },
-
-  { path: '/fish/dashboard',          label: th.fish.dashboard.title,  icon: BarChart2, roles: ['executive', 'ho_sales', 'admin'] },
+const masterNav: FishNavItem[] = [
+  { path: '/fish/master/species',   label: th.fish.species,   icon: Fish,     viewers: ['admin'] },
+  { path: '/fish/master/customers', label: th.fish.customers, icon: Users,    viewers: ['sales', 'admin'] },
+  { path: '/fish/settings',         label: th.fish.settings,  icon: Settings, viewers: ['admin'] },
+  { path: '/fish/audit',            label: 'Audit Log',       icon: Shield,   viewers: ['admin'] },
 ];
 
-const fishAdminNav: FishNav[] = [
-  { path: '/fish/master/species',   label: th.fish.species,   icon: Fish,     roles: ['admin'] },
-  { path: '/fish/master/customers', label: th.fish.customers, icon: Users,    roles: ['sales', 'admin'] },
-  { path: '/fish/settings',         label: th.fish.settings,  icon: Settings, roles: ['admin'] },
-  { path: '/fish/audit',            label: 'Audit Log',       icon: Shield,   roles: ['admin'] },
-];
+// ── Pieces ────────────────────────────────────────────────────────────────────
 
-function visibleTo(item: FishNav, role: FishRole | null): boolean {
-  if (!role) return false;
-  if (item.roles === ALL_ROLES) return true;
-  return item.roles.includes(role);
+function SectionLabel({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="px-5 pt-4 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/40">
+      {children}
+    </p>
+  );
 }
 
-// ── Nav item ──────────────────────────────────────────────────────────────────
+function CountBadge({ n, tone }: { n: number | null; tone: 'mine' | 'other' }) {
+  if (n === null || n <= 0) return null;
+  return (
+    <span
+      className={cn(
+        'shrink-0 text-[11px] rounded-full min-w-5 h-5 px-1.5 flex items-center justify-center font-medium',
+        tone === 'mine' ? 'bg-amber-400 text-amber-950' : 'bg-white/15 text-white/70',
+      )}
+    >
+      {n > 99 ? '99+' : n}
+    </span>
+  );
+}
 
-function FishNavLink({
+function NavRow({
   item,
   isActive,
-  badgeCount,
+  badge,
+  indent,
 }: {
-  item: FishNav;
+  item: FishNavItem;
   isActive: boolean;
-  badgeCount?: number;
+  badge?: React.ReactNode;
+  indent?: boolean;
 }) {
   const Icon = item.icon;
-  const cls = cn(
-    'flex items-center gap-3 mx-2 px-3 py-2.5 rounded-lg text-sm transition-colors',
-    item.phase
-      ? 'text-white/35 cursor-not-allowed'
-      : isActive
-        ? 'bg-white/15 text-white font-medium'
-        : 'text-white/70 hover:bg-white/5 hover:text-white'
-  );
-
-  const inner = (
-    <>
-      <Icon size={18} className="shrink-0" />
+  return (
+    <Link
+      to={item.path}
+      className={cn(
+        'flex items-center gap-3 mx-2 px-3 py-2 rounded-lg text-sm transition-colors',
+        indent && 'ml-6 mr-2',
+        isActive
+          ? 'bg-white/15 text-white font-medium'
+          : 'text-white/70 hover:bg-white/5 hover:text-white',
+      )}
+    >
+      <Icon size={indent ? 16 : 18} className="shrink-0" />
       <span className="truncate flex-1">{item.label}</span>
-      {item.phase && (
-        <span className="shrink-0 flex items-center gap-1 text-[10px] font-medium">
-          <Lock size={10} />
-          {item.phase}
-        </span>
-      )}
-      {!item.phase && badgeCount !== undefined && badgeCount > 0 && (
-        <span className="bg-red-500 text-white text-xs rounded-full min-w-5 h-5 px-1 flex items-center justify-center shrink-0">
-          {badgeCount > 99 ? '99+' : badgeCount}
-        </span>
-      )}
-    </>
+      {badge}
+    </Link>
   );
-
-  if (item.phase) {
-    return (
-      <div className={cls} title={`พร้อมใช้งานในเฟส ${item.phase}`} aria-disabled>
-        {inner}
-      </div>
-    );
-  }
-  return <Link to={item.path} className={cls}>{inner}</Link>;
 }
 
 // ── Layout ────────────────────────────────────────────────────────────────────
@@ -134,16 +105,41 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
   const { profile, company, signOut } = useAuthStore();
   const fishRole = useFishRole();
   const { data: notifications } = useFishNotifications();
+  const { stages } = useFishWorkflow();
   // Below lg the sidebar is a drawer, so a phone or tablet gets the full width.
   const [menuOpen, setMenuOpen] = useState(false);
 
   const unread = notifications?.filter(n => !n.read_at).length ?? 0;
 
-  const main  = fishNav.filter(i => visibleTo(i, fishRole));
-  const admin = fishAdminNav.filter(i => visibleTo(i, fishRole));
-
   const isActive = (path: string) =>
     path === '/fish' ? location.pathname === '/fish' : location.pathname.startsWith(path);
+
+  const stageOfPath = useMemo(() => {
+    const hit = stages.find(s =>
+      s.stage.items.some(i => location.pathname.startsWith(i.path)));
+    return hit?.stage.key ?? null;
+  }, [stages, location.pathname]);
+
+  // A step opens when it is the user's own, when the page they are on belongs
+  // to it, or when folding it would hide a single link; the rest stay folded
+  // so the whole chain fits on one screen.
+  const [open, setOpen] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    setOpen(prev => {
+      const next = { ...prev };
+      for (const s of stages) {
+        if (next[s.stage.key] !== undefined) continue;
+        const visible = s.stage.items.filter(i => canSeeItem(i, fishRole)).length;
+        next[s.stage.key] = s.mine || visible <= 1;
+      }
+      if (stageOfPath) next[stageOfPath] = true;
+      return next;
+    });
+    // `stages` is rebuilt on every count refresh; only its keys matter here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stages.length, stageOfPath, fishRole]);
+
+  const master = masterNav.filter(i => canSeeItem(i, fishRole));
 
   return (
     <div className="flex h-screen overflow-hidden" style={{ backgroundColor: 'var(--bg)' }}>
@@ -168,31 +164,92 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <nav className="flex-1 py-3">
-          {main.map(item => (
-            <FishNavLink
-              key={item.path}
-              item={item}
-              isActive={isActive(item.path)}
-              badgeCount={item.path === '/fish/notifications' ? unread : undefined}
-            />
-          ))}
+        <nav className="flex-1 pb-3">
 
-          {admin.length > 0 && (
+          {/* My work */}
+          <SectionLabel>{th.fish.workflow.sectionMain}</SectionLabel>
+          <NavRow
+            item={{ path: '/fish', label: th.fish.workflow.overview, icon: LayoutDashboard, viewers: ALL_ROLES }}
+            isActive={isActive('/fish')}
+          />
+
+          {/* Notifications — its own section, never mixed into a step */}
+          <SectionLabel>{th.fish.workflow.sectionNotify}</SectionLabel>
+          <NavRow
+            item={{ path: '/fish/notifications', label: th.fish.workflow.sectionNotify, icon: Bell, viewers: ALL_ROLES }}
+            isActive={isActive('/fish/notifications')}
+            badge={<CountBadge n={unread} tone="mine" />}
+          />
+
+          {/* Workflow chain */}
+          {stages.length > 0 && <SectionLabel>{th.fish.workflow.sectionFlow}</SectionLabel>}
+          {stages.map(({ stage, pending, mine, queues }) => {
+            const items = stage.items.filter(i => canSeeItem(i, fishRole));
+            if (items.length === 0) return null;
+            const expanded = open[stage.key] ?? mine;
+            const Icon = stage.icon;
+            const mineWaiting = queues.some(q => q.mine && (q.count ?? 0) > 0);
+
+            return (
+              <div key={stage.key}>
+                <button
+                  type="button"
+                  onClick={() => setOpen(o => ({ ...o, [stage.key]: !expanded }))}
+                  aria-expanded={expanded}
+                  className={cn(
+                    'w-full flex items-center gap-2 mx-2 px-3 py-2 rounded-lg text-sm transition-colors',
+                    mine ? 'text-white' : 'text-white/60',
+                    'hover:bg-white/5',
+                  )}
+                  style={{ width: 'calc(100% - 1rem)' }}
+                >
+                  <span
+                    className={cn(
+                      'shrink-0 w-5 h-5 rounded text-[11px] font-semibold flex items-center justify-center',
+                      mine ? 'bg-cyan-500/90 text-white' : 'bg-white/10 text-white/60',
+                    )}
+                  >
+                    {stage.step}
+                  </span>
+                  <Icon size={15} className="shrink-0 opacity-70" />
+                  <span className="truncate flex-1 text-left">{stage.label}</span>
+                  <CountBadge n={pending} tone={mineWaiting ? 'mine' : 'other'} />
+                  <ChevronDown
+                    size={14}
+                    className={cn('shrink-0 transition-transform', expanded ? '' : '-rotate-90')}
+                  />
+                </button>
+
+                {expanded && items.map(item => (
+                  <NavRow
+                    key={item.path}
+                    item={item}
+                    isActive={isActive(item.path)}
+                    indent
+                    badge={(() => {
+                      const q = queues.find(x => x.link === item.path && (x.count ?? 0) > 0);
+                      return q ? <CountBadge n={q.count} tone={q.mine ? 'mine' : 'other'} /> : null;
+                    })()}
+                  />
+                ))}
+              </div>
+            );
+          })}
+
+          {/* Master data */}
+          {master.length > 0 && (
             <>
-              <div className="mx-4 my-3 h-px bg-white/10" />
-              <p className="px-5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-white/40">
-                ข้อมูลหลัก
-              </p>
-              {admin.map(item => (
-                <FishNavLink key={item.path} item={item} isActive={isActive(item.path)} />
+              <SectionLabel>{th.fish.workflow.sectionMaster}</SectionLabel>
+              {master.map(item => (
+                <NavRow key={item.path} item={item} isActive={isActive(item.path)} />
               ))}
             </>
           )}
+
           {/* Every role, and a user with no module role yet, may read the manual. */}
-          <div className="mx-4 my-3 h-px bg-white/10" />
-          <FishNavLink
-            item={{ path: '/fish/manual', label: th.fish.manual, icon: BookOpen, roles: ALL_ROLES }}
+          <SectionLabel>{th.fish.workflow.sectionHelp}</SectionLabel>
+          <NavRow
+            item={{ path: '/fish/manual', label: th.fish.manual, icon: BookOpen, viewers: ALL_ROLES }}
             isActive={isActive('/fish/manual')}
           />
         </nav>
@@ -237,12 +294,24 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
               <Menu size={22} />
             </button>
             <ModuleSwitcher />
+            {stageOfPath && (
+              <span
+                className="hidden md:flex items-center gap-1 text-xs"
+                style={{ color: 'var(--text-muted)' }}
+              >
+                <Dot size={16} className="-mx-1" />
+                {(() => {
+                  const s = stages.find(x => x.stage.key === stageOfPath)!.stage;
+                  return `${th.fish.workflow.stepPrefix(s.step)} · ${s.label}`;
+                })()}
+              </span>
+            )}
           </div>
           <Link
             to="/fish/notifications"
             className="relative p-2 rounded-lg transition-colors hover:bg-[var(--bg-alt)]"
             style={{ color: 'var(--text-muted)' }}
-            title="การแจ้งเตือน"
+            title={th.fish.workflow.sectionNotify}
           >
             <Bell size={20} />
             {unread > 0 && (
