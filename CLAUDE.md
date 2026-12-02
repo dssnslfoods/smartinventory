@@ -126,8 +126,12 @@ at each step. The order is fixed.
    `supabase/tests/*/run.sh` when the change touches the database. Any red gate
    stops the round — report, do not merge, do not deploy.
 3. Commit (say what changed and why), push, open a PR.
-4. **Wait for the Codex review on the PR** (1–2 minutes) and fix the findings
-   that are real bugs before merging. On PR #19 it caught three.
+4. **Do not wait for the Codex review.** The owner dropped this step on
+   2026-12-02 — waiting costs more than it returns. The gates in step 2 are the
+   real check. If the bot happens to comment before the merge and points at a
+   real bug, fix it; never block on it. (The review itself comes from the
+   `chatgpt-codex-connector` GitHub App on the `dssnslfoods` account, not from
+   anything in this repo — there is no `.github/`.)
 5. Merge into `main`.
 6. **Deploy from a clean `main`, never from the working tree.** The owner often
    has unrelated work in progress in this checkout, and `firebase deploy` ships
