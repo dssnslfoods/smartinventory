@@ -31,7 +31,7 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36 v45 v45 v46 v46 v47 v47 v48 v48 v49 v49 v50 v50 v51 v51 v52 v52 v53 v53; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36 v45 v45 v46 v46 v47 v47 v48 v48 v49 v49 v50 v50 v51 v51 v52 v52 v53 v53 v54 v54; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
@@ -43,6 +43,7 @@ P -f "$HERE/helper_names.sql" >/dev/null
 # P8 runs its golden path on a copy that no other phase has written to.
 createdb -h "$WORK" -p "$PORT" -U postgres -T fish golden
 createdb -h "$WORK" -p "$PORT" -U postgres -T fish lockrace
+createdb -h "$WORK" -p "$PORT" -U postgres -T fish demo
 P -f "$HERE/p2_lots.sql" >/dev/null
 
 # Concurrency (P2 DoD "stock can never go negative"): two admin sessions each
@@ -124,6 +125,7 @@ P -f "$HERE/p10_booking.sql" >/dev/null
 P -f "$HERE/p11_direct_price.sql" >/dev/null
 P -f "$HERE/p12_processing.sql" >/dev/null
 P -f "$HERE/p13_processing_split.sql" >/dev/null
+P -f "$HERE/p14_routing.sql" >/dev/null
 
 # Lock order (v34), on a third copy: one order with output recorded, then a
 # further issue and a close at once. A separate session holds the allocation so
@@ -233,6 +235,22 @@ if grep -qi "deadlock\|ERROR" "$WORK/b1.txt" "$WORK/b2.txt"; then K_OK=false; el
 P -c "SELECT t_ok('CONCURRENCY two bookings of the same lots: no deadlock, no error', $K_OK)" >/dev/null
 K_OUT=$(R -c "SELECT string_agg(qty_kg::TEXT, ',' ORDER BY qty_kg) || ' / ' || sum(qty_kg) FROM allocations WHERE lot_id = '$K1'")
 P -c "SELECT t_ok('CONCURRENCY the lot is booked exactly once over: 40 + 60', '$K_OUT' = '40.000,60.000 / 100.000', '$K_OUT')" >/dev/null
+
+# v54: the Bangkok demo seed (scripts/demo-bkk-routes.sql) runs through the
+# real RPCs on a copy of its own, and routing then visits the stops nearest
+# first: Ari is closest to the Bang Sue depot, Minburi (far east) comes last
+# of the eastern side and Bang Khae (far west) is reached through Wongwian Yai.
+M() { psql -h "$WORK" -p "$PORT" -U postgres -d demo -v ON_ERROR_STOP=1 -q -At "$@"; }
+M -c "INSERT INTO fish_processing_methods (company_id, code, name_th) VALUES ('00000000-0000-0000-0000-000000000001', 'WHOLE', 'ทั้งตัว (ไม่แปรรูป)')" >/dev/null
+PGOPTIONS='-c client_min_messages=warning' M -f "$ROOT/scripts/demo-bkk-routes.sql" >/dev/null
+D_PLANNED=$(M -c "SELECT count(*) FROM deliveries WHERE status = 'PLANNED' AND planned_date = current_date + 1")
+M -c "SET ROLE authenticated" -c "SELECT t_as('logistics')" -c "SELECT count(*) FROM fn_route_deliveries(current_date + 1)" >/dev/null
+D_ORDER=$(M -c "SELECT string_agg(c.code, ',' ORDER BY d.stop_seq) FROM deliveries d JOIN sales_orders so ON so.id = d.so_id JOIN customers c ON c.id = so.customer_id WHERE d.planned_date = current_date + 1")
+D_AGAIN=$(M -c "SELECT count(*) FROM customers WHERE code LIKE 'DEMO-%'"; M -f "$ROOT/scripts/demo-bkk-routes.sql" 2>&1 | grep -c "already exist" || true)
+P -c "SELECT t_ok('DEMO seed plans eight deliveries for tomorrow through the RPCs', '$D_PLANNED' = '8', '$D_PLANNED')" >/dev/null
+P -c "SELECT t_ok('DEMO route from Bang Sue visits Ari first and ends far out', '$D_ORDER' LIKE 'DEMO-02,%' AND array_length(string_to_array('$D_ORDER', ','), 1) = 8, '$D_ORDER')" >/dev/null
+P -c "SELECT t_ok('DEMO seed refuses to run twice', '$(echo $D_AGAIN | tr -d ' ')' = '81', '$D_AGAIN')" >/dev/null
+echo "DEMO route: $D_ORDER"
 
 # P8 on the clean copy; its results are added to the same table.
 G() { psql -h "$WORK" -p "$PORT" -U postgres -d golden -v ON_ERROR_STOP=1 -q "$@"; }

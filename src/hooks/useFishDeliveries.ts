@@ -234,3 +234,46 @@ export function useFailDelivery() {
     if (error) throw error;
   });
 }
+
+// ── v54: routing one day ─────────────────────────────────────────────────────
+
+/** One delivery of the day, with its customer's point (fn_delivery_stops). */
+export interface DeliveryStop {
+  delivery_id:      string;
+  delivery_no:      string;
+  so_no:            string;
+  status:           DeliveryStatus;
+  route_name:       string | null;
+  stop_seq:         number | null;
+  customer_name:    string;
+  delivery_address: string | null;
+  lat:              number | null;
+  lng:              number | null;
+}
+
+export function useDeliveryStops(date: string, enabled = true) {
+  return useQuery({
+    queryKey: [...KEY, 'stops', date],
+    enabled: enabled && !!date,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('fn_delivery_stops', { p_date: date });
+      if (error) throw error;
+      return ((data ?? []) as DeliveryStop[]).map(s => ({
+        ...s,
+        lat: s.lat === null ? null : Number(s.lat),
+        lng: s.lng === null ? null : Number(s.lng),
+      }));
+    },
+  });
+}
+
+/** Order the day's PLANNED deliveries nearest first (route_name '' = all). */
+export function useRouteDeliveries() {
+  return useDeliveryMutation(async (v: { date: string; route_name: string }) => {
+    const { data, error } = await supabase.rpc('fn_route_deliveries', {
+      p_date: v.date, p_route_name: v.route_name || null,
+    });
+    if (error) throw error;
+    return (data ?? []) as { delivery_id: string; stop_seq: number; leg_km: number | null }[];
+  });
+}

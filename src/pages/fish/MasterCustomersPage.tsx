@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Plus, Pencil, Search, Loader2, Users, X } from 'lucide-react';
+import { Plus, Pencil, Search, Loader2, Users, X, MapPin } from 'lucide-react';
 import { useFishCustomers, useSaveCustomer, type FishCustomer } from '@/hooks/useFishQuery';
 import { errorMessage } from '@/lib/errors';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
+import { PointPicker } from '@/components/fish/FishMap';
+import type { LatLng } from '@/lib/geo';
 
 type Draft = {
   id?:          string;
@@ -12,10 +14,12 @@ type Draft = {
   address:      string;
   contact_name: string;
   phone:        string;
+  /** v54 — undefined while the typed lat/lng is not valid. */
+  point:        LatLng | null | undefined;
   is_active:    boolean;
 };
 
-const EMPTY: Draft = { code: '', name: '', address: '', contact_name: '', phone: '', is_active: true };
+const EMPTY: Draft = { code: '', name: '', address: '', contact_name: '', phone: '', point: null, is_active: true };
 
 export function MasterCustomersPage() {
   const { data: rows = [], isLoading } = useFishCustomers();
@@ -43,10 +47,17 @@ export function MasterCustomersPage() {
       setError('กรอกรหัสและชื่อลูกค้าให้ครบ');
       return;
     }
+    if (draft.point === undefined) {
+      setError(th.fish.geo.invalid);
+      return;
+    }
     setError(null);
     try {
+      const { point, ...rest } = draft;
       await save.mutateAsync({
-        ...draft,
+        ...rest,
+        lat:          point?.lat ?? null,
+        lng:          point?.lng ?? null,
         code,
         name,
         address:      draft.address.trim()      || null,
@@ -61,7 +72,7 @@ export function MasterCustomersPage() {
 
   const field = (
     label: string,
-    key: keyof Omit<Draft, 'id' | 'is_active'>,
+    key: 'code' | 'name' | 'address' | 'contact_name' | 'phone',
     placeholder?: string,
     mono = false,
   ) => (
@@ -147,6 +158,9 @@ export function MasterCustomersPage() {
                     <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{r.code}</td>
                     <td className="px-4 py-2.5" style={{ color: 'var(--text)' }}>
                       {r.name}
+                      {r.lat !== null && (
+                        <MapPin size={12} className="inline ml-1.5 text-cyan-600" aria-label={th.fish.geo.hasPoint} />
+                      )}
                       {r.address && (
                         <span className="block text-xs truncate max-w-xs" style={{ color: 'var(--text-muted)' }}>
                           {r.address}
@@ -174,6 +188,7 @@ export function MasterCustomersPage() {
                             id: r.id, code: r.code, name: r.name,
                             address: r.address ?? '', contact_name: r.contact_name ?? '',
                             phone: r.phone ?? '', is_active: r.is_active,
+                            point: r.lat !== null && r.lng !== null ? { lat: r.lat, lng: r.lng } : null,
                           });
                           setError(null);
                         }}
@@ -196,7 +211,7 @@ export function MasterCustomersPage() {
       {draft && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
           <div
-            className="w-full max-w-md rounded-xl border shadow-xl max-h-[90vh] overflow-y-auto"
+            className="w-full max-w-lg rounded-xl border shadow-xl max-h-[90vh] overflow-y-auto"
             style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
           >
             <div className="flex items-center justify-between px-5 py-3.5 border-b sticky top-0" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}>
@@ -212,6 +227,10 @@ export function MasterCustomersPage() {
               {field('รหัสลูกค้า', 'code', 'เช่น C001', true)}
               {field('ชื่อลูกค้า', 'name', 'เช่น ร้านอาหารทะเลสด')}
               {field('ที่อยู่จัดส่ง', 'address')}
+              <div>
+                <span className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>{th.fish.geo.customerPoint}</span>
+                <PointPicker value={draft.point ?? null} onChange={p => setDraft(d => (d ? { ...d, point: p } : d))} height={200} />
+              </div>
               {field('ชื่อผู้ติดต่อ', 'contact_name')}
               {field('เบอร์โทร', 'phone')}
 
