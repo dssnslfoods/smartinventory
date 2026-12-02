@@ -60,11 +60,13 @@ export function FishAllocateNewPage() {
   const over = lot !== null && Number.isFinite(n) && n > lot.available_kg;
 
   const submit = async () => {
-    if (!lot || !effectiveSales || qty.trim() === '') { setError(A.required); return; }
+    // migration_v48: the demand names the customer, and a booking with no
+    // customer is one no sales order can ever reach.
+    if (!lot || !effectiveSales || !demand || qty.trim() === '') { setError(A.required); return; }
     if (!Number.isFinite(n) || n <= 0) { setError(th.fish.lots.qtyPositive); return; }
     if (over) { setError(A.overAvailable); return; }
     try {
-      await allocate.mutateAsync({ lot_id: lot.lot_id, sales_user_id: effectiveSales, qty_kg: n, demand_id: demand?.id ?? null });
+      await allocate.mutateAsync({ lot_id: lot.lot_id, sales_user_id: effectiveSales, qty_kg: n, demand_id: demand.id });
       navigate('/fish/allocations', { replace: true });
     } catch (e) { setError(errorMessage(e)); }
   };
@@ -94,7 +96,7 @@ export function FishAllocateNewPage() {
 
           <Field label={A.demand} hint={A.demandHint}>
             <select value={demandId} onChange={e => { setDemandId(e.target.value); setLotId(''); }} className={inputCls} style={inputStyle}>
-              <option value="">{A.noDemand}</option>
+              <option value="">—</option>
               {matchingDemands.map(d => {
                 const left = Math.max(0, d.qty_kg - (covered.get(d.id) ?? 0));
                 return (
@@ -104,6 +106,9 @@ export function FishAllocateNewPage() {
                 );
               })}
             </select>
+            {effectiveSales && matchingDemands.length === 0 && (
+              <span className="block text-[11px] mt-1 text-amber-600 dark:text-amber-500">{A.noDemands}</span>
+            )}
           </Field>
 
           <Field label={A.lot} hint={lot ? A.available(fmtKg(lot.available_kg)) : undefined}>

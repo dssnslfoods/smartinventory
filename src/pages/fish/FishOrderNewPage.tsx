@@ -46,17 +46,18 @@ export function FishOrderNewPage() {
   const chosen = active.find(c => c.id === customerId);
 
   // BR-07: a line may only come from the owner's CONFIRMED allocation that
-  // still has fish free (migration_v45: not issued, not on an open SO). Same
-  // filter as the add-line dialog, so the number shown here is what step 2
-  // will offer.
+  // still has fish free (migration_v45: not issued, not on an open SO) and
+  // that was booked for this order's customer (migration_v48). Same filter as
+  // the add-line dialog, so the number shown here is what step 2 will offer.
   const ownerId = isAdmin ? (salesId || null) : myId;
   const ready = useMemo(() => {
-    if (!ownerId) return [];
+    if (!ownerId || !customerId) return [];
     return allocations.filter(a =>
       a.sales_user_id === ownerId
+      && free?.get(a.id)?.customer_id === customerId
       && effectiveStatus(a) === 'CONFIRMED'
       && (free?.get(a.id)?.free_kg ?? 0) > 0);
-  }, [allocations, free, ownerId]);
+  }, [allocations, free, ownerId, customerId]);
   const freeKg = (a: AllocationRow) => free?.get(a.id)?.free_kg ?? 0;
   const readyKg = ready.reduce((n, a) => n + freeKg(a), 0);
 
@@ -64,10 +65,12 @@ export function FishOrderNewPage() {
   // without leaving the form (FR-3.3), which is the whole point of showing
   // this here rather than sending them to /fish/allocations.
   const waiting = useMemo(() => {
-    if (!ownerId) return [];
+    if (!ownerId || !customerId) return [];
     return allocations.filter(a =>
-      a.sales_user_id === ownerId && effectiveStatus(a) === 'ALLOCATED');
-  }, [allocations, ownerId]);
+      a.sales_user_id === ownerId
+      && free?.get(a.id)?.customer_id === customerId
+      && effectiveStatus(a) === 'ALLOCATED');
+  }, [allocations, free, ownerId, customerId]);
 
   const submit = async () => {
     if (!customerId || !delivery || (isAdmin && !salesId)) { setError(O.required); return; }
@@ -100,14 +103,17 @@ export function FishOrderNewPage() {
             <Handshake size={12} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
             {!ownerId ? (
               <span style={{ color: 'var(--text-muted)' }}>{O.flowPickSales}</span>
+            ) : !chosen ? (
+              <span style={{ color: 'var(--text-muted)' }}>{O.flowPickCust}</span>
             ) : ready.length > 0 ? (
-              <span style={{ color: 'var(--text)' }}>{O.flowReady(ready.length, fmtKg(readyKg))}</span>
+              <span style={{ color: 'var(--text)' }}>{O.flowReady(ready.length, fmtKg(readyKg), chosen.name)}</span>
             ) : (
-              <span className="text-amber-600 dark:text-amber-500">{O.flowNone}</span>
+              <span className="text-amber-600 dark:text-amber-500">{O.flowNone(chosen.name)}</span>
             )}
             {/* A popup, not a link: the user keeps the half-filled form. */}
             <button
               type="button"
+              disabled={!ownerId || !chosen}
               onClick={() => setShowAllocations(true)}
               className="inline-flex items-center gap-1 hover:underline"
               style={{ color: '#0891b2' }}
@@ -150,15 +156,26 @@ export function FishOrderNewPage() {
         </div>
       </div>
 
-      {showAllocations && (
-        <AllocationsDialog ready={ready} waiting={waiting} freeKg={freeKg} onClose={() => setShowAllocations(false)} />
+      {showAllocations && chosen && (
+        <AllocationsDialog
+          customerName={chosen.name}
+          ready={ready}
+          waiting={waiting}
+          freeKg={freeKg}
+          onClose={() => setShowAllocations(false)}
+        />
       )}
     </div>
   );
 }
 
-/** FR-3.3 / BR-07 — the owner's allocations, with confirm in place. */
-function AllocationsDialog({ ready, waiting, freeKg, onClose }: {
+/**
+ * FR-3.3 / BR-07 — the allocations the owner holds for this order's customer,
+ * with confirm in place. migration_v48: an order only reaches the bookings
+ * made for its own customer, so this list is the customer's, not the user's.
+ */
+function AllocationsDialog({ customerName, ready, waiting, freeKg, onClose }: {
+  customerName: string;
   ready:   AllocationRow[];
   waiting: AllocationRow[];
   freeKg:  (a: AllocationRow) => number;
@@ -178,7 +195,7 @@ function AllocationsDialog({ ready, waiting, freeKg, onClose }: {
 
   return (
     <Modal
-      title={O.flowModalTitle}
+      title={O.flowModalTitle(customerName)}
       onClose={onClose}
       width="max-w-xl"
       footer={<>
@@ -193,7 +210,7 @@ function AllocationsDialog({ ready, waiting, freeKg, onClose }: {
       </>}
     >
       {ready.length === 0 && waiting.length === 0 ? (
-        <p className="text-sm py-2" style={{ color: 'var(--text-muted)' }}>{O.flowModalEmpty}</p>
+        <p className="text-sm py-2" style={{ color: 'var(--text-muted)' }}>{O.flowModalEmpty(customerName)}</p>
       ) : (
         <>
           {waiting.length > 0 && (

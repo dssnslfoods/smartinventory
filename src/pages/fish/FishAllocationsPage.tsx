@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Search, Loader2, Handshake, Check, X as XIcon, Ban, TimerReset, Undo2, Pencil } from 'lucide-react';
-import { useFishRole } from '@/hooks/useFishQuery';
+import { useFishRole, useFishCustomers } from '@/hooks/useFishQuery';
 import {
   useAllocations, useAllocationFree, useIsAllocator, useConfirmAllocation, useRejectAllocation,
   useCancelAllocation, useReleaseAllocation, useExpireAllocations, effectiveStatus,
@@ -37,7 +37,8 @@ export function FishAllocationsPage() {
   const isAdmin = role === 'admin';
   const isAllocator = useIsAllocator();
   const { data: rows = [], isLoading } = useAllocations();
-  const { data: freeMap } = useAllocationFree();
+  const { data: freeMap, isLoading: freeLoading } = useAllocationFree();
+  const { data: customers = [] } = useFishCustomers();
   const expire = useExpireAllocations();
 
   const [q, setQ] = useState('');
@@ -46,20 +47,33 @@ export function FishAllocationsPage() {
   const [dialog, setDialog] = useState<Dialog>(null);
   const [flash, setFlash] = useState<string | null>(null);
 
+  // migration_v48: every booking names a customer, and the sales order finds
+  // its bookings by that customer. One with none left from before is of no
+  // use to anybody, so it is not listed.
+  const customerName = useMemo(() => {
+    const byId = new Map(customers.map(c => [c.id, `${c.code} · ${c.name}`]));
+    return (id: string) => byId.get(freeMap?.get(id)?.customer_id ?? '') ?? null;
+  }, [customers, freeMap]);
+  const named = useMemo(
+    () => rows.filter(r => (freeMap?.get(r.id)?.customer_id ?? null) !== null),
+    [rows, freeMap],
+  );
+
   const pendingMine = useMemo(
-    () => (isSales ? rows.filter(r => effectiveStatus(r) === 'ALLOCATED') : []),
-    [rows, isSales],
+    () => (isSales ? named.filter(r => effectiveStatus(r) === 'ALLOCATED') : []),
+    [named, isSales],
   );
 
   const list = useMemo(() => {
     const needle = q.trim().toLowerCase();
-    return rows.filter(r =>
+    return named.filter(r =>
       (!status || effectiveStatus(r) === status)
       && (!needle
           || r.allocation_no.toLowerCase().includes(needle)
           || r.lot_no.toLowerCase().includes(needle)
+          || (customerName(r.id) ?? '').toLowerCase().includes(needle)
           || (r.sales_name ?? '').toLowerCase().includes(needle)));
-  }, [rows, q, status]);
+  }, [named, customerName, q, status]);
   const pages = Math.ceil(list.length / PAGE_SIZE);
   const current = Math.min(page, Math.max(pages, 1));
 
@@ -143,12 +157,12 @@ export function FishAllocationsPage() {
       </div>
 
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
-        {isLoading ? (
+        {isLoading || freeLoading ? (
           <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
         ) : list.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <Handshake size={30} style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{rows.length === 0 ? A.empty : th.common.noData}</p>
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{named.length === 0 ? A.empty : th.common.noData}</p>
           </div>
         ) : (
           <>
@@ -156,7 +170,7 @@ export function FishAllocationsPage() {
               <table className="w-full text-sm">
                 <thead>
                   <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                    {[A.allocationNo, A.lot, A.species, ...(isSales ? [] : [A.sales]), A.qty, A.price, A.demand, A.allocatedAt, A.expiresAt, A.status, ''].map((h, i) => (
+                    {[A.allocationNo, A.lot, A.species, A.customer, ...(isSales ? [] : [A.sales]), A.qty, A.price, A.demand, A.allocatedAt, A.expiresAt, A.status, ''].map((h, i) => (
                       <th key={i} className={cn('px-3 py-2.5 text-xs font-semibold whitespace-nowrap', ([A.qty, A.price] as string[]).includes(h) ? 'text-right' : 'text-left')} style={{ color: 'var(--text-muted)' }}>{h}</th>
                     ))}
                   </tr>
@@ -170,6 +184,7 @@ export function FishAllocationsPage() {
                         <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{r.allocation_no}</td>
                         <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{r.lot_no}</td>
                         <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{r.species}</td>
+                        <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{customerName(r.id) ?? '–'}</td>
                         {!isSales && <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{r.sales_name ?? '–'}</td>}
                         <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>
                           {fmtKg(r.qty_kg)}

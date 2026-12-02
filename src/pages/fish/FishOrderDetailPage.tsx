@@ -161,13 +161,12 @@ export function FishOrderDetailPage() {
             .filter(a =>
               a.sales_user_id === so.sales_user_id
               && effectiveStatus(a) === 'CONFIRMED'
-              && (free?.get(a.id)?.customer_id ?? so.customer_id) === so.customer_id
+              && free?.get(a.id)?.customer_id === so.customer_id
               && (free?.get(a.id)?.free_kg ?? 0) > 0
               && !lines.some(l => l.allocation_id === a.id))
             .map(a => ({
               a,
               free: free?.get(a.id)?.free_kg ?? 0,
-              forCustomer: free?.get(a.id)?.customer_id === so.customer_id,
             }))}
           onClose={() => setDialog(null)}
         />
@@ -187,12 +186,12 @@ function Info({ label, value, wide }: { label: string; value: React.ReactNode; w
   );
 }
 
-type LineOption = { a: AllocationRow; free: number; forCustomer: boolean };
+type LineOption = { a: AllocationRow; free: number };
 
-// migration_v48 — the bookings made for this order's customer, and those an
-// allocator granted without naming one; another customer's are out of reach.
-// Each is ticked and preset to all it has free, and selling less than that
-// hands the rest back to the pool as soon as the line is added.
+// migration_v48 — only the bookings made for this order's customer; any
+// other customer's, and any with no customer named, are out of reach. Each
+// is ticked and preset to all it has free, and selling less than that hands
+// the rest back to the pool as soon as the line is added.
 function AddLineDialog({ soId, customerName, options, onClose }: {
   soId: string;
   customerName: string;
@@ -201,14 +200,13 @@ function AddLineDialog({ soId, customerName, options, onClose }: {
 }) {
   const add = useAddSoLine();
   const sorted = useMemo(
-    () => [...options].sort((x, y) => Number(y.forCustomer) - Number(x.forCustomer)
-      || x.a.lot_no.localeCompare(y.a.lot_no) || x.a.allocation_no.localeCompare(y.a.allocation_no)),
+    () => [...options].sort((x, y) =>
+      x.a.lot_no.localeCompare(y.a.lot_no) || x.a.allocation_no.localeCompare(y.a.allocation_no)),
     [options],
   );
-  // Ticked when the booking was made for this customer; one an allocator
-  // granted without naming a customer is offered but left for the user.
+  // Every option is this customer's, so each one with a price is ticked.
   const [picked, setPicked] = useState<Record<string, boolean>>(() =>
-    Object.fromEntries(options.map(o => [o.a.id, o.forCustomer && o.a.approved_price_per_kg !== null])));
+    Object.fromEntries(options.map(o => [o.a.id, o.a.approved_price_per_kg !== null])));
   const [qty, setQty] = useState<Record<string, string>>(() =>
     Object.fromEntries(options.map(o => [o.a.id, String(o.free)])));
   const [error, setError] = useState<string | null>(null);
@@ -239,7 +237,6 @@ function AddLineDialog({ soId, customerName, options, onClose }: {
     onClose();
   };
 
-  const firstUnnamed = sorted.findIndex(o => !o.forCustomer);
   return (
     <Modal
       title={O.addTitle}
@@ -263,9 +260,9 @@ function AddLineDialog({ soId, customerName, options, onClose }: {
             const back = picked[a.id] && qtyOk(o) ? Math.round((o.free - typed) * 1000) / 1000 : 0;
             return (
               <div key={a.id}>
-                {(i === 0 || i === firstUnnamed) && (
+                {i === 0 && (
                   <p className="px-3 pt-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)', backgroundColor: 'var(--bg-alt)' }}>
-                    {o.forCustomer ? O.customerOnly(customerName) : O.customerNone}
+                    {O.customerOnly(customerName)}
                   </p>
                 )}
                 <label className={`flex items-center gap-3 px-3 py-2.5 text-sm ${noPrice ? 'opacity-50' : 'cursor-pointer hover:bg-[var(--bg-alt)]'}`}>
