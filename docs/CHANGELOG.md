@@ -1550,8 +1550,8 @@ Tests: inventory 4250 and 5140 passed; Fish 601; 108 Vitest; 25 Playwright.
 
 ## All-or-nothing import — 2026-12-01
 
-`supabase/migration_v42.sql` (needs v35; independent of v39 to v44). Not applied yet.
-Apply it before deploying the frontend, which needs it to import.
+`supabase/migration_v42.sql` (needs v35; independent of v39 to v44). Applied to
+production 2026-12-02; the frontend is not deployed yet and needs v42 to import.
 
 - Transactions and lots are uploaded to a staging table, checked as a whole, and written by
   one database call, in Replace All and in Append. A bad row, a lost connection or a closed
