@@ -16,9 +16,11 @@ SELECT t_as('executive');
 SELECT fn_set_lot_price((SELECT id FROM vl), 80, 'p9');
 SELECT t_as('sales');
 CREATE TEMP TABLE vd AS SELECT * FROM fn_create_demand(:SN, 50, current_date + 2, (SELECT id FROM customers WHERE code = 'C002'));
+-- v49: B needs a demand of its own, for the same customer.
+CREATE TEMP TABLE vdb AS SELECT * FROM fn_create_demand(:SN, 100000, current_date + 30, (SELECT id FROM customers WHERE code = 'C002'));
 SELECT t_as('ho_sales');
 CREATE TEMP TABLE va AS SELECT * FROM fn_allocate((SELECT id FROM vl), :SALES, 50, (SELECT id FROM vd));
-CREATE TEMP TABLE vb AS SELECT * FROM fn_allocate((SELECT id FROM vl), :SALES, 20);
+CREATE TEMP TABLE vb AS SELECT * FROM fn_allocate((SELECT id FROM vl), :SALES, 20, (SELECT id FROM vdb));
 SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM va));
 SELECT fn_confirm_allocation((SELECT id FROM vb));
@@ -26,7 +28,8 @@ SELECT fn_confirm_allocation((SELECT id FROM vb));
 SELECT t_ok('FREE rows: A 50 kg free, customer from its demand',
   free_kg = 50 AND customer_id = (SELECT id FROM customers WHERE code = 'C002'))
   FROM fn_allocation_free_rows() WHERE allocation_id = (SELECT id FROM va);
-SELECT t_ok('FREE rows: B has no customer', customer_id IS NULL AND free_kg = 20)
+SELECT t_ok('FREE rows: B carries its own demand customer (v49)',
+  customer_id = (SELECT id FROM customers WHERE code = 'C002') AND free_kg = 20)
   FROM fn_allocation_free_rows() WHERE allocation_id = (SELECT id FROM vb);
 SELECT t_as('ho_sales');
 SELECT t_ok('POOL both bookings held (70)', held_kg = 70 AND available_kg = 30, held_kg || '/' || available_kg)

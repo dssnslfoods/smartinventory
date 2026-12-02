@@ -55,6 +55,13 @@ DO $$ DECLARE r TEXT; n INT; BEGIN
   END LOOP;
 END $$;
 
+-- v49: an allocation needs a demand, and the demand needs a customer. A
+-- roomy one per sales user, so the tests below can keep allocating against it.
+SELECT t_as('sales');
+CREATE TEMP TABLE db AS SELECT * FROM fn_create_demand(:SN, 100000, current_date + 30, (SELECT id FROM customers WHERE code = 'C001'));
+SELECT t_as('sales2');
+CREATE TEMP TABLE dbg AS SELECT * FROM fn_create_demand('20000000-0000-0000-0000-000000000003', 100000, current_date + 30, (SELECT id FROM customers WHERE code = 'C001'));
+
 -- ── FR-3.2 allocate ──
 DO $$ DECLARE r TEXT; BEGIN
   FOREACH r IN ARRAY ARRAY['sales','production','logistics','executive'] LOOP
@@ -70,7 +77,7 @@ SELECT t_ok('FR-3.2 ALC no + ALLOCATED + allocated_by + no expiry by default',
 SELECT t_ok('BR-02/04 held at once: on_hand 100, held 50, available 50',
   on_hand_kg = 100 AND held_kg = 50 AND available_kg = 50, on_hand_kg || '/' || held_kg || '/' || available_kg)
   FROM v_pool_balance WHERE lot_id = (SELECT id FROM la);
-SELECT t_err('BR-03 over available', format('SELECT fn_allocate(%L, %L, 50.001)', (SELECT id FROM la), '10000000-0000-0000-0000-000000000003'), 'E_INSUFFICIENT_STOCK');
+SELECT t_err('BR-03 over available', format('SELECT fn_allocate(%L, %L, 50.001, %L)', (SELECT id FROM la), '10000000-0000-0000-0000-000000000003', (SELECT id FROM db)), 'E_INSUFFICIENT_STOCK');
 SELECT t_err('FR-3.2 qty 0', format('SELECT fn_allocate(%L, %L, 0)', (SELECT id FROM la), '10000000-0000-0000-0000-000000000003'), 'E_QTY_INVALID');
 SELECT t_err('FR-3.2 AUCTIONED lot', format('SELECT fn_allocate(%L, %L, 1)', (SELECT id FROM lx), '10000000-0000-0000-0000-000000000003'), 'E_INVALID_STATE');
 SELECT t_err('FR-3.2 receiver must be sales', format('SELECT fn_allocate(%L, %L, 1)', (SELECT id FROM la), '10000000-0000-0000-0000-000000000001'), 'E_NOT_FOUND');
@@ -80,6 +87,20 @@ SELECT t_as('purchase');
 CREATE TEMP TABLE a2 AS SELECT * FROM fn_allocate((SELECT id FROM la), :SALES, 10, (SELECT id FROM d1));
 SELECT t_ok('D1 demand FULFILLED at 60/60', status = 'FULFILLED') FROM fish_demands WHERE id = (SELECT id FROM d1);
 SELECT t_err('D2 FULFILLED demand refuses more', format('SELECT fn_allocate(%L, %L, 1, %L)', (SELECT id FROM la), '10000000-0000-0000-0000-000000000003', (SELECT id FROM d1)), 'E_INVALID_STATE');
+-- v49: no demand, no customer, no allocation.
+SELECT t_as('ho_sales');
+SELECT t_err('v49 allocate with no demand',
+  format('SELECT fn_allocate(%L, %L, 1)', (SELECT id FROM la), '10000000-0000-0000-0000-000000000003'), 'E_CUSTOMER_REQUIRED');
+RESET ROLE;
+UPDATE fish_demands SET customer_id = NULL WHERE id = (SELECT id FROM db);
+SET ROLE authenticated;
+SELECT t_as('ho_sales');
+SELECT t_err('v49 allocate against a demand with no customer',
+  format('SELECT fn_allocate(%L, %L, 1, %L)', (SELECT id FROM la), '10000000-0000-0000-0000-000000000003', (SELECT id FROM db)), 'E_CUSTOMER_REQUIRED');
+RESET ROLE;
+UPDATE fish_demands SET customer_id = (SELECT id FROM customers WHERE code = 'C001') WHERE id = (SELECT id FROM db);
+SET ROLE authenticated;
+
 SELECT t_as('purchase2');
 SELECT t_err('TENANT purchase2 cannot allocate NSL lot', format('SELECT fn_allocate(%L, %L, 1)', (SELECT id FROM la), '10000000-0000-0000-0000-000000000003'), 'E_NOT_FOUND');
 RESET ROLE;
@@ -178,12 +199,12 @@ SELECT t_as('sales');
 SELECT t_err('BR-05 confirm marked EXPIRED', format('SELECT fn_confirm_allocation(%L)', (SELECT id FROM a3)), 'E_EXPIRED');
 -- Lazy: fn_allocate marks stale rows itself.
 SELECT t_as('ho_sales');
-CREATE TEMP TABLE a4 AS SELECT * FROM fn_allocate((SELECT id FROM lg), :SALES2, 5);
+CREATE TEMP TABLE a4 AS SELECT * FROM fn_allocate((SELECT id FROM lg), :SALES2, 5, (SELECT id FROM dbg));
 RESET ROLE;
 UPDATE allocations SET expires_at = now() - interval '1 minute' WHERE id = (SELECT id FROM a4);
 SET ROLE authenticated;
 SELECT t_as('ho_sales');
-SELECT fn_allocate((SELECT id FROM lg), :SALES2, 1);
+SELECT fn_allocate((SELECT id FROM lg), :SALES2, 1, (SELECT id FROM dbg));
 SELECT t_ok('BR-06 fn_allocate expired the stale row', status = 'EXPIRED') FROM allocations WHERE id = (SELECT id FROM a4);
 -- Scheduler path: no JWT, every company.
 RESET ROLE;
@@ -200,7 +221,7 @@ INSERT INTO app_settings (company_id, key, value) VALUES ('00000000-0000-0000-00
 SELECT t_as('purchase');
 SELECT t_err('A-01 purchase removed from allocator_roles', format('SELECT fn_allocate(%L, %L, 1)', (SELECT id FROM la), '10000000-0000-0000-0000-000000000003'), 'E_FORBIDDEN');
 SELECT t_as('admin');
-SELECT t_ok('A-01 admin always allocates', (fn_allocate((SELECT id FROM la), :SALES, 1)).status = 'ALLOCATED');
+SELECT t_ok('A-01 admin always allocates', (fn_allocate((SELECT id FROM la), :SALES, 1, (SELECT id FROM db))).status = 'ALLOCATED');
 DELETE FROM app_settings WHERE key = 'allocator_roles';
 
 -- ── fn_cancel_demand (decision 1) ──

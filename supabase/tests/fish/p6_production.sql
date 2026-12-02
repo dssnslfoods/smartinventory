@@ -15,10 +15,14 @@ SELECT fn_receive_lot((SELECT id FROM qc), 50);
 SELECT t_as('executive');
 SELECT fn_set_lot_price((SELECT id FROM ql), 80, 'p6');
 SELECT fn_set_lot_price((SELECT id FROM qc), 80, 'p6');
+-- v49: an allocation needs a demand, and the demand needs a customer. A
+-- roomy one per sales user, so the tests below can keep allocating against it.
+SELECT t_as('sales');
+CREATE TEMP TABLE yd AS SELECT * FROM fn_create_demand(:SN, 100000, current_date + 30, (SELECT id FROM customers WHERE code = 'C002'));
 SELECT t_as('ho_sales');
-CREATE TEMP TABLE y1 AS SELECT * FROM fn_allocate((SELECT id FROM ql), :SALES, 40);
-CREATE TEMP TABLE y2 AS SELECT * FROM fn_allocate((SELECT id FROM ql), :SALES, 30);
-CREATE TEMP TABLE yc AS SELECT * FROM fn_allocate((SELECT id FROM qc), :SALES, 40);
+CREATE TEMP TABLE y1 AS SELECT * FROM fn_allocate((SELECT id FROM ql), :SALES, 40, (SELECT id FROM yd));
+CREATE TEMP TABLE y2 AS SELECT * FROM fn_allocate((SELECT id FROM ql), :SALES, 30, (SELECT id FROM yd));
+CREATE TEMP TABLE yc AS SELECT * FROM fn_allocate((SELECT id FROM qc), :SALES, 40, (SELECT id FROM yd));
 SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM y1));
 SELECT fn_confirm_allocation((SELECT id FROM y2));
@@ -120,7 +124,7 @@ SELECT t_ok('VIEW reflects completion', (SELECT bool_and(po_status = 'COMPLETED'
 
 -- ── PLANNED order cannot close; cancelled order cannot issue ──
 SELECT t_as('ho_sales');
-CREATE TEMP TABLE y3 AS SELECT * FROM fn_allocate((SELECT id FROM ql), :SALES, 10);
+CREATE TEMP TABLE y3 AS SELECT * FROM fn_allocate((SELECT id FROM ql), :SALES, 10, (SELECT id FROM yd));
 SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM y3));
 CREATE TEMP TABLE qs3 AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'C002'), current_date + 2);
@@ -140,7 +144,7 @@ SELECT t_ok('VIEW hides cancelled SOs', (SELECT count(*) = 0 FROM v_so_for_produ
 
 -- ── SO cannot be cancelled once issued (BR-11) ──
 SELECT t_as('ho_sales');
-CREATE TEMP TABLE y4 AS SELECT * FROM fn_allocate((SELECT id FROM ql), :SALES, 10);
+CREATE TEMP TABLE y4 AS SELECT * FROM fn_allocate((SELECT id FROM ql), :SALES, 10, (SELECT id FROM yd));
 SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM y4));
 CREATE TEMP TABLE qs4 AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'C002'), current_date + 2);

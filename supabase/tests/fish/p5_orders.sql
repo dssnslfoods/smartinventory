@@ -20,12 +20,18 @@ SELECT t_as('executive');
 SELECT fn_set_lot_price((SELECT id FROM pl), 80, 'p5');
 SELECT t_as('admin');
 INSERT INTO customers (company_id, code, name, address) VALUES (:NSL, 'C002', 'ร้านมีที่อยู่', '99 ถนนทดสอบ');
+-- v49: an allocation needs a demand, and the demand needs a customer. A
+-- roomy one per sales user, so the tests below can keep allocating against it.
+SELECT t_as('sales');
+CREATE TEMP TABLE xd AS SELECT * FROM fn_create_demand(:SN, 100000, current_date + 30, (SELECT id FROM customers WHERE code = 'C002'));
+SELECT t_as('sales2');
+CREATE TEMP TABLE xd2 AS SELECT * FROM fn_create_demand(:SN, 100000, current_date + 30, (SELECT id FROM customers WHERE code = 'C002'));
 SELECT t_as('ho_sales');
-CREATE TEMP TABLE x1 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES, 40);
-CREATE TEMP TABLE x2 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES, 30);
-CREATE TEMP TABLE xb AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES2, 10);
-CREATE TEMP TABLE x3 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES, 5);       -- left unconfirmed
-CREATE TEMP TABLE xn AS SELECT * FROM fn_allocate((SELECT id FROM pn), :SALES, 10);      -- lot has no price
+CREATE TEMP TABLE x1 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES, 40, (SELECT id FROM xd));
+CREATE TEMP TABLE x2 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES, 30, (SELECT id FROM xd));
+CREATE TEMP TABLE xb AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES2, 10, (SELECT id FROM xd2));
+CREATE TEMP TABLE x3 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES, 5, (SELECT id FROM xd));       -- left unconfirmed
+CREATE TEMP TABLE xn AS SELECT * FROM fn_allocate((SELECT id FROM pn), :SALES, 10, (SELECT id FROM xd));      -- lot has no price
 SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM x1));
 SELECT fn_confirm_allocation((SELECT id FROM x2));
@@ -160,7 +166,7 @@ SELECT t_ok('v45 released 70 kg back to available',
 
 -- Cancel a DRAFT that has a line.
 SELECT t_as('ho_sales');
-CREATE TEMP TABLE x4 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES, 10);
+CREATE TEMP TABLE x4 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES, 10, (SELECT id FROM xd));
 SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM x4));
 SELECT fn_add_so_line((SELECT id FROM so2), (SELECT id FROM x4));
@@ -169,7 +175,7 @@ SELECT t_ok('v45 its allocation stays CONFIRMED', status = 'CONFIRMED') FROM all
 
 -- Production started: cannot cancel.
 SELECT t_as('ho_sales');
-CREATE TEMP TABLE x5 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES, 10);
+CREATE TEMP TABLE x5 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES, 10, (SELECT id FROM xd));
 SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM x5));
 CREATE TEMP TABLE so5 AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'C002'), current_date + 1);
@@ -198,7 +204,7 @@ SELECT t_ok('v45 demand back to OPEN once the allocation is released', status = 
 
 -- ── admin acts on any SO (decision 3) ──
 SELECT t_as('ho_sales');
-CREATE TEMP TABLE x7 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES2, 5);
+CREATE TEMP TABLE x7 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES2, 5, (SELECT id FROM xd2));
 SELECT t_as('sales2');
 SELECT fn_confirm_allocation((SELECT id FROM x7));
 SELECT t_as('admin');

@@ -4,4 +4,6 @@ FROM pg_proc WHERE proconfig::text = '{"search_path=public, pg_temp"}'
   -- v45 functions follow the same rule; this check is about the v38 helpers.
   AND proname NOT IN ('fn_add_so_line', 'fn_alloc_open_kg', 'fn_allocation_free_rows', 'fn_cancel_so',
                       'fn_complete_production', 'fn_confirm_so', 'fn_release_allocation',
-                      'fn_book_lots', 'fn_trg_stock_broadcast');
+                      'fn_book_lots', 'fn_trg_stock_broadcast',
+                      -- v49 rewrote fn_allocate and set the search_path with it.
+                      'fn_allocate');

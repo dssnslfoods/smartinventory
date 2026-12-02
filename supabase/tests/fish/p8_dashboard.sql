@@ -16,7 +16,14 @@ SELECT t_ok('GOLDEN 1 cost_per_kg = 5200 / 98', cost_per_kg = round(5200 / 98.0,
 CREATE TEMP TABLE gr AS SELECT * FROM fn_request_price((SELECT id FROM g));
 SELECT t_as('ho_sales');
 SELECT t_ok('GOLDEN 2 ho_sales approves 80', (fn_decide_price((SELECT id FROM gr), true, 80, null)).status = 'APPROVED');
-CREATE TEMP TABLE ga AS SELECT * FROM fn_allocate((SELECT id FROM g), :SALES, 50);
+-- v49: an allocation needs a demand, and the demand needs a customer. A
+-- roomy one per sales user, so the tests below can keep allocating against it.
+SELECT t_as('sales');
+-- Exactly what ga takes, so it is FULFILLED and the pipeline below counts
+-- one document of each kind, with no demand of its own.
+CREATE TEMP TABLE gdm AS SELECT * FROM fn_create_demand(:SN, 50, current_date + 30, (SELECT id FROM customers WHERE code = 'G1'));
+SELECT t_as('ho_sales');
+CREATE TEMP TABLE ga AS SELECT * FROM fn_allocate((SELECT id FROM g), :SALES, 50, (SELECT id FROM gdm));
 SELECT t_ok('GOLDEN 3 available 48 at once', available_kg = 48) FROM v_pool_balance WHERE lot_id = (SELECT id FROM g);
 SELECT t_as('sales');
 SELECT t_ok('GOLDEN 4 sales confirms', (fn_confirm_allocation((SELECT id FROM ga))).status = 'CONFIRMED');
@@ -56,9 +63,11 @@ SELECT t_ok('FR-7.3 range excludes other dates', (SELECT count(*) = 0 FROM rpt_m
 SELECT t_err('FR-7.3 unknown group', $$SELECT * FROM rpt_margin(null, null, 'secret')$$, 'E_INVALID_STATE');
 SELECT t_ok('GOLDEN 8 delivery status, not late',
   (SELECT count(*) = 1 AND bool_and(delivery_status = 'DELIVERED' AND is_current AND NOT is_late AND days_late = 0) FROM rpt_delivery_status()));
+-- v49: the demand is part of every pipeline now — an allocation cannot be
+-- made without one — so it is the fifth document here.
 SELECT t_ok('FR-7.2 pipeline: one document of each kind in its final status',
-  (SELECT count(*) = 4 AND sum(doc_count) = 4
-     AND bool_and((kind, status) IN (('allocation','CONSUMED'),('sales_order','DELIVERED'),('production_order','COMPLETED'),('delivery','DELIVERED')))
+  (SELECT count(*) = 5 AND sum(doc_count) = 5
+     AND bool_and((kind, status) IN (('demand','FULFILLED'),('allocation','CONSUMED'),('sales_order','DELIVERED'),('production_order','COMPLETED'),('delivery','DELIVERED')))
      FROM rpt_pipeline_summary()));
 SELECT t_ok('FR-7.2 amount and kg on the SO', (SELECT qty_kg = 50 AND amount = 4000 FROM rpt_pipeline_summary() WHERE kind = 'sales_order'));
 SELECT t_ok('FR-7.2 range filters by creation date', (SELECT count(*) = 0 FROM rpt_pipeline_summary(current_date + 2, null)));
@@ -66,10 +75,13 @@ SELECT t_ok('FR-7.2 range filters by creation date', (SELECT count(*) = 0 FROM r
 -- ── More documents: an open demand, a waiting and an expired allocation, a late SO ──
 SELECT t_as('sales');
 SELECT fn_create_demand(:SN, 7, current_date + 1, (SELECT id FROM customers WHERE code = 'G1'));
+-- 13 = what is left once the 6 kg one has expired, so this demand stays
+-- FULFILLED and the only OPEN demand is the 7 kg one above.
+CREATE TEMP TABLE gdm2 AS SELECT * FROM fn_create_demand(:SN, 13, current_date + 30, (SELECT id FROM customers WHERE code = 'G1'));
 SELECT t_as('ho_sales');
-CREATE TEMP TABLE g2 AS SELECT * FROM fn_allocate((SELECT id FROM g), :SALES, 5);
-CREATE TEMP TABLE g3 AS SELECT * FROM fn_allocate((SELECT id FROM g), :SALES, 6);
-CREATE TEMP TABLE g4 AS SELECT * FROM fn_allocate((SELECT id FROM g), :SALES, 8);
+CREATE TEMP TABLE g2 AS SELECT * FROM fn_allocate((SELECT id FROM g), :SALES, 5, (SELECT id FROM gdm2));
+CREATE TEMP TABLE g3 AS SELECT * FROM fn_allocate((SELECT id FROM g), :SALES, 6, (SELECT id FROM gdm2));
+CREATE TEMP TABLE g4 AS SELECT * FROM fn_allocate((SELECT id FROM g), :SALES, 8, (SELECT id FROM gdm2));
 RESET ROLE;
 UPDATE allocations SET expires_at = now() - interval '1 hour' WHERE id = (SELECT id FROM g3);
 SET ROLE authenticated;
