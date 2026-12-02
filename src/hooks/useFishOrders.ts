@@ -41,6 +41,9 @@ export interface SoLine {
   price_per_kg:  number;
   line_amount:   number;
   species?: { code: string; name_th: string } | null;
+  /** v51 — optional; set while the SO is DRAFT. */
+  processing_method_id: string | null;
+  processing?: { code: string; name_th: string } | null;
 }
 
 export interface ProductionOrderLite {
@@ -93,7 +96,7 @@ export function useSoLines() {
     queryFn: async () => {
       const data = await fetchAllRows((from, to) => supabase
         .from('sales_order_lines')
-        .select('*, species:fish_species(code, name_th)')
+        .select('*, species:fish_species(code, name_th), processing:fish_processing_methods(code, name_th)')
         .order('line_no')
         .order('id')
         .range(from, to));
@@ -157,9 +160,28 @@ export function useCreateSo() {
 
 /** FR-4.2 — qty_kg up to what the allocation has free (migration_v45). */
 export function useAddSoLine() {
-  return useOrderMutation(async (v: { so_id: string; allocation_id: string; qty_kg: number }) => {
-    const { error } = await supabase.rpc('fn_add_so_line', {
-      p_so_id: v.so_id, p_allocation_id: v.allocation_id, p_qty_kg: v.qty_kg,
+  return useOrderMutation(async (v: {
+    so_id: string; allocation_id: string; qty_kg: number; processing_method_id?: string | null;
+  }) => {
+    // v51 — with a processing method, line and method are saved in one
+    // transaction, so a refused method leaves no half-added line behind.
+    const { error } = v.processing_method_id
+      ? await supabase.rpc('fn_add_so_line_processed', {
+          p_so_id: v.so_id, p_allocation_id: v.allocation_id, p_qty_kg: v.qty_kg,
+          p_method_id: v.processing_method_id,
+        })
+      : await supabase.rpc('fn_add_so_line', {
+          p_so_id: v.so_id, p_allocation_id: v.allocation_id, p_qty_kg: v.qty_kg,
+        });
+    if (error) throw error;
+  });
+}
+
+/** v51 — set or clear a DRAFT line's processing method. */
+export function useSetSoLineProcessing() {
+  return useOrderMutation(async (v: { line_id: string; method_id: string | null }) => {
+    const { error } = await supabase.rpc('fn_set_so_line_processing', {
+      p_line_id: v.line_id, p_method_id: v.method_id,
     });
     if (error) throw error;
   });

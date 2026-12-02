@@ -109,6 +109,8 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   await sales.getByRole('button', { name: 'ดูสิทธิการจอง' }).click();
   const picker = dialog(sales);
   await picker.getByRole('spinbutton').first().fill('12');
+  // v51: each picked line names how it is to be cut.
+  await picker.getByLabel(/^รูปแบบการแปรรูป /).first().selectOption({ label: 'แล่ฟิเล่ (Fillet)' });
   await expect(picker.getByText('เลือกแล้ว 1 รายการ')).toBeVisible();
   await expect(picker.getByText('840.00')).toBeVisible();          // 12 × 70
   await expect(picker.getByText(/ส่วนที่เหลือ 8.000 กก./)).toBeVisible();
@@ -121,4 +123,6 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   await sales.waitForURL(/\/fish\/orders\/[0-9a-f-]{36}/);
   await expect(sales.getByRole('row', { name: new RegExp(lotNo) })).toContainText('12.000');
   await expect(sales.getByRole('row', { name: new RegExp(lotNo) })).toContainText('840.00');
+  await expect(sales.getByLabel(/^รูปแบบการแปรรูป 1$/)).toHaveValue(/.+/);
+  await expect(sales.getByLabel(/^รูปแบบการแปรรูป 1$/).locator('option:checked')).toHaveText('แล่ฟิเล่ (Fillet)');
 });

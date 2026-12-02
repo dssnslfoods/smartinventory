@@ -60,6 +60,13 @@ describe('allocation picks', () => {
     expect(t.allOk).toBe(false);
   });
 
+  it('carries the processing method of each line, none when blank (v51)', () => {
+    const t = pickTotals([A, B], { picked: { a: true, b: true }, qty: { a: '10', b: '30' }, proc: { a: 'm-fillet', b: '' } });
+    expect(t.lines.map(l => l.proc)).toEqual(['m-fillet', null]);
+    const synced = syncPicks({ picked: {}, qty: {}, proc: { a: 'm-cube' } }, [A, B]);
+    expect(synced.proc).toEqual({ a: 'm-cube', b: '' });
+  });
+
   it('is empty, and averages nothing, when nothing is ticked', () => {
     const t = pickTotals([A, B], { picked: {}, qty: {} });
     expect(t.allOk).toBe(false);
@@ -69,7 +76,7 @@ describe('allocation picks', () => {
 
   it('keeps what was typed, defaults what was not, and drops what is gone', () => {
     const s = syncPicks({ picked: { a: false }, qty: { a: '3' } }, [A, B]);
-    expect(s).toEqual({ picked: { a: false, b: true }, qty: { a: '3', b: '50' } });
-    expect(syncPicks(s, [B])).toEqual({ picked: { b: true }, qty: { b: '50' } });
+    expect(s).toEqual({ picked: { a: false, b: true }, qty: { a: '3', b: '50' }, proc: { a: '', b: '' } });
+    expect(syncPicks(s, [B])).toEqual({ picked: { b: true }, qty: { b: '50' }, proc: { b: '' } });
   });
 });

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Handshake, Info, Loader2, Pencil } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
-import { useFishRole, useFishCustomers } from '@/hooks/useFishQuery';
+import { useFishRole, useFishCustomers, useProcessingMethods, type ProcessingMethod } from '@/hooks/useFishQuery';
 import {
   effectiveStatus,
   useAllocations,
@@ -41,6 +41,8 @@ export function FishOrderNewPage() {
   const { data: allocations = [] } = useAllocations();
   const { data: free } = useAllocationFree();
   const myId = useAuthStore(st => st.profile?.id ?? null);
+  const { data: allMethods = [] } = useProcessingMethods();
+  const methods = useMemo(() => allMethods.filter(m => m.is_active), [allMethods]);
 
   const [customerId, setCustomerId] = useState('');
   const [salesId, setSalesId] = useState('');
@@ -115,7 +117,7 @@ export function FishOrderNewPage() {
 
     for (const line of totals.lines) {
       try {
-        await addLine.mutateAsync({ so_id: so.id, allocation_id: line.a.id, qty_kg: line.qty });
+        await addLine.mutateAsync({ so_id: so.id, allocation_id: line.a.id, qty_kg: line.qty, processing_method_id: line.proc });
       } catch (e) {
         setCreated({ id: so.id, so_no: so.so_no });
         setError(O.linesPartial(so.so_no, line.a.allocation_no, errorMessage(e)));
@@ -227,6 +229,7 @@ export function FishOrderNewPage() {
           options={options}
           picks={inScope}
           waiting={waiting}
+          methods={methods}
           onConfirm={next => { setPicks({ ...next, scope }); setShowAllocations(false); }}
           onClose={() => setShowAllocations(false)}
         />
@@ -242,8 +245,9 @@ export function FishOrderNewPage() {
  * reaches the bookings made for its own customer, so this list is the
  * customer's, not the user's.
  */
-function AllocationsDialog({ customerName, options, picks, waiting, onConfirm, onClose }: {
+function AllocationsDialog({ customerName, options, picks, waiting, methods, onConfirm, onClose }: {
   customerName: string;
+  methods:   ProcessingMethod[];
   options:   PickOption[];
   picks:     PickState;
   waiting:   AllocationRow[];
@@ -323,7 +327,7 @@ function AllocationsDialog({ customerName, options, picks, waiting, onConfirm, o
                 {O.flowModalReady}
               </p>
               <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{O.flowModalPick}</p>
-              <AllocationPicker options={options} state={state} onChange={setDraft} />
+              <AllocationPicker options={options} state={state} onChange={setDraft} methods={methods} />
               <PickSummary totals={totals} />
             </div>
           )}

@@ -24,9 +24,12 @@ run('initdb', ['-D', `${WORK}/data`, '-U', 'postgres', '--auth=trust', '--locale
 execFileSync('pg_ctl', ['-D', `${WORK}/data`, '-o', `-p ${PG_PORT} -k ${WORK} -c wal_level=logical`, '-l', `${WORK}/log`, '-w', 'start'], { env, stdio: 'ignore' });
 run('createdb', ['-h', WORK, '-p', PG_PORT, '-U', 'postgres', 'fish']);
 psql('-f', `${ROOT}/supabase/tests/fish/00_stub.sql`);
-for (const v of [12, 13, 14, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48, 49, 50]) psql('-f', `${ROOT}/supabase/migration_v${v}.sql`);
+for (const v of [12, 13, 14, 27, 28, 29, 30, 31, 32, 33, 34, 45, 46, 47, 48, 49, 50, 51]) psql('-f', `${ROOT}/supabase/migration_v${v}.sql`);
 psql('-f', `${ROOT}/supabase/tests/fish/01_seed.sql`);
 psql('-f', `${ROOT}/e2e/seed.sql`);
+// v51 seeds its processing methods for companies that have Fish MRP, so it
+// runs again once the seed has made them.
+psql('-f', `${ROOT}/supabase/migration_v51.sql`);
 
 writeFileSync(`${WORK}/rest.conf`, `db-uri = "host=${WORK} port=${PG_PORT} user=authenticator dbname=fish"
 db-schemas = "public"

@@ -220,6 +220,23 @@ export const th = {
     // Master data (FR-0.3)
     species:  'ชนิดปลา',
     customers:'ลูกค้า',
+    processingMethods: 'รูปแบบการแปรรูป',
+    // v51 — master page for processing methods
+    processingMaster: {
+      subtitle:   'รูปแบบที่ฝ่ายขายเลือกให้แต่ละรายการในใบสั่งขาย และฝ่ายผลิตเห็นในใบสั่งผลิต',
+      add:        'เพิ่มรูปแบบ',
+      addTitle:   'เพิ่มรูปแบบการแปรรูป',
+      editTitle:  'แก้ไขรูปแบบการแปรรูป',
+      code:       'รหัส',
+      name:       'ชื่อรูปแบบ',
+      sortOrder:  'ลำดับการแสดง',
+      active:     'ใช้งาน',
+      inactive:   'ปิดใช้งาน',
+      empty:      'ยังไม่มีรูปแบบการแปรรูป — กดเพิ่มรูปแบบเพื่อเริ่มต้น',
+      required:   'กรอกรหัสและชื่อรูปแบบให้ครบ',
+      sortInvalid:'ลำดับต้องเป็นจำนวนเต็ม',
+      edit:       'แก้ไข',
+    },
     settings: 'ตั้งค่าระบบ',
 
     // Terms (SRS 1.3)
@@ -620,6 +637,9 @@ export const th = {
       pickCount:      (n: number) => `เลือกแล้ว ${n} รายการ`,
       avgPrice:       'ราคาขายเฉลี่ย/กก.',
       sumKg:          'น้ำหนักรวม',
+      // v51 — how each line is to be cut
+      processing:     'รูปแบบการแปรรูป',
+      processingNone: 'ไม่ระบุ',
       sumAmount:      'ยอดรวม (บาท)',
       noPrice:        'ยังไม่มีราคาอนุมัติ',
       priceChanged:   (now: string) => `ราคาปัจจุบัน ${now} — จะใช้ราคานี้เมื่อยืนยัน`,

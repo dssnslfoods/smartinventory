@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, Ban, AlertTriangle } from 'lucide-react';
-import { useFishRole } from '@/hooks/useFishQuery';
+import { useFishRole, useProcessingMethods } from '@/hooks/useFishQuery';
 import { useAllocations, useAllocationFree, useUserDirectory, effectiveStatus } from '@/hooks/useFishAllocations';
 import {
   useSalesOrder, useSoLines, useProductionOrderForSo,
-  useAddSoLine, useRemoveSoLine, useConfirmSo, useCancelSo,
+  useAddSoLine, useRemoveSoLine, useConfirmSo, useCancelSo, useSetSoLineProcessing,
 } from '@/hooks/useFishOrders';
 import { errorMessage } from '@/lib/errors';
 import { fmtKg, fmtBaht, fmtDate, fmtDateTime } from '@/lib/fishFormat';
@@ -38,6 +38,9 @@ export function FishOrderDetailPage() {
   const [dialog, setDialog] = useState<'add' | 'confirm' | 'cancel' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const remove = useRemoveSoLine();
+  const setProc = useSetSoLineProcessing();
+  const { data: allMethods = [] } = useProcessingMethods();
+  const methods = useMemo(() => allMethods.filter(m => m.is_active), [allMethods]);
 
   const lines = useMemo(() => allLines.filter(l => l.so_id === id), [allLines, id]);
   const allocById = useMemo(() => new Map(allocations.map(a => [a.id, a])), [allocations]);
@@ -64,6 +67,10 @@ export function FishOrderDetailPage() {
   const removeLine = async (lineId: string) => {
     setError(null);
     try { await remove.mutateAsync(lineId); } catch (e) { setError(errorMessage(e)); }
+  };
+  const changeProc = async (lineId: string, methodId: string | null) => {
+    setError(null);
+    try { await setProc.mutateAsync({ line_id: lineId, method_id: methodId }); } catch (e) { setError(errorMessage(e)); }
   };
 
   return (
@@ -115,8 +122,8 @@ export function FishOrderDetailPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                  {[O.lineNo, O.lot, O.species, O.allocation, O.qty, O.price, O.amount, ''].map((h, i) => (
-                    <th key={i} className={`px-3 py-2 text-xs font-semibold whitespace-nowrap ${i >= 4 && i <= 6 ? 'text-right' : 'text-left'}`} style={{ color: 'var(--text-muted)' }}>{h}</th>
+                  {[O.lineNo, O.lot, O.species, O.processing, O.allocation, O.qty, O.price, O.amount, ''].map((h, i) => (
+                    <th key={i} className={`px-3 py-2 text-xs font-semibold whitespace-nowrap ${i >= 5 && i <= 7 ? 'text-right' : 'text-left'}`} style={{ color: 'var(--text-muted)' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -130,6 +137,25 @@ export function FishOrderDetailPage() {
                       <td className="px-3 py-2.5" style={{ color: 'var(--text-muted)' }}>{l.line_no}</td>
                       <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{a?.lot_no ?? '–'}</td>
                       <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{l.species?.name_th ?? '–'}</td>
+                      <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>
+                        {canWrite && isDraft ? (
+                          <select
+                            value={l.processing_method_id ?? ''}
+                            disabled={setProc.isPending}
+                            onChange={e => changeProc(l.id, e.target.value || null)}
+                            aria-label={`${O.processing} ${l.line_no}`}
+                            className="rounded-lg border px-2 py-1 text-sm outline-none focus:ring-2 focus:ring-cyan-500/30"
+                            style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                          >
+                            <option value="">{O.processingNone}</option>
+                            {/* A method switched off since keeps showing on the line that has it. */}
+                            {l.processing_method_id && !methods.some(m => m.id === l.processing_method_id) && (
+                              <option value={l.processing_method_id}>{l.processing?.name_th ?? '–'}</option>
+                            )}
+                            {methods.map(m => <option key={m.id} value={m.id}>{m.name_th}</option>)}
+                          </select>
+                        ) : (l.processing?.name_th ?? <span style={{ color: 'var(--text-muted)' }}>–</span>)}
+                      </td>
                       <td className="px-3 py-2.5 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>{a?.allocation_no ?? '–'}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(l.qty_kg)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>
@@ -202,6 +228,8 @@ function AddLineDialog({ soId, customerName, options, onClose }: {
   onClose: () => void;
 }) {
   const add = useAddSoLine();
+  const { data: allMethods = [] } = useProcessingMethods();
+  const methods = useMemo(() => allMethods.filter(m => m.is_active), [allMethods]);
   const sorted = useMemo(() => sortOptions(options), [options]);
   const [picks, setPicks] = useState<PickState>({ picked: {}, qty: {} });
   const [error, setError] = useState<string | null>(null);
@@ -220,7 +248,7 @@ function AddLineDialog({ soId, customerName, options, onClose }: {
     const done = { ...state, picked: { ...state.picked } };
     for (const line of totals.lines) {
       try {
-        await add.mutateAsync({ so_id: soId, allocation_id: line.a.id, qty_kg: line.qty });
+        await add.mutateAsync({ so_id: soId, allocation_id: line.a.id, qty_kg: line.qty, processing_method_id: line.proc });
         done.picked[line.a.id] = false;
       } catch (e) {
         setPicks(done);
@@ -252,6 +280,7 @@ function AddLineDialog({ soId, customerName, options, onClose }: {
             onChange={setPicks}
             heading={O.customerOnly(customerName)}
             busy={add.isPending}
+            methods={methods}
           />
           <PickSummary totals={totals} />
         </>

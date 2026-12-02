@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, PackageMinus, Scale, CheckCircle2, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Loader2, PackageMinus, Scale, CheckCircle2, AlertTriangle, Scissors } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import {
-  useProductionOrders, useIssueFish, useRecordOutput, useCompleteProduction, yieldPct, remainingToIssue,
+  useProductionOrders, useProductionProcessing, useIssueFish, useRecordOutput, useCompleteProduction, yieldPct, remainingToIssue,
   type ProductionRow,
 } from '@/hooks/useFishProduction';
 import { errorMessage } from '@/lib/errors';
@@ -25,6 +25,7 @@ export function FishProductionDetailPage() {
   const role = useFishRole();
   const canWrite = role === 'production' || role === 'admin';
   const { orders, isLoading } = useProductionOrders(id);
+  const { data: processing } = useProductionProcessing();
   const [dialog, setDialog] = useState<Dialog>(null);
 
   const po = orders.find(o => o.po_id === id);
@@ -77,6 +78,11 @@ export function FishProductionDetailPage() {
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-semibold" style={{ color: 'var(--text)' }}>{l.line_no}. {l.species}</p>
+                  {processing?.get(l.po_line_id) && (
+                    <p className="mt-1 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs font-medium bg-cyan-50 text-cyan-800 dark:bg-cyan-900/40 dark:text-cyan-200">
+                      <Scissors size={12} />{th.fish.orders.processing}: {processing.get(l.po_line_id)}
+                    </p>
+                  )}
                   <p className="text-xs font-mono" style={{ color: 'var(--text-muted)' }}>{l.lot_no} · {l.allocation_no}</p>
                   <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{P.lotOnHand(fmtKg(l.lot_on_hand_kg))}</p>
                 </div>
