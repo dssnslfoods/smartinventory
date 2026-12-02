@@ -155,6 +155,16 @@ test('golden path: auction → delivery → dashboard', async ({ browser }) => {
   const log = await login(browser, 'logistics');
   await log.goto('/fish/deliveries');
   await log.getByRole('button', { name: 'วางแผนจัดส่ง' }).click();
+  // The route map below must not paint over the open modal (Leaflet panes are z-index 400+).
+  const onTop = await log.evaluate(() => {
+    // Tiles are blocked in e2e, so probe the zoom control (z-index 1000), the part that showed through.
+    const zoom = document.querySelector('[aria-label="แผนที่เส้นทางจัดส่ง"] .leaflet-control-zoom-in') as HTMLElement;
+    zoom.scrollIntoView({ block: 'center' });
+    const r = zoom.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return !!hit?.closest('[role=dialog]');
+  });
+  expect(onTop).toBe(true);
   await dialog(log).getByLabel('สาย/เส้นทาง').fill('สายเหนือ');
   await dialog(log).getByRole('button', { name: 'บันทึก' }).click();
   await log.waitForURL(/\/fish\/deliveries\/[0-9a-f-]{36}/);
