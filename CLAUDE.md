@@ -81,7 +81,7 @@ skip a phase.
 
 ### Agreed deviations from the SRS
 
-The SRS was written for a standalone single-tenant app. These five changes were
+The SRS was written for a standalone single-tenant app. These six changes were
 agreed with the project owner; everything else follows the SRS exactly.
 
 | # | SRS says | This repo does | Why |
@@ -91,6 +91,7 @@ agreed with the project owner; everything else follows the SRS exactly.
 | 3 | table `audit_log` | table `fish_audit_log` | `audit_log` already exists for platform login auditing with an incompatible shape |
 | 4 | `supabase/migrations/*.sql` | `supabase/migration_vNN.sql` | the convention this repo already uses |
 | 5 | an SO line takes the whole allocation; cancelling the SO cancels it (A-06, BR-07, BR-11, A-13) | a line takes any quantity up to what the allocation has free; the rest stays the sales user's, also after an SO is cancelled, until `fn_release_allocation` (v45; SRS updated) | sales sell part of what they booked (agreed 2026-12-02) |
+| 6 | only ho_sales / purchase allocate; sales confirms (A-01, BR-05) | sales also books lots for its own demand with `fn_book_lots`, cheapest approved price first, CONFIRMED at once; stock changes are broadcast as `stock_changed` (v46; SRS updated) | sales book what the customer asked for without waiting (agreed 2026-12-02) |
 
 ### Phase status
 

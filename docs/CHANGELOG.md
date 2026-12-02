@@ -1,5 +1,36 @@
 # Changelog
 
+## Fish MRP: sales book lots themselves — 2026-12-02
+
+Agreed with the project owner (deviation 6 in CLAUDE.md; SRS A-01, BR-05 and
+FR-3.1 updated). Needs `migration_v46.sql`, which is not applied yet: apply it
+before deploying this frontend.
+
+- **One step from demand to booking.** บันทึกความต้องการ is now a booking
+  dialog for sales: pick the species and the quantity, and the plan fills it
+  from the lots with the lowest approved selling price first (same price: the
+  lot received first). Every lot's quantity can be changed; clicking a lot
+  number opens its details. Saving records the demand and books the lots in
+  one call (`fn_book_lots`); the allocations are CONFIRMED at once.
+- **No double booking.** `fn_book_lots` locks every lot of the plan in id order
+  before reading any balance, then books each lot only what it really has at
+  that moment, never more than asked. A lot someone else took first gives less
+  or nothing; the result says what was booked, and the rest stays OPEN on the
+  demand, with ho_sales and purchase told. จองล็อต on an open demand books
+  more later. A booking that asks for more than the demand still needs is
+  refused.
+- **Numbers that stay current.** Every change to a lot's on-hand or held stock
+  (pool ledger, allocations) is broadcast as `stock_changed` on the existing
+  private topic, so open screens refetch by themselves. The sellable list also
+  polls every 30 s and on focus. The dialog shows when it last updated, flashes
+  a number that changed, marks a plan line above what is now free, and จัดแผนใหม่
+  plans again from fresh numbers.
+- ho_sales / purchase still allocate as before, for what sales could not book.
+- Tests: `supabase/tests/fish/p10_booking.sql`, a race in `run.sh` (two
+  bookings of the same lots in opposite orders: no deadlock, the lot is booked
+  exactly to its quantity), Vitest for the planner (`src/lib/lotPlan.ts`), e2e
+  `book-lots.spec.ts`.
+
 ## Fish MRP: sell part of an allocation — 2026-12-02
 
 Agreed with the project owner (deviation 5 in CLAUDE.md; SRS A-06, BR-07,

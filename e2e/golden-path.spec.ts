@@ -43,12 +43,12 @@ test('golden path: auction → delivery → dashboard', async ({ browser }) => {
 
   // 2. purchase asks for a price, ho_sales approves
   await purchase.goto('/fish/pricing');
-  await purchase.getByRole('button', { name: 'ขอราคา' }).click();
+  await purchase.getByRole('row', { name: new RegExp(lotNo) }).getByRole('button', { name: 'ขอราคา' }).click();
   await dialog(purchase).getByRole('button', { name: 'ยืนยัน' }).click();
   await expect(dialog(purchase)).toBeHidden();
   const ho = await login(browser, 'ho_sales');
   await ho.goto('/fish/pricing');
-  await ho.getByRole('button', { name: 'อนุมัติ', exact: true }).click();
+  await ho.getByRole('row', { name: new RegExp(lotNo) }).getByRole('button', { name: 'อนุมัติ', exact: true }).click();
   await dialog(ho).getByRole('spinbutton').fill('80');
   await dialog(ho).getByRole('button', { name: 'อนุมัติ', exact: true }).click();
   await expect(dialog(ho)).toBeHidden();
@@ -62,7 +62,9 @@ test('golden path: auction → delivery → dashboard', async ({ browser }) => {
   // 3. ho_sales allocates 50 kg → available 48 at once
   await ho.goto('/fish/allocations/new');
   await ho.locator('select').nth(0).selectOption({ label: 'sales' });
-  await ho.locator('select').nth(2).selectOption({ index: 1 });
+  // By lot number: other specs may leave lots of their own in the pool.
+  const lotSelect = ho.locator('select').nth(2);
+  await lotSelect.selectOption((await lotSelect.locator('option', { hasText: lotNo }).first().getAttribute('value'))!);
   await ho.getByRole('spinbutton').fill('50');
   await ho.getByRole('button', { name: 'Allocate สิทธิ' }).click();
   await ho.waitForURL(/\/fish\/allocations$/);

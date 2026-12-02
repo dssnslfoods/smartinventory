@@ -101,7 +101,7 @@ SELECT t_ok('FR-2.4 broadcast sent, lot id only (+ realtime id)',
                        AND (SELECT array_agg(k ORDER BY k) FROM jsonb_object_keys(payload) k) = ARRAY['id', 'lot_id']
                        AND private
                        AND topic = 'fish:prices:00000000-0000-0000-0000-000000000001')
-     FROM realtime.messages));
+     FROM realtime.messages WHERE event = 'price_changed'));   -- v46 adds 'stock_changed' on the same topic
 SET ROLE authenticated;
 
 -- ── FR-2.4 sales sees the price, never the cost ──

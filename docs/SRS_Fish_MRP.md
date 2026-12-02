@@ -121,7 +121,7 @@
   - `available_kg` = `on_hand_kg − held_kg`
 - **BR-03** Allocate ได้ไม่เกิน `available_kg` ตรวจภายใต้ row lock (`SELECT … FOR UPDATE` บน Lot) ห้ามสต๊อกติดลบ
 - **BR-04** Allocation ที่ยัง `ALLOCATED` (รอยืนยัน) **กันยอด available ทันที** (soft hold) เพื่อกัน Allocate ซ้ำ [ยืนยัน A-02]
-- **BR-05** เฉพาะ sales ที่เป็นเจ้าของสิทธิเท่านั้นที่ยืนยัน/ปฏิเสธได้ และทำได้เมื่อสถานะ `ALLOCATED` และยังไม่หมดอายุ
+- **BR-05** เฉพาะ sales ที่เป็นเจ้าของสิทธิเท่านั้นที่ยืนยัน/ปฏิเสธได้ และทำได้เมื่อสถานะ `ALLOCATED` และยังไม่หมดอายุ; สิทธิที่ sales จองเองด้วย `fn_book_lots` เป็น `CONFIRMED` ทันทีโดยไม่ต้องยืนยันอีกรอบ [แก้ 2026-12-02]
 - **BR-06** Allocation หมดอายุตาม `app_settings.allocation_hold_hours`; ค่า default = `null` (ไม่หมดอายุ) [ยืนยัน A-03]; เมื่อหมดอายุเปลี่ยนเป็น `EXPIRED` และปลาคืนสู่ available
 - **BR-07** รายการใน SO ต้องอ้างอิง Allocation ที่ `CONFIRMED` ของ sales คนเดียวกับเจ้าของ SO และต้องมีราคาที่อนุมัติของ Lot นั้น; ราคา/กก. ดึงจากราคาอนุมัติล่าสุดของ Lot (แก้เองไม่ได้); จำนวนกำหนดเองได้ ไม่เกินส่วนที่ยังว่างของ Allocation (ยังไม่เบิกและยังไม่อยู่ใน SO ที่เปิดอยู่) มิฉะนั้น `E_QTY_INVALID`; Allocation หนึ่งแบ่งลงได้หลาย SO แต่ไม่ซ้ำใน SO เดียวกัน; ส่วนที่ไม่ได้ขายยังเป็นสิทธิของ sales คนเดิมจนกว่าจะคืนด้วย `fn_release_allocation` [ยืนยัน A-06, แก้ 2026-12-02]
 - **BR-08** ยืนยัน SO แล้วระบบสร้างใบสั่งผลิตอัตโนมัติใน transaction เดียวกัน (กระบวนการ 5.1)
@@ -203,7 +203,7 @@
 
 | ID | กระบวนการ | ข้อกำหนด | AC |
 |---|---|---|---|
-| FR-3.1 | 3.1 | Sales บันทึกความต้องการปลา: ชนิดปลา, จำนวน kg, วันที่ต้องการ, ลูกค้า (ถ้ามี), หมายเหตุ | `fn_create_demand` ได้ `DMD-…` สถานะ `OPEN`; sales เห็นเฉพาะของตน |
+| FR-3.1 | 3.1 | Sales บันทึกความต้องการปลา: ชนิดปลา, จำนวน kg, วันที่ต้องการ, ลูกค้า (ถ้ามี), หมายเหตุ และจองล็อตได้ในขั้นเดียวกัน ระบบเสนอล็อตที่ราคาขายอนุมัติต่ำสุดก่อน (ราคาเท่ากันให้ล็อตที่รับเข้าก่อน) แก้จำนวนต่อล็อตได้ ตัวเลขยอดว่างอัปเดตเองผ่าน Realtime | `fn_create_demand` ได้ `DMD-…` สถานะ `OPEN`; sales เห็นเฉพาะของตน; `fn_book_lots(lines, demand?, …)` ล็อกทุก Lot ตามลำดับ id แล้วจองแต่ละล็อตเท่าที่ว่างจริงขณะนั้นไม่เกินที่ขอ (BR-03) เป็น Allocation `CONFIRMED`; ส่วนที่ขาดให้ demand ค้าง `OPEN` และแจ้ง ho_sales/purchase; ต่อ demand ที่ยัง `OPEN` ได้ภายหลัง; รวมที่ขอเกินที่ demand ยังขาด → `E_QTY_INVALID` [แก้ 2026-12-02] |
 | FR-3.2 | 3.2 | Allocate: เลือก Lot, พนักงานขาย, จำนวน kg (และอ้างอิง demand ได้) เพื่อให้สิทธิการจอง | `fn_allocate` ล็อก Lot, ตรวจ `qty ≤ available` (BR-03) มิฉะนั้น `E_INSUFFICIENT_STOCK`; สร้าง Allocation `ALLOCATED` (`ALC-…`) พร้อม `allocated_by`, `expires_at` (ถ้าตั้งค่า); แจ้งเตือน sales ที่ได้รับสิทธิ; available ลดลงทันที (BR-04) |
 | FR-3.3 | 3.3 | Sales ยืนยันรับสิทธิ หรือปฏิเสธ (ระบุเหตุผล) | `fn_confirm_allocation` → `CONFIRMED` เฉพาะเจ้าของสิทธิ (`E_NOT_OWNER` มิฉะนั้น); หมดอายุแล้ว → `E_EXPIRED`; ยืนยันซ้ำ → `E_ALREADY_PROCESSED`; `fn_reject_allocation` → `CANCELLED` และปลาคืน available; แจ้งเตือนผู้ Allocate |
 | FR-3.4 | 3.4 | บันทึกการจองและแสดงยอด Pool | ทุก Allocation เปลี่ยนสถานะแล้ว `v_pool_balance` (on_hand, held, available) ต้องถูกต้องตาม BR-02 |
@@ -559,7 +559,7 @@ Source of truth: docs/SRS.md. Follow phases in section 9; do not skip a phase.
 
 | รหัส | ประเด็น | ค่า default ที่ใช้พัฒนา | ผลกระทบถ้าเปลี่ยน |
 |---|---|---|---|
-| A-01 | ใครเป็นผู้ Allocate และตามกฎอะไร | Allocate ด้วยมือโดย `ho_sales`, `purchase` (ตั้งค่าได้ที่ `allocator_roles`); ไม่มี auto-allocate | ถ้าต้องการกฎอัตโนมัติ (เช่น FIFO ตามวัน Lot) เพิ่มฟังก์ชัน `fn_auto_allocate` |
+| A-01 | ใครเป็นผู้ Allocate และตามกฎอะไร | Allocate ด้วยมือโดย `ho_sales`, `purchase` (ตั้งค่าได้ที่ `allocator_roles`); sales จองเองให้ demand ของตนได้ด้วย `fn_book_lots` โดยระบบเสนอล็อตราคาขายต่ำสุดก่อน — แก้ 2026-12-02 (migration v46) | ถ้าต้องการลำดับการเสนอแบบอื่น ปรับที่ `src/lib/lotPlan.ts` |
 | A-02 | Allocation รอยืนยันกันยอดทันที (soft hold) | กันยอด available ทันที ต่างจาก DFD 3.4 ที่หักยอดหลังยืนยัน เพื่อกัน Allocate ซ้ำ | ถ้าไม่ต้องการ soft hold ต้องออกแบบการแข่งกันยืนยันใหม่ |
 | A-03 | สิทธิหมดอายุถ้าไม่ยืนยัน | ไม่หมดอายุ (`allocation_hold_hours = null`); ตั้งค่าได้ | ตั้งค่าแล้วใช้ `pg_cron` เปลี่ยนเป็น `EXPIRED` |
 | A-04 | สูตรต้นทุน/กก. | `total_cost ÷ received_qty_kg` | เปลี่ยนเป็นหารด้วยน้ำหนักประมูลได้ที่ `fn_receive_lot` |
