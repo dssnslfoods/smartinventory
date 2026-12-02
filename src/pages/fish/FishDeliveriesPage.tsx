@@ -11,6 +11,7 @@ import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { DeliveryStatusBadge, SortHeader, Pager } from '@/components/fish/FishUi';
 import { PlanDeliveryDialog } from '@/components/fish/PlanDeliveryDialog';
+import { DeliveryRoutePanel } from '@/components/fish/DeliveryRoutePanel';
 import { ACCENT, inputCls, compareBy, type SortDir } from '@/components/fish/fishUiShared';
 
 // FR-6.1 / FR-6.3 — what still needs a delivery, and every delivery with its
@@ -106,6 +107,9 @@ export function FishDeliveriesPage() {
           )}
         </section>
       )}
+
+      {/* v54 — logistics and admin route a day's deliveries on a map. */}
+      {canWrite && <DeliveryRoutePanel />}
 
       <section className="space-y-2.5">
         <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{D.list}</h2>

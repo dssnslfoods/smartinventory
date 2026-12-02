@@ -48,6 +48,7 @@ const FishManualPage         = lazy(() => import('@/pages/fish/FishManualPage'))
 const FishHomePage           = lazy(() => import('@/pages/fish/FishHomePage'));
 const MasterSpeciesPage      = lazy(() => import('@/pages/fish/MasterSpeciesPage'));
 const MasterProcessingPage   = lazy(() => import('@/pages/fish/MasterProcessingPage'));
+const MasterDepotsPage       = lazy(() => import('@/pages/fish/MasterDepotsPage'));
 const MasterCustomersPage    = lazy(() => import('@/pages/fish/MasterCustomersPage'));
 const FishSettingsPage       = lazy(() => import('@/pages/fish/FishSettingsPage'));
 const FishNotificationsPage  = lazy(() => import('@/pages/fish/FishNotificationsPage'));
@@ -297,6 +298,10 @@ function App() {
                               <Route
                                 path="/master/processing"
                                 element={<RequireFishRole roles={['admin']}><MasterProcessingPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/master/depots"
+                                element={<RequireFishRole roles={['admin']}><MasterDepotsPage /></RequireFishRole>}
                               />
                               <Route
                                 path="/master/customers"

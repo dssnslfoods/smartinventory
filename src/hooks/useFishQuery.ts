@@ -28,6 +28,9 @@ export interface FishCustomer {
   address:      string | null;
   contact_name: string | null;
   phone:        string | null;
+  /** v54 — a point on the map, both or neither. */
+  lat:          number | null;
+  lng:          number | null;
   is_active:    boolean;
   created_at:   string;
   updated_at:   string;
@@ -154,6 +157,61 @@ export function useSaveProcessingMethod() {
   });
 }
 
+// ── Depots (v54) ──────────────────────────────────────────────────────────────
+
+/** v54 — where deliveries leave from (ต้นทางจัดส่ง); admin keeps the list. */
+export interface FishDepot {
+  id:         string;
+  company_id: string;
+  code:       string;
+  name:       string;
+  address:    string | null;
+  lat:        number;
+  lng:        number;
+  is_default: boolean;
+  is_active:  boolean;
+}
+
+export function useFishDepots() {
+  return useQuery({
+    queryKey: ['fish', 'depots'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('fish_depots')
+        .select('id, company_id, code, name, address, lat, lng, is_default, is_active')
+        .order('is_default', { ascending: false })
+        .order('code');
+      if (error) throw error;
+      return (data ?? []).map(d => ({ ...d, lat: Number(d.lat), lng: Number(d.lng) })) as FishDepot[];
+    },
+  });
+}
+
+export function useSaveDepot() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: Omit<FishDepot, 'id' | 'company_id'> & { id?: string }) => {
+      const row = {
+        code: input.code, name: input.name, address: input.address, lat: input.lat, lng: input.lng,
+        is_default: input.is_default, is_active: input.is_active,
+      };
+      // Only one default per company (a unique index): clear the old one first.
+      if (input.is_default) {
+        let q = supabase.from('fish_depots').update({ is_default: false }).eq('is_default', true);
+        if (input.id) q = q.neq('id', input.id);
+        const { error } = await q;
+        if (error) throw error;
+      }
+      // company_id comes from the column default, the value the policy checks.
+      const { error } = input.id
+        ? await supabase.from('fish_depots').update(row).eq('id', input.id)
+        : await supabase.from('fish_depots').insert(row);
+      if (error) throw error;
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['fish', 'depots'] }); },
+  });
+}
+
 // ── Customers ─────────────────────────────────────────────────────────────────
 
 export function useFishCustomers() {
@@ -166,7 +224,12 @@ export function useFishCustomers() {
         .order('code')
         .order('id')
         .range(from, to));
-      return data as FishCustomer[];
+      // NUMERIC arrives as a string; the map wants numbers.
+      return (data as FishCustomer[]).map(c => ({
+        ...c,
+        lat: c.lat === null ? null : Number(c.lat),
+        lng: c.lng === null ? null : Number(c.lng),
+      }));
     },
   });
 }
@@ -183,6 +246,8 @@ export function useSaveCustomer() {
         address:      input.address ?? null,
         contact_name: input.contact_name ?? null,
         phone:        input.phone ?? null,
+        lat:          input.lat ?? null,
+        lng:          input.lng ?? null,
         is_active:    input.is_active ?? true,
       };
       if (input.id) {

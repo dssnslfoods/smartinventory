@@ -81,7 +81,7 @@ skip a phase.
 
 ### Agreed deviations from the SRS
 
-The SRS was written for a standalone single-tenant app. These nine changes were
+The SRS was written for a standalone single-tenant app. These ten changes were
 agreed with the project owner; everything else follows the SRS exactly.
 
 | # | SRS says | This repo does | Why |
@@ -95,6 +95,7 @@ agreed with the project owner; everything else follows the SRS exactly.
 | 7 | a demand's customer is optional (FR-3.1 "ลูกค้า (ถ้ามี)") | every demand and booking names its customer, or `E_CUSTOMER_REQUIRED` (v48), and `fn_allocate` requires a demand so the allocator's grant names one too (v49; SRS updated) | the sales order finds its bookings by customer, so an unnamed booking holds fish nobody can sell (agreed 2026-12-02) |
 | 8 | a direct price names its reason (FR-2.6) | the reason is optional; a blank one is stored as NULL in `decision_note` (v50; SRS updated) | the executive sets the price and should not be stopped by a required note (agreed 2026-12-02) |
 | 9 | no processing method on an SO | a sales order splits its kg over any number of processing methods (รูปแบบการแปรรูป) from the admin-kept `fish_processing_methods`, each with a kg. While DRAFT the split may be saved short of the order but never over it; an order leaves DRAFT only when its split equals the ordered kg exactly (all lots), so every order is split — whole fish uses the WHOLE method (v53). Set with `fn_set_so_processing`, kept in `sales_order_processing`; production reads it from `v_production_order_processing` (v51 master, v52 split, v53 exact cover; SRS FR-4.6 added). v51's one-method-per-line column and RPCs remain but the client no longer uses them | sales tell production how the order is to be cut (agreed 2026-12-02) |
+| 10 | stop order typed by hand (FR-6.1) | master data holds the depot (`fish_depots`, one default per company) and customers may carry `lat`/`lng`, picked on an OpenStreetMap map; `fn_route_deliveries(date, route)` orders a day's PLANNED deliveries nearest stop first from the default depot by straight-line distance and writes `stop_seq`; stops with no point go last; `fn_delivery_stops(date)` feeds the route map (v54; SRS FR-6.5 added). Demo seed: `scripts/demo-bkk-routes.sql` | logistics demo and plan Bangkok routes without an outside routing service (agreed 2026-12-02) |
 
 ### Phase status
 
@@ -180,7 +181,7 @@ defaults must match `DEFAULT_ROLE_PERMISSIONS` (a Vitest checks).
 `user_profiles` writes are limited per command and column (v36, guard trigger).
 Never re-run v9 or v25 after it. A new `SECURITY DEFINER` function that writes
 `user_profiles` bypasses both, so it must check its caller itself.
-Applied on the `inventory` project (`abhrghwszegwgkparkgb`): through v53.
+Applied on the `inventory` project (`abhrghwszegwgkparkgb`): through v54.
 Never re-run v10, v15, v17 or v24 after v37. Re-run v39 after any re-run of v37. Never re-run v3, v5 or v16 after v40. Re-run v38 after any re-run of v12, v13, v33, v35 or v36. Re-run v45 after any re-run of v30, v31 or v34. Re-run v47 after any re-run of v46. Re-run v48 after any re-run of v29, v45, v46 or v47. Re-run v49 after any re-run of v29, v46, v47 or v48. Re-run v53 after any re-run of v52. Re-run v50 after any re-run of v28. v51 seeds the processing methods of the companies that have Fish MRP when it runs; a company granted Fish MRP later starts with an empty list (admin adds, or re-run v51).
 Never re-run v8 or v20 after v43 (they restore the old `fn_auto_expire_date`), nor v15, v37 or v39 after v44 (their `clear_all_data` needs the old `system_config` key). If one is re-run anyway, re-run v43 or v44 after it. `system_config` is keyed by `(company_id, key)` since v44: every upsert on it uses that conflict target.
 `supabase/tests/fish/run.sh` builds that throwaway cluster and runs the
