@@ -61,6 +61,7 @@ export function ImportPage() {
   );
   
   const [txnMode, setTxnMode] = useState<'replace' | 'append'>('append');
+  const [duplicatesAccepted, setDuplicatesAccepted] = useState(false);
   const [previewOpen, setPreviewOpen] = useState<Record<string, boolean>>({});
 
   /** Row indices (within parsedData[key]) the user has chosen to exclude from
@@ -89,8 +90,8 @@ export function ImportPage() {
 
   /** Per-sheet import status for the live checklist.
    *  pending = ยังไม่เริ่ม · importing = กำลังนำเข้า · done = สำเร็จ (บันทึกแล้ว)
-   *  · error = ค้าง/พลาด (ยังไม่บันทึก ต้อง re-import) */
-  type SheetStatus = 'pending' | 'importing' | 'done' | 'error';
+   *  · error = ค้าง/พลาด (ยังไม่บันทึก ต้อง re-import) · unknown = ไม่ทราบผล */
+  type SheetStatus = 'pending' | 'importing' | 'done' | 'error' | 'unknown';
   const [sheetStatus, setSheetStatus] = useState<Record<SheetConfigKey, SheetStatus>>({} as any);
 
 
@@ -111,6 +112,7 @@ export function ImportPage() {
   const processFile = async (f: File) => {
     setFile(f);
     setImportState(null);
+    setDuplicatesAccepted(false);
     setProgress({ step: 'Reading Excel...', detail: '', percent: 0, error: '', done: false });
     try {
       const state = await parseComprehensiveExcel(f, (step, detail, pct) => setProgress({ step, detail, percent: pct, error: '', done: false }));
@@ -132,7 +134,8 @@ export function ImportPage() {
       const init: any = {};
       for (const c of SHEET_CONFIG) {
         const n = importState.parsedData?.[c.key]?.length ?? 0;
-        if (includeSheets[c.key] && n > 0) init[c.key] = 'pending';
+        const rejected = importState.parsedData?.rejected?.some(r => r.sheet === c.key);
+        if (includeSheets[c.key] && (n > 0 || rejected)) init[c.key] = 'pending';
       }
       return init;
     });
@@ -193,6 +196,8 @@ export function ImportPage() {
     }
   };
 
+  const dup = importState?.txDuplicates ?? { identical: 0, conflicting: [] };
+  const needsDuplicateOk = includeSheets.inventory_transactions && dup.conflicting.length > 0 && !duplicatesAccepted;
   const hasAnySelection = Object.values(includeSheets).some(Boolean);
 
   return (
@@ -221,6 +226,10 @@ export function ImportPage() {
               { color: '#E65100', label: 'Replace All', meaning: 'ลบ Transactions เดิมทั้งหมดก่อน Import (ใช้ตอนเริ่มต้นใหม่)' },
               { color: '#2E75B6', label: 'Append Only', meaning: 'เพิ่มเฉพาะรายการใหม่ (ใช้ในการดำเนินงานปกติ)' },
             ]} />
+          </HelpSection>
+          <HelpSection title="ตรวจทั้งไฟล์ก่อนบันทึก">
+            ระบบตรวจ Transactions และ Lot ทุกแถวก่อน ถ้ามีแถวผิดจะแจ้งพร้อมเลขแถวและไม่ลบหรือบันทึกอะไรเลย เมื่อผ่านแล้วจะบันทึกทั้งสอง Sheet พร้อมกัน ถ้าเน็ตหลุดหรือปิดหน้าจอระหว่างส่งไฟล์ ข้อมูลเดิมยังอยู่ครบ.
+            วันที่ที่พิมพ์เป็นข้อความต้องขึ้นต้นด้วยปี เช่น 2026-03-31, Tx Type ห้ามว่าง, Lot ห้ามซ้ำ (สินค้า + คลัง + Batch + ToDate) และ ToDate ต้องมีครบทุกแถวหรือว่างทั้งคอลัมน์ (= วันนี้)
           </HelpSection>
           <HelpSection title="Shelf Life อัตโนมัติ">
             ลำดับการคำนวณ Expire Date เมื่อไม่ระบุใน Excel:
@@ -292,7 +301,8 @@ export function ImportPage() {
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               {SHEET_CONFIG.map(c => {
                  const count = importState?.parsedData?.[c.key]?.length || 0;
-                 const isAvail = count > 0;
+                 const rejectedRows = importState?.parsedData?.rejected?.filter(r => r.sheet === c.key) ?? [];
+                 const isAvail = count > 0 || rejectedRows.length > 0;
                  const isEnabled = includeSheets[c.key];
                  return (
                    <div key={c.key} className={`border rounded-xl flex flex-col transition-all ${isAvail ? 'bg-card' : 'bg-muted/30 opacity-70'} overflow-hidden`}>
@@ -328,6 +338,35 @@ export function ImportPage() {
                          ) : (
                            <div className="mt-3 text-xs p-2 bg-green-50 text-green-800 border border-green-200 rounded">
                              💡 <strong>Upsert:</strong> อัปเดตข้อมูลที่มีอยู่แล้ว หรือสร้างขึั้นใหม่
+                           </div>
+                         )}
+
+                         {rejectedRows.length > 0 && (
+                           <div className="mt-3 text-xs p-2 bg-red-50 text-red-700 border border-red-200 rounded">
+                             ขาดข้อมูลสำคัญ {formatNumber(rejectedRows.length)} จุด (แถว {Array.from(new Set(rejectedRows.map(r => r.row))).slice(0, 10).join(', ')}
+                             {new Set(rejectedRows.map(r => r.row)).size > 10 && ' …'}) — กรุณาแก้ไฟล์ หรือปิด Sheet นี้ก่อนนำเข้า
+                           </div>
+                         )}
+
+                         {c.key === 'inventory_transactions' && (dup.identical > 0 || dup.conflicting.length > 0) && (
+                           <div data-testid="tx-duplicates" className="mt-3 text-xs p-2 bg-orange-50 text-orange-800 border border-orange-200 rounded space-y-1">
+                             {dup.identical > 0 && <p>แถวซ้ำที่เหมือนกันทุกคอลัมน์ {formatNumber(dup.identical)} แถว — บันทึกครั้งเดียว</p>}
+                             {dup.conflicting.length > 0 && (<>
+                               <p>
+                                 <strong>เลขที่ + สินค้า + บรรทัดซ้ำ แต่ข้อมูลต่างกัน {formatNumber(dup.conflicting.length)} แถว</strong>
+                                 {' '}(คนละคลัง {formatNumber(dup.conflicting.filter(d => d.otherWarehouse).length)} แถว) — ระบบเก็บเฉพาะแถวสุดท้าย แถวก่อนหน้าจะไม่ถูกบันทึก
+                               </p>
+                               <ul className="max-h-32 overflow-y-auto">
+                                 {dup.conflicting.slice(0, 100).map((d, i) => (
+                                   <li key={i}>• แถว {d.dropped} ไม่ถูกบันทึก (ใช้แถว {d.kept}): {String(d.trans_num)} / {d.item_code} / {String(d.doc_line_num)}</li>
+                                 ))}
+                                 {dup.conflicting.length > 100 && <li>และอีก {formatNumber(dup.conflicting.length - 100)} แถว</li>}
+                               </ul>
+                               <label className="flex items-center gap-2 font-medium">
+                                 <input type="checkbox" checked={duplicatesAccepted} onChange={e => setDuplicatesAccepted(e.target.checked)} />
+                                 รับทราบ ให้นำเข้าโดยไม่บันทึก {formatNumber(dup.conflicting.length)} แถวนี้
+                               </label>
+                             </>)}
                            </div>
                          )}
 
@@ -433,16 +472,18 @@ export function ImportPage() {
 
           <div className="card space-y-4">
              <h3 className="font-semibold text-sm">Step 4: ยืนยันและ Import</h3>
-             <button disabled={!importState || !hasAnySelection || importing} onClick={handleImport} className="btn btn-primary w-full py-3 text-base justify-center">
+             <button disabled={!importState || !hasAnySelection || importing || needsDuplicateOk} onClick={handleImport} className="btn btn-primary w-full py-3 text-base justify-center">
                <Upload size={18} className="mr-2" /> 
                {importing ? 'กำลัง Import เข้าสู่ระบบ...' : (!importState ? 'กรุณาอัปโหลดไฟล์ Excel' : (hasAnySelection ? 'เริ่ม Import (Execute in Relational Order)' : 'ยังไม่เลือกข้อมูล'))}
              </button>
              
+             {needsDuplicateOk && <p className="text-xs text-orange-800">กรุณาตรวจแถวซ้ำใน Transactions และกดรับทราบก่อนเริ่ม Import</p>}
+
              {(importing || progress.step) && (
                <div className="p-4 rounded-xl border bg-muted/20">
                  <div className="flex justify-between text-xs font-medium mb-2"><span>{progress.step}</span><span className="text-primary">{Math.round(progress.percent)}%</span></div>
                  <div className="h-1.5 w-full bg-muted rounded-full overflow-hidden mb-1"><div className="h-full bg-primary transition-all duration-300" style={{ width: `${progress.percent}%` }} /></div>
-                 {progress.error ? <p className="text-xs text-red-600 mt-2">{progress.error}</p> : <p className="text-xs text-muted-foreground mt-1">{progress.detail}</p>}
+                 {progress.error ? <p role="alert" className="text-xs text-red-600 mt-2 whitespace-pre-line max-h-72 overflow-y-auto">{progress.error}</p> : <p className="text-xs text-muted-foreground mt-1">{progress.detail}</p>}
                </div>
              )}
 
@@ -457,6 +498,7 @@ export function ImportPage() {
                    const meta =
                      st === 'done'      ? { icon: '✅', label: 'สำเร็จ — บันทึกแล้ว',          color: '#16a34a' } :
                      st === 'importing' ? { icon: '⟳', label: 'กำลังนำเข้า…',                color: 'var(--color-primary)' } :
+                     st === 'unknown'   ? { icon: '❓', label: 'ไม่ทราบผล — ตรวจสอบก่อนนำเข้าซ้ำ', color: '#9a3412' } :
                      st === 'error'     ? { icon: '❌', label: 'ค้าง/พลาด — ยังไม่บันทึก',     color: '#dc2626' } :
                                           { icon: '○', label: 'รอคิว',                       color: 'var(--text-muted)' };
                    return (
@@ -472,7 +514,7 @@ export function ImportPage() {
                  {Object.values(sheetStatus).includes('error') && (
                    <p className="text-[11px] mt-1 px-2 py-1.5 rounded leading-relaxed"
                       style={{ backgroundColor: 'rgba(234,88,12,0.08)', color: '#9a3412' }}>
-                     💡 Sheet ที่ ❌ ยังไม่ถูกบันทึก — ปิด toggle Sheet ที่ ✅ แล้ว import เฉพาะ Sheet ที่เหลือใหม่ได้
+                     💡 Sheet ที่ ❌ ยังไม่ถูกบันทึก (Transactions และ Lot บันทึกพร้อมกันหรือไม่บันทึกเลย) — ปิด toggle Sheet ที่ ✅ แล้ว import เฉพาะ Sheet ที่เหลือใหม่ได้
                      (ทุก Sheet เป็น upsert/snapshot replace → re-run ปลอดภัย ไม่ซ้ำ)
                    </p>
                  )}

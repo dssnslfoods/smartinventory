@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-// The importer must name its company on every delete and lookup: RLS shows a
-// super_admin every company's rows. This stand-in does the same — filters
+// The importer must name its company on every lookup: RLS shows a super_admin
+// every company's rows. It deletes nothing itself: fn_import_commit does, for
+// the caller's own company (supabase/tests/inventory/v42_import.sql). This stand-in does the same — filters
 // decide what a read returns, nothing else.
 type Row = Record<string, unknown>;
 const db = vi.hoisted(() => ({
@@ -31,7 +32,9 @@ vi.mock('@/lib/supabase', () => {
     b.in = (c: string, vs: unknown[]) => { tests.push(r => vs.includes(r[c])); return b; };
     return b;
   };
-  return { supabase: { from: chain }, isSupabaseConfigured: () => true };
+  const rpc = async (name: string) => ({ error: null, data:
+    name === 'fn_import_check' ? { total: 0 } : name === 'fn_import_commit' ? { ok: true } : 'imp-1' });
+  return { supabase: { from: chain, rpc }, isSupabaseConfigured: () => true };
 });
 
 import { useAuthStore } from '@/stores/authStore';
@@ -53,17 +56,13 @@ beforeEach(() => {
 });
 
 describe('importer deletes', () => {
-  it('Replace All is limited to the company', async () => {
-    const r = await executeComprehensiveImport(tx, include('inventory_transactions'), 'replace', () => {});
-    expect(r).toEqual({ success: true });
-    expect(db.deletes).toEqual(['inventory_transactions:company_id=co-1']);
-  });
-  it('the lot snapshot replace is limited to the company', async () => {
-    const r = await executeComprehensiveImport(lots, include('inventory_lots'), 'append', () => {});
-    expect(r).toEqual({ success: true });
-    expect(db.deletes).toEqual(['inventory_lots:company_id=co-1&snapshot_date=2026-11-30']);
-  });
-  it('no company means no delete', async () => {
+  for (const [sheet, data] of [['inventory_transactions', tx], ['inventory_lots', lots]] as const) {
+    it(`${sheet}: no delete leaves the client`, async () => {
+      expect(await executeComprehensiveImport(data, include(sheet), 'replace', () => {})).toEqual({ success: true });
+      expect(db.deletes).toEqual([]);
+    });
+  }
+  it('no company means no import', async () => {
     useAuthStore.setState({ profile: { role: 'super_admin', company_id: null } as never });
     const r = await executeComprehensiveImport(tx, include('inventory_transactions'), 'replace', () => {});
     expect(r.success).toBe(false);

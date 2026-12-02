@@ -184,6 +184,35 @@ sed -n 's/^--   //p' "$ROOT/supabase/migration_v43.sql" | sed -n '/^BEGIN;/,/^CO
 P -c "SELECT t_eq('v43 and v44 rollback', (SELECT string_agg(pg_get_constraintdef(oid), '' ORDER BY contype) FROM pg_constraint WHERE conrelid = 'system_config'::regclass AND contype IN ('p','u','c')), 'PRIMARY KEY (key)')" >/dev/null
 P -f "$ROOT/supabase/migration_v43.sql"
 P -f "$ROOT/supabase/migration_v44.sql"
+# v42: all-or-nothing import.
+P -f "$HERE/v42_helpers.sql" >/dev/null
+P -c "CREATE TABLE t_old42 AS SELECT (SELECT md5(string_agg(tablename || policyname || cmd || COALESCE(qual,'') || COALESCE(with_check,''), ',' ORDER BY tablename, policyname)) FROM pg_policies) AS pol,
+  (SELECT md5(string_agg(oid::text || prosrc || COALESCE(proacl::text,''), ',' ORDER BY oid)) FROM pg_proc WHERE pronamespace = 'public'::regnamespace) AS fn,
+  (SELECT max(oid::bigint) FROM pg_proc) AS last_fn"
+P -f "$ROOT/supabase/migration_v42.sql"
+P -f "$ROOT/supabase/migration_v42.sql"
+P -c "SELECT t_eq('v42 changes no policy', (SELECT md5(string_agg(tablename || policyname || cmd || COALESCE(qual,'') || COALESCE(with_check,''), ',' ORDER BY tablename, policyname)) FROM pg_policies), (SELECT pol FROM t_old42));
+  SELECT t_eq('v42 changes no function', (SELECT md5(string_agg(oid::text || prosrc || COALESCE(proacl::text,''), ',' ORDER BY oid)) FROM pg_proc WHERE pronamespace = 'public'::regnamespace AND proname NOT LIKE 'fn_import_%'), (SELECT fn FROM t_old42))" >/dev/null
+P -f "$HERE/v42_import.sql" >/dev/null
+# Two sessions: while a commit holds the company's lock nobody else gets in, the
+# other company does, and readers still see the old rows.
+P -c "SELECT t_reset42()" >/dev/null
+ID=$(P -At -c "SELECT t_stage('a_supervisor', 'replace', jsonb_build_array(t_tx()))")
+P -c "BEGIN" -c "SELECT t_call('a_supervisor', 'fn_import_commit(''$ID'')')" -c "SELECT pg_sleep(4)" -c "COMMIT" >/dev/null &
+sleep 1.5
+P -c "SELECT t_eq('v42 lock: cancel says running', t_call('a_supervisor', 'fn_import_cancel(''$ID'')'), '{\"status\":\"running\"}'::jsonb);
+  SELECT t_eq('v42 lock: second commit', t_call('a_supervisor', 'fn_import_commit(''$ID'')') ->> 'error', 'E_IMPORT_BUSY');
+  SELECT t_eq('v42 lock: begin', t_call('a_supervisor2', 'fn_import_begin(''append'', 1, 0)') ->> 'error', 'E_IMPORT_BUSY');
+  SELECT t_eq('v42 lock: other company', jsonb_typeof(t_call('b_admin', 'fn_import_begin(''append'', 1, 0)')), 'string');
+  SELECT t_eq('v42 lock: readers see the old rows', t_nums('a'), '1:I1:5.0000 2:I1:5.0000')" >/dev/null
+wait %1
+P -c "SELECT t_eq('v42 lock: afterwards', t_call('a_supervisor', 'fn_import_cancel(''$ID'')') ->> 'status', 'committed');
+  SELECT t_eq('v42 lock: written', t_nums('a'), '10:I2:1.5000')" >/dev/null
+# The documented rollback leaves the data and nothing of v42.
+sed -n 's/^--   //p' "$ROOT/supabase/migration_v42.sql" | sed -n '/^BEGIN;/,/^COMMIT;/p' | P
+P -c "SELECT t_eq('v42 rollback', (SELECT count(*) FROM pg_proc WHERE proname LIKE 'fn_import_%') + (SELECT count(*) FROM pg_class WHERE relname LIKE 'import_sessions%' OR relname LIKE 'import_chunks%'), 0::bigint);
+  SELECT t_eq('v42 rollback keeps the data', t_nums('a'), '10:I2:1.5000')" >/dev/null
+P -f "$ROOT/supabase/migration_v42.sql"
 
 P -c "SELECT n, name, detail FROM t_results WHERE NOT ok ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")
