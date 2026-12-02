@@ -31,7 +31,7 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36 v45 v45 v46 v46 v47 v47 v48 v48; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36 v45 v45 v46 v46 v47 v47 v48 v48 v49 v49; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
@@ -68,11 +68,15 @@ P -f "$HERE/p4_allocations.sql" >/dev/null
 # E_INSUFFICIENT_STOCK, so the two never exceed available_kg together.
 CLOT=$(P -At -c "SELECT id FROM auction_lots WHERE source_name = 'p4-concurrency'")
 SALES=10000000-0000-0000-0000-000000000003
+# v49: an allocation needs a demand naming a customer. Temp tables do not
+# cross sessions, so this one is carried in a shell variable.
+CDMD=$(P -At -c "SET ROLE authenticated; SELECT t_as('sales'); \
+  SELECT (fn_create_demand('20000000-0000-0000-0000-000000000001', 100000, current_date + 30, (SELECT id FROM customers WHERE code = 'C001'))).id" | tail -1)
 P -At -c "SET ROLE authenticated" -c "SELECT t_as('ho_sales')" \
-  -c "BEGIN; SELECT fn_allocate('$CLOT', '$SALES', 60); SELECT pg_sleep(2); COMMIT;" >/dev/null &
+  -c "BEGIN; SELECT fn_allocate('$CLOT', '$SALES', 60, '$CDMD'); SELECT pg_sleep(2); COMMIT;" >/dev/null &
 sleep 0.5
 B_OUT=$(P -At -c "SET ROLE authenticated" -c "SELECT t_as('purchase')" \
-  -c "SELECT fn_allocate('$CLOT', '$SALES', 60)" 2>&1 || true)
+  -c "SELECT fn_allocate('$CLOT', '$SALES', 60, '$CDMD')" 2>&1 || true)
 wait
 if printf '%s' "$B_OUT" | grep -q E_INSUFFICIENT_STOCK; then B_OK=true; else B_OK=false; fi
 P -c "SELECT t_ok('CONCURRENCY second 60 kg allocation refused', $B_OK)" >/dev/null
@@ -129,7 +133,10 @@ SELECT t_as('admin');
 CREATE TEMP TABLE l AS SELECT * FROM fn_create_lot(current_date, '20000000-0000-0000-0000-000000000001', 'race', 50, 50, 0);
 SELECT fn_receive_lot((SELECT id FROM l), 50);
 SELECT fn_set_lot_price((SELECT id FROM l), 80, 'race');
-CREATE TEMP TABLE a AS SELECT * FROM fn_allocate((SELECT id FROM l), '$SALES', 40);
+SELECT t_as('sales');
+CREATE TEMP TABLE rd AS SELECT * FROM fn_create_demand('20000000-0000-0000-0000-000000000001', 100000, current_date + 30, (SELECT id FROM customers WHERE code = 'R1'));
+SELECT t_as('admin');
+CREATE TEMP TABLE a AS SELECT * FROM fn_allocate((SELECT id FROM l), '$SALES', 40, (SELECT id FROM rd));
 SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM a));
 CREATE TEMP TABLE s AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'R1'), current_date);
@@ -162,10 +169,13 @@ SELECT t_as('admin');
 CREATE TEMP TABLE l2 AS SELECT * FROM fn_create_lot(current_date, '20000000-0000-0000-0000-000000000001', 'race2', 40, 50, 0);
 SELECT fn_receive_lot((SELECT id FROM l2), 40);
 SELECT fn_set_lot_price((SELECT id FROM l2), 80, 'race2');
-CREATE TEMP TABLE aa AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10);
-CREATE TEMP TABLE ab AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10);
-CREATE TEMP TABLE ac AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10);
-CREATE TEMP TABLE ad AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10);
+SELECT t_as('sales');
+CREATE TEMP TABLE rd2 AS SELECT * FROM fn_create_demand('20000000-0000-0000-0000-000000000001', 100000, current_date + 30, (SELECT id FROM customers WHERE code = 'R1'));
+SELECT t_as('admin');
+CREATE TEMP TABLE aa AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10, (SELECT id FROM rd2));
+CREATE TEMP TABLE ab AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10, (SELECT id FROM rd2));
+CREATE TEMP TABLE ac AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10, (SELECT id FROM rd2));
+CREATE TEMP TABLE ad AS SELECT * FROM fn_allocate((SELECT id FROM l2), '$SALES', 10, (SELECT id FROM rd2));
 SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM aa));
 SELECT fn_confirm_allocation((SELECT id FROM ab));

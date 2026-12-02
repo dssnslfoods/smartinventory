@@ -136,6 +136,20 @@ SELECT t_ok('V47 a fully booked demand is not reported',
     WHERE title = 'ปลาไม่พอสำหรับความต้องการ' AND body LIKE (SELECT r->>'demand_no' FROM r1) || ' %'));
 SET ROLE authenticated;
 
+-- ── v49: booking more onto a demand saved before v48 ──
+-- v48 only guarded the branch that creates the demand. An older demand may
+-- still name no customer, and more fish must not go onto it.
+RESET ROLE;
+UPDATE fish_demands SET customer_id = NULL WHERE id = (SELECT (r->>'demand_id')::uuid FROM r3);
+SET ROLE authenticated;
+SELECT t_as('sales');
+SELECT t_err('V49 booking more onto a demand with no customer',
+  format('SELECT fn_book_lots(%L, %L)', '[]'::jsonb, (SELECT r->>'demand_id' FROM r3)), 'E_CUSTOMER_REQUIRED');
+RESET ROLE;
+UPDATE fish_demands SET customer_id = (SELECT id FROM customers WHERE code = 'C002')
+ WHERE id = (SELECT (r->>'demand_id')::uuid FROM r3);
+SET ROLE authenticated;
+
 -- ── Internal trigger function and anon ──
 SELECT t_as('admin');
 SELECT t_err('INTERNAL fn_trg_stock_broadcast', $$SELECT fn_trg_stock_broadcast()$$, 'permission denied');
