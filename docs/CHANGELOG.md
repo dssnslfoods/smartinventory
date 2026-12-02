@@ -1,5 +1,17 @@
 # Changelog
 
+## Fish MRP: report every shortfall a booking leaves — 2026-12-02
+
+Needs `migration_v47.sql`, not applied yet. No frontend change.
+
+- v46 told ho_sales and purchase only when a lot gave less than a line asked
+  for. The common shortfall is a plan that is short from the start because the
+  pool is (100 kg wanted, 90 kg free: every line books in full), or a demand
+  saved with nothing to book, and neither was reported (found by the Codex
+  review of PR 30). `fn_book_lots` now tells them whenever the demand is still
+  OPEN after the booking, with what it still lacks.
+- Tests: three more cases in `p10_booking.sql`.
+
 ## Fish MRP: sales book lots themselves — 2026-12-02
 
 Agreed with the project owner (deviation 6 in CLAUDE.md; SRS A-01, BR-05 and
