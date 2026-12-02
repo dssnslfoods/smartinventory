@@ -144,6 +144,9 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   await expect(sales.getByLabel('กก. รูปแบบที่ 1', { exact: true })).toHaveValue('8');
   await expect(sales.getByLabel('รูปแบบการแปรรูป 2', { exact: true }).locator('option:checked')).toHaveText('หั่นเต๋า');
   await sales.getByLabel('กก. รูปแบบที่ 2', { exact: true }).fill('4');
+  // An unsaved edit holds the confirm back, so it cannot be lost.
+  await expect(sales.getByRole('button', { name: 'ยืนยันใบสั่งขาย' })).toBeDisabled();
+  await expect(sales.getByText('บันทึกรูปแบบการแปรรูปก่อนยืนยันใบสั่งขาย')).toBeVisible();
   await sales.getByRole('button', { name: 'บันทึกรูปแบบการแปรรูป' }).click();
   await expect(sales.getByText('บันทึกแล้ว')).toBeVisible();
   await expect(sales.getByText('แปรรูปรวม 12.000 จาก 12.000 กก.')).toBeVisible();

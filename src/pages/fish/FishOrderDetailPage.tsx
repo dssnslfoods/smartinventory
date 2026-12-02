@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, Ban, AlertTriangle, Check } from 'lucide-react';
 import { useFishRole, useProcessingMethods, type ProcessingMethod } from '@/hooks/useFishQuery';
@@ -44,7 +44,10 @@ export function FishOrderDetailPage() {
   const { data: allMethods = [] } = useProcessingMethods();
   const methods = useMemo(() => allMethods.filter(m => m.is_active), [allMethods]);
   const methodName = useMemo(() => new Map(allMethods.map(m => [m.id, m.name_th])), [allMethods]);
-  const { data: split = [], isFetched: splitLoaded } = useSoProcessing(id);
+  const { data: split = [] } = useSoProcessing(id);
+  // v52 — unsaved split edits, or a save in flight, hold the confirm back:
+  // confirming would drop the edits, or race the save into E_INVALID_STATE.
+  const [splitPending, setSplitPending] = useState(false);
 
   const lines = useMemo(() => allLines.filter(l => l.so_id === id), [allLines, id]);
   const allocById = useMemo(() => new Map(allocations.map(a => [a.id, a])), [allocations]);
@@ -93,7 +96,7 @@ export function FishOrderDetailPage() {
           <div className="flex flex-wrap gap-2">
             {canCancel && <SecondaryButton onClick={() => setDialog('cancel')}><Ban size={14} />{O.actCancel}</SecondaryButton>}
             {canWrite && isDraft && (
-              <PrimaryButton onClick={() => setDialog('confirm')} disabled={lines.length === 0}><CheckCircle2 size={15} />{O.actConfirm}</PrimaryButton>
+              <PrimaryButton onClick={() => setDialog('confirm')} disabled={lines.length === 0 || splitPending}><CheckCircle2 size={15} />{O.actConfirm}</PrimaryButton>
             )}
           </div>
         </div>
@@ -166,9 +169,7 @@ export function FishOrderDetailPage() {
       </div>
 
       <SplitCard
-        // Remount once the saved split has arrived (and on a status change),
-        // not on every refetch: a save must not wipe the rows or its notice.
-        key={`${so.id}:${so.status}:${splitLoaded}`}
+        key={`${so.id}:${so.status}`}
         soId={so.id}
         editable={canWrite && isDraft}
         hasLines={lines.length > 0}
@@ -176,6 +177,7 @@ export function FishOrderDetailPage() {
         saved={split}
         methods={methods}
         names={methodName}
+        onPendingChange={setSplitPending}
       />
 
       {dialog === 'add' && (
@@ -335,9 +337,13 @@ export default FishOrderDetailPage;
 /**
  * v52 — the order's processing split: methods × kg, together no more than the
  * order sells. Editable by the owner (or admin) while DRAFT; read only after.
- * The parent remounts it once the saved split has loaded.
+ * Untouched rows follow the saved split as it loads or changes elsewhere;
+ * rows the user is editing are kept, with a notice that the saved split moved.
  */
-function SplitCard({ soId, editable, hasLines, orderedKg, saved, methods, names }: {
+const splitSig = (saved: SoProcessing[]) => saved.map(x => `${x.method_id}=${x.qty_kg}`).join(',');
+const rowsFor = (saved: SoProcessing[]) => (saved.length > 0 ? rowsFromSaved(saved) : [newSplitRow()]);
+
+function SplitCard({ soId, editable, hasLines, orderedKg, saved, methods, names, onPendingChange }: {
   soId:      string;
   editable:  boolean;
   hasLines:  boolean;
@@ -345,15 +351,32 @@ function SplitCard({ soId, editable, hasLines, orderedKg, saved, methods, names 
   saved:     SoProcessing[];
   methods:   ProcessingMethod[];
   names:     Map<string, string>;
+  onPendingChange: (pending: boolean) => void;
 }) {
   const save = useSetSoProcessing();
-  const [rows, setRows] = useState(() => (saved.length > 0 ? rowsFromSaved(saved) : [newSplitRow()]));
+  const [rows, setRows] = useState(() => rowsFor(saved));
+  const [touched, setTouched] = useState(false);
+  const [stale, setStale] = useState(false);
+  // Derived state, adjusted during render: when the saved split changes, the
+  // rows follow it unless the user is in the middle of editing them.
+  const sig = splitSig(saved);
+  const [syncedSig, setSyncedSig] = useState(sig);
+  if (sig !== syncedSig) {
+    setSyncedSig(sig);
+    if (touched) setStale(true);
+    else setRows(rowsFor(saved));
+  }
   const [error, setError] = useState<string | null>(null);
   const [savedNow, setSavedNow] = useState(false);
   const check = checkSplit(rows, orderedKg);
   const savedTotalG = saved.reduce((n, x) => n + Math.round(x.qty_kg * 1000), 0);
   const savedOver = savedTotalG > Math.round(orderedKg * 1000);
   const dirty = JSON.stringify(check.items) !== JSON.stringify(saved.map(x => ({ method_id: x.method_id, qty_kg: x.qty_kg })));
+  const pending = editable && (dirty || save.isPending);
+  useEffect(() => { onPendingChange(pending); }, [pending, onPendingChange]);
+  useEffect(() => () => onPendingChange(false), [onPendingChange]);
+
+  const reload = () => { setRows(rowsFor(saved)); setTouched(false); setStale(false); };
 
   const submit = async () => {
     setError(null);
@@ -361,6 +384,8 @@ function SplitCard({ soId, editable, hasLines, orderedKg, saved, methods, names 
     try {
       await save.mutateAsync({ so_id: soId, items: check.items });
       setSavedNow(true);
+      setTouched(false);
+      setStale(false);
     } catch (e) { setError(errorMessage(e)); }
   };
 
@@ -378,6 +403,15 @@ function SplitCard({ soId, editable, hasLines, orderedKg, saved, methods, names 
         )}
       </div>
       <div className="px-4 py-3 space-y-2">
+        {editable && stale && (
+          <p className="flex flex-wrap items-center gap-1.5 text-xs text-amber-700" role="alert">
+            <AlertTriangle size={13} />{O.splitElsewhere}
+            <button type="button" onClick={reload} className="font-medium underline">{O.splitReload}</button>
+          </p>
+        )}
+        {editable && hasLines && dirty && !save.isPending && (
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{O.splitUnsaved}</p>
+        )}
         {editable && savedOver && (
           <p className="flex items-center gap-1.5 text-xs text-amber-700" role="alert"><AlertTriangle size={13} />{O.splitOverOrder}</p>
         )}
@@ -389,7 +423,7 @@ function SplitCard({ soId, editable, hasLines, orderedKg, saved, methods, names 
                 methods={methods}
                 names={names}
                 rows={rows}
-                onChange={(next: SplitRow[]) => { setRows(next); setSavedNow(false); }}
+                onChange={(next: SplitRow[]) => { setRows(next); setTouched(true); setSavedNow(false); }}
                 capKg={orderedKg}
                 disabled={save.isPending}
               />
