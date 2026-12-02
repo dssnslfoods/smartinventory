@@ -78,6 +78,7 @@ function PlanView({ mode, onClose, onDone }: {
   const [error, setError] = useState<string | null>(null);
   const [popup, setPopup] = useState<string | null>(null);
 
+  const activeCustomers = useMemo(() => customers.filter(c => c.is_active), [customers]);
   const wantKg = parseKg(want);
   const lots = useMemo(
     () => sortForBooking(sellable.filter(l => l.species_id === speciesId)),
@@ -149,7 +150,7 @@ function PlanView({ mode, onClose, onDone }: {
 
   const submit = async () => {
     setError(null);
-    if (!isMore && (!speciesId || !needed)) { setError(D.required); return; }
+    if (!isMore && (!speciesId || !needed || !customerId)) { setError(D.required); return; }
     if (wantKg === null) { setError(D.qtyPositive); return; }
     if (badQty) { setError(B.badQty); return; }
     if (over.size > 0) { setError(B.overAvailable); return; }
@@ -200,9 +201,12 @@ function PlanView({ mode, onClose, onDone }: {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Field label={D.customer}>
               <select value={customerId} onChange={e => setCustomerId(e.target.value)} className={inputCls} style={inputStyle}>
-                <option value="">{D.noCustomer}</option>
-                {customers.filter(c => c.is_active).map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}
+                <option value="">{D.pickCustomer}</option>
+                {activeCustomers.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}
               </select>
+              {activeCustomers.length === 0 && (
+                <p className="text-xs mt-1 text-amber-600 dark:text-amber-400">{D.noCustomers}</p>
+              )}
             </Field>
             <Field label={D.note}>
               <input value={note} onChange={e => setNote(e.target.value)} className={inputCls} style={inputStyle} />

@@ -15,6 +15,7 @@ export const ERROR_CODES = [
   'E_EXPIRED',
   'E_ALREADY_PROCESSED',
   'E_DUPLICATE_OPEN_REQUEST',
+  'E_CUSTOMER_REQUIRED',
 ] as const;
 
 export type ErrorCode = typeof ERROR_CODES[number];
@@ -30,6 +31,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   E_EXPIRED:                'สิทธิการจองหมดอายุแล้ว',
   E_ALREADY_PROCESSED:      'รายการนี้ถูกดำเนินการไปแล้ว',
   E_DUPLICATE_OPEN_REQUEST: 'มีคำขอที่รออนุมัติอยู่แล้วสำหรับล็อตนี้',
+  E_CUSTOMER_REQUIRED:      'ต้องระบุลูกค้าก่อนจองปลา',
 };
 
 const DUPLICATE = 'มีรหัสหรือข้อมูลนี้อยู่แล้ว';

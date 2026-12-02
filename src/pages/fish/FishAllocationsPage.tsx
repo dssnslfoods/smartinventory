@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Loader2, Handshake, Check, X as XIcon, Ban, TimerReset, Undo2 } from 'lucide-react';
+import { Plus, Search, Loader2, Handshake, Check, X as XIcon, Ban, TimerReset, Undo2, Pencil } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import {
   useAllocations, useAllocationFree, useIsAllocator, useConfirmAllocation, useRejectAllocation,
@@ -25,7 +25,11 @@ const PAGE_SIZE = 25;
 const STATUSES: AllocStatus[] = ['ALLOCATED', 'CONFIRMED', 'CONSUMED', 'CANCELLED', 'EXPIRED'];
 const filterStyle = { backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--text)' } as const;
 
-type Dialog = { kind: 'confirm' | 'reject' | 'cancel' | 'release'; row: AllocationRow; free?: number } | null;
+type ActionKind = 'confirm' | 'reject' | 'cancel' | 'release';
+type Dialog =
+  | { kind: ActionKind; row: AllocationRow; free?: number }
+  | { kind: 'editQty'; row: AllocationRow; free: number }
+  | null;
 
 export function FishAllocationsPage() {
   const role = useFishRole();
@@ -183,13 +187,22 @@ export function FishAllocationsPage() {
                         </td>
                         <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-1.5">
                           {(isSales || isAdmin) && st === 'CONFIRMED' && free > 0 && (
-                            <button
-                              onClick={() => setDialog({ kind: 'release', row: r, free })}
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border hover:bg-[var(--bg-alt)]"
-                              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
-                            >
-                              <Undo2 size={13} />{A.actRelease}
-                            </button>
+                            <>
+                              <button
+                                onClick={() => setDialog({ kind: 'editQty', row: r, free })}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border hover:bg-[var(--bg-alt)]"
+                                style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                              >
+                                <Pencil size={13} />{A.actEditQty}
+                              </button>
+                              <button
+                                onClick={() => setDialog({ kind: 'release', row: r, free })}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border hover:bg-[var(--bg-alt)]"
+                                style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                              >
+                                <Undo2 size={13} />{free >= r.qty_kg ? A.actReleaseAll : A.actRelease}
+                              </button>
+                            </>
                           )}
                           {isAdmin && (st === 'ALLOCATED' || st === 'CONFIRMED') && r.issued_kg === 0 && (
                             <button
@@ -212,12 +225,72 @@ export function FishAllocationsPage() {
         )}
       </div>
 
-      {dialog && <ActionDialog dialog={dialog} onClose={() => setDialog(null)} />}
+      {dialog?.kind === 'editQty' && (
+        <EditQtyDialog row={dialog.row} free={dialog.free} onClose={() => setDialog(null)} />
+      )}
+      {dialog && dialog.kind !== 'editQty' && (
+        <ActionDialog dialog={dialog} onClose={() => setDialog(null)} />
+      )}
     </div>
   );
 }
 
-function ActionDialog({ dialog, onClose }: { dialog: NonNullable<Dialog>; onClose: () => void }) {
+/**
+ * migration_v48 — lower the booked quantity. The difference goes straight back
+ * to the pool; the floor is what is already issued or on a sales order, which
+ * is exactly qty_kg - free.
+ */
+function EditQtyDialog({ row, free, onClose }: { row: AllocationRow; free: number; onClose: () => void }) {
+  const release = useReleaseAllocation();
+  const kept = Math.round((row.qty_kg - free) * 1000) / 1000;
+  const [qty, setQty] = useState(String(row.qty_kg));
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const n = Number(qty);
+  const valid = qty.trim() !== '' && Number.isFinite(n);
+  const giveBack = valid ? Math.round((row.qty_kg - n) * 1000) / 1000 : 0;
+
+  const submit = async () => {
+    if (!valid || n !== Math.round(n * 1000) / 1000) { setError(th.fish.demands.qtyPositive); return; }
+    if (n >= row.qty_kg) { setError(A.editTooHigh); return; }
+    if (n < kept) { setError(A.editTooLow(fmtKg(kept))); return; }
+    try {
+      await release.mutateAsync({ id: row.id, reason: reason.trim(), qty_kg: giveBack });
+      onClose();
+    } catch (e) { setError(errorMessage(e)); }
+  };
+
+  return (
+    <Modal
+      title={`${A.editTitle} · ${row.allocation_no}`}
+      onClose={onClose}
+      footer={<>
+        <SecondaryButton onClick={onClose}>{th.common.close}</SecondaryButton>
+        <PrimaryButton onClick={submit} busy={release.isPending}>{th.common.save}</PrimaryButton>
+      </>}
+    >
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{A.editBody(fmtKg(free))}</p>
+      <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>{row.species} · {row.lot_no} · {fmtKg(row.qty_kg)} {th.fish.pool.unitKg}</p>
+      <Field label={A.editNewQty}>
+        <input
+          type="number" inputMode="decimal" min={kept} max={row.qty_kg} step="0.001"
+          value={qty} onChange={e => setQty(e.target.value)}
+          className={inputCls} style={inputStyle} autoFocus
+        />
+      </Field>
+      {giveBack > 0 && n >= kept && n < row.qty_kg && (
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{A.editGiveBack(fmtKg(giveBack))}</p>
+      )}
+      <Field label={A.releaseReason}>
+        <textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} />
+      </Field>
+      {error && <p className="text-xs text-red-500">{error}</p>}
+    </Modal>
+  );
+}
+
+function ActionDialog({ dialog, onClose }: { dialog: { kind: ActionKind; row: AllocationRow; free?: number }; onClose: () => void }) {
   const confirm = useConfirmAllocation();
   const reject = useRejectAllocation();
   const cancel = useCancelAllocation();
@@ -238,10 +311,15 @@ function ActionDialog({ dialog, onClose }: { dialog: NonNullable<Dialog>; onClos
     } catch (e) { setError(errorMessage(e)); }
   };
 
-  const title = { confirm: A.confirmTitle, reject: A.rejectTitle, cancel: A.cancelTitle, release: A.releaseTitle }[kind];
-  const body  = kind === 'release' ? A.releaseBody(fmtKg(dialog.free ?? 0))
+  // Releasing everything the booking has leaves nothing, so say "cancel".
+  const whole = kind === 'release' && (dialog.free ?? 0) >= row.qty_kg;
+  const title = whole ? A.cancelBookTitle
+              : { confirm: A.confirmTitle, reject: A.rejectTitle, cancel: A.cancelTitle, release: A.releaseTitle }[kind];
+  const body  = whole ? A.cancelBookBody(fmtKg(dialog.free ?? 0))
+              : kind === 'release' ? A.releaseBody(fmtKg(dialog.free ?? 0))
               : { confirm: A.confirmBody, reject: A.rejectBody, cancel: A.cancelBody }[kind];
-  const label = { confirm: A.actConfirm, reject: A.actReject, cancel: A.actCancel, release: A.actRelease }[kind];
+  const label = whole ? A.actReleaseAll
+              : { confirm: A.actConfirm, reject: A.actReject, cancel: A.actCancel, release: A.actRelease }[kind];
 
   return (
     <Modal

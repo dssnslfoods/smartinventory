@@ -183,7 +183,7 @@ SELECT t_err('BR-11 no cancel once production started', format($$SELECT fn_cance
 
 -- Demand goes back to OPEN when its SO is cancelled.
 SELECT t_as('sales');
-CREATE TEMP TABLE dd AS SELECT * FROM fn_create_demand(:SN, 15, current_date + 2);
+CREATE TEMP TABLE dd AS SELECT * FROM fn_create_demand(:SN, 15, current_date + 2, (SELECT id FROM customers WHERE code = 'C002'));
 SELECT t_as('ho_sales');
 CREATE TEMP TABLE x6 AS SELECT * FROM fn_allocate((SELECT id FROM pl), :SALES, 15, (SELECT id FROM dd));
 SELECT t_as('sales');

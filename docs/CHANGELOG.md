@@ -1,5 +1,39 @@
 # Changelog
 
+## Fish MRP: the customer drives the booking, and unsold fish goes back — 2026-12-02
+
+Four changes the project owner asked for. Needs `migration_v48.sql`, not
+applied yet: apply it before deploying this frontend, or booking and releasing
+fail with a generic error.
+
+- **A booking names its customer.** บันทึกความต้องการและจองล็อต no longer offers
+  "ไม่ระบุ"; `fn_create_demand` and `fn_book_lots` refuse a booking without a
+  customer (`E_CUSTOMER_REQUIRED`). The sales order finds the bookings by
+  customer, so an unnamed booking used to hold fish that nobody could then
+  sell. Demands saved before this keep their blank customer and still work.
+- **A booking can be lowered or cancelled.** สิทธิการจอง has a แก้จำนวน button
+  that takes the new total and hands the difference back to the pool
+  (`fn_release_allocation` now takes a quantity; leaving it out still releases
+  everything free, as in v45). When the whole booking is free, the release
+  button reads ยกเลิกการจอง, because that is what it does.
+- **A sales order line gives the rest back.** Selling less than a booking has
+  free now shrinks the booking to what the order takes and returns the
+  remainder to the pool at once, instead of keeping it for the sales user
+  (deviation 5 in CLAUDE.md, and SRS A-06 / BR-07, rewritten). The line picker
+  shows only the bookings made for that order's customer, plus those an
+  allocator granted without naming one, and says how much a smaller quantity
+  will return. One booking can therefore be on only one open order at a time.
+- **ราคาขาย leads with the lots that have no price.** A new first tab lists the
+  lots in the pool that cannot be sold yet, with how long each has been there,
+  and a ดูต้นทุน popup showing the auction, the receipt and the cost per kg —
+  and the margin against the current price where there is one. No database
+  change: the four roles that reach the page already read `auction_lots`, and
+  sales, production and logistics still cannot.
+- Tests: `p9_partial.sql` rewritten for the new rule, more cases in
+  `p4_allocations.sql` and `p10_booking.sql`, the concurrency setup in
+  `run.sh` reworked (two open orders can no longer share one booking), and
+  `so-partial.spec.ts` covers แก้จำนวน and ยกเลิกการจอง end to end.
+
 ## Fish MRP: report every shortfall a booking leaves — 2026-12-02
 
 Needs `migration_v47.sql`, not applied yet. No frontend change.
