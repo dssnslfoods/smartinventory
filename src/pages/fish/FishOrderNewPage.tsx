@@ -15,7 +15,7 @@ import { useAddSoLine, useCreateSo } from '@/hooks/useFishOrders';
 import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { Field, Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { DateField, Field, Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 import { AllocationPicker, PickSummary } from '@/components/fish/AllocationPicker';
 import {
@@ -197,9 +197,7 @@ export function FishOrderNewPage() {
           </select>
           {active.length === 0 && <span className="block text-[11px] mt-1 text-amber-600 dark:text-amber-500">{O.noCustomers}</span>}
         </Field>
-        <Field label={O.deliveryDate}>
-          <input type="date" min={todayBangkok()} value={delivery} onChange={e => setDelivery(e.target.value)} className={inputCls} style={inputStyle} />
-        </Field>
+        <DateField label={O.deliveryDate} min={todayBangkok()} value={delivery} onChange={setDelivery} />
         <Field label={O.address} hint={chosen?.address ? `${O.addressHint}: ${chosen.address}` : O.addressHint}>
           <textarea rows={2} value={address} onChange={e => setAddress(e.target.value)} className={inputCls} style={inputStyle} />
         </Field>

@@ -85,6 +85,7 @@ export const th = {
     moduleName: 'SmartFishFlow',
     manual:     'คู่มือการใช้งาน',
     menu:       'เปิดเมนู',
+    openCalendar: 'เลือกวันที่จากปฏิทิน',
     signOut:    'ออกจากระบบ',
 
     // ── Workflow map (src/config/fishWorkflow.ts) ───────────────────────────

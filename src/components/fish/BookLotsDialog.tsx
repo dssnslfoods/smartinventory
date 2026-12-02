@@ -9,7 +9,7 @@ import { fmtKg, fmtBaht, fmtDate, fmtDateTime, todayBangkok } from '@/lib/fishFo
 import { planBooking, sortForBooking, parseKg, toGrams, fromGrams } from '@/lib/lotPlan';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Modal, Field, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { DateField, Modal, Field, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // migration_v46 — a sales user records a demand and books lots for it in one
@@ -194,9 +194,7 @@ function PlanView({ mode, onClose, onDone }: {
             <Field label={D.qty}>
               <input type="number" inputMode="decimal" min="0" step="0.001" value={want} onChange={e => setWant(e.target.value)} className={inputCls} style={inputStyle} />
             </Field>
-            <Field label={D.neededDate}>
-              <input type="date" value={needed} onChange={e => setNeeded(e.target.value)} className={inputCls} style={inputStyle} />
-            </Field>
+            <DateField label={D.neededDate} value={needed} onChange={setNeeded} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Field label={D.customer}>
