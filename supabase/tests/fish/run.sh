@@ -126,6 +126,7 @@ P -f "$HERE/p11_direct_price.sql" >/dev/null
 P -f "$HERE/p12_processing.sql" >/dev/null
 P -f "$HERE/p13_processing_split.sql" >/dev/null
 P -f "$HERE/p14_routing.sql" >/dev/null
+P -f "$HERE/p15_road_routing.sql" >/dev/null
 
 # Lock order (v34), on a third copy: one order with output recorded, then a
 # further issue and a close at once. A separate session holds the allocation so
