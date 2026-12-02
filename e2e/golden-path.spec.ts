@@ -84,7 +84,10 @@ test('golden path: auction → delivery → dashboard', async ({ browser }) => {
   await sales.waitForURL(/\/fish\/orders\/[0-9a-f-]{36}/);
   const soNo = await firstText(sales, /SO-\d{6}-\d{4}/);
   await sales.getByRole('button', { name: 'เพิ่มรายการ' }).click();
-  await dialog(sales).getByRole('button', { name: new RegExp(lotNo) }).click();
+  // v45: tick the allocation; its quantity is preset to all that is free.
+  await dialog(sales).getByRole('checkbox').first().check();
+  await expect(dialog(sales).getByRole('spinbutton').first()).toHaveValue('50');
+  await dialog(sales).getByRole('button', { name: 'เพิ่ม 1 รายการ' }).click();
   await expect(dialog(sales)).toBeHidden();
   await sales.getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
   await dialog(sales).getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();

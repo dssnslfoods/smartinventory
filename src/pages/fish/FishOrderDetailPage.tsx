@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Loader2, Plus, Trash2, CheckCircle2, Ban, AlertTriangle } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
-import { useAllocations, useUserDirectory, effectiveStatus, type AllocationRow } from '@/hooks/useFishAllocations';
+import { useAllocations, useAllocationFree, useUserDirectory, effectiveStatus, type AllocationRow } from '@/hooks/useFishAllocations';
 import {
   useSalesOrder, useSoLines, useProductionOrderForSo,
   useAddSoLine, useRemoveSoLine, useConfirmSo, useCancelSo,
@@ -13,10 +13,10 @@ import { th } from '@/i18n/th';
 import { Modal, Field, PrimaryButton, SecondaryButton, SoStatusBadge } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
-// FR-4.2–4.4 on one SO. The owner (or admin) edits a DRAFT: add a line from a
-// CONFIRMED allocation of the owner that no SO holds yet, remove a line,
-// confirm (re-prices, totals, creates the PO), or cancel. The RPCs enforce
-// BR-07 / BR-11; the buttons only mirror them.
+// FR-4.2–4.4 on one SO. The owner (or admin) edits a DRAFT: add lines from the
+// owner's CONFIRMED allocations, each for any quantity up to what is still free
+// (migration_v45), remove a line, confirm (re-prices, totals, creates the PO),
+// or cancel. The RPCs enforce BR-07 / BR-11; the buttons only mirror them.
 
 const O = th.fish.orders;
 
@@ -26,6 +26,7 @@ export function FishOrderDetailPage() {
   const { data: so, isLoading } = useSalesOrder(id);
   const { data: allLines = [] } = useSoLines();
   const { data: allocations = [] } = useAllocations();
+  const { data: free } = useAllocationFree();
   const { data: directory = [] } = useUserDirectory(role !== 'sales');
   const canSeePo = role === 'ho_sales' || role === 'executive' || role === 'admin' || role === 'production';
   const { data: po } = useProductionOrderForSo(id, canSeePo);
@@ -155,11 +156,17 @@ export function FishOrderDetailPage() {
       {dialog === 'add' && (
         <AddLineDialog
           soId={so.id}
-          options={allocations.filter(a =>
-            a.sales_user_id === so.sales_user_id
-            && effectiveStatus(a) === 'CONFIRMED'
-            && a.qty_kg - a.issued_kg > 0
-            && !allLines.some(l => l.allocation_id === a.id))}
+          options={allocations
+            .filter(a =>
+              a.sales_user_id === so.sales_user_id
+              && effectiveStatus(a) === 'CONFIRMED'
+              && (free?.get(a.id)?.free_kg ?? 0) > 0
+              && !lines.some(l => l.allocation_id === a.id))
+            .map(a => ({
+              a,
+              free: free?.get(a.id)?.free_kg ?? 0,
+              forCustomer: free?.get(a.id)?.customer_id === so.customer_id,
+            }))}
           onClose={() => setDialog(null)}
         />
       )}
@@ -178,47 +185,112 @@ function Info({ label, value, wide }: { label: string; value: React.ReactNode; w
   );
 }
 
+type LineOption = { a: AllocationRow; free: number; forCustomer: boolean };
+
+// The allocations booked for this SO's customer come first and are ticked;
+// each row takes a quantity, preset to all that is free (migration_v45).
 function AddLineDialog({ soId, options, onClose }: {
   soId: string;
-  options: AllocationRow[];
+  options: LineOption[];
   onClose: () => void;
 }) {
   const add = useAddSoLine();
+  const sorted = useMemo(
+    () => [...options].sort((x, y) => Number(y.forCustomer) - Number(x.forCustomer)
+      || x.a.lot_no.localeCompare(y.a.lot_no) || x.a.allocation_no.localeCompare(y.a.allocation_no)),
+    [options],
+  );
+  const [picked, setPicked] = useState<Record<string, boolean>>(() =>
+    Object.fromEntries(options.map(o => [o.a.id, o.forCustomer && o.a.approved_price_per_kg !== null])));
+  const [qty, setQty] = useState<Record<string, string>>(() =>
+    Object.fromEntries(options.map(o => [o.a.id, String(o.free)])));
   const [error, setError] = useState<string | null>(null);
-  const pick = async (allocationId: string) => {
-    setError(null);
-    try { await add.mutateAsync({ so_id: soId, allocation_id: allocationId }); onClose(); }
-    catch (e) { setError(errorMessage(e)); }
+
+  const chosen = sorted.filter(o => picked[o.a.id]);
+  const qtyOk = (o: LineOption) => {
+    const n = Number(qty[o.a.id]);
+    return Number.isFinite(n) && n > 0 && n <= o.free && Math.round(n * 1000) === n * 1000;
   };
+
+  const submit = async () => {
+    setError(null);
+    if (chosen.length === 0) { setError(O.pickOne); return; }
+    if (chosen.some(o => !qtyOk(o))) { setError(O.qtyOver); return; }
+    for (const o of chosen) {
+      try {
+        await add.mutateAsync({ so_id: soId, allocation_id: o.a.id, qty_kg: Number(qty[o.a.id]) });
+        setPicked(p => ({ ...p, [o.a.id]: false }));
+      } catch (e) {
+        setError(`${o.a.allocation_no}: ${errorMessage(e)}`);
+        return;
+      }
+    }
+    onClose();
+  };
+
+  const firstOther = sorted.findIndex(o => !o.forCustomer);
   return (
-    <Modal title={O.addTitle} onClose={onClose} width="max-w-2xl">
+    <Modal
+      title={O.addTitle}
+      onClose={onClose}
+      width="max-w-2xl"
+      footer={options.length > 0 ? <>
+        <SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton>
+        <PrimaryButton onClick={submit} busy={add.isPending} disabled={chosen.length === 0}>{O.addSelected(chosen.length)}</PrimaryButton>
+      </> : undefined}
+    >
       <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{O.addHint}</p>
       {options.length === 0 ? (
         <p className="text-sm py-4" style={{ color: 'var(--text-muted)' }}>{O.noAllocations}</p>
       ) : (
         <div className="divide-y rounded-lg border" style={{ borderColor: 'var(--border)' }}>
-          {options.map(a => (
-            <button
-              key={a.id}
-              onClick={() => pick(a.id)}
-              disabled={add.isPending || a.approved_price_per_kg === null}
-              className="w-full flex items-center justify-between gap-3 px-3 py-2.5 text-left text-sm hover:bg-[var(--bg-alt)] disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <span>
-                <span className="block font-medium" style={{ color: 'var(--text)' }}>{a.species} · {a.lot_no}</span>
-                <span className="block text-xs font-mono" style={{ color: 'var(--text-muted)' }}>{a.allocation_no}</span>
-              </span>
-              <span className="text-right tabular-nums">
-                <span className="block font-semibold" style={{ color: 'var(--text)' }}>{fmtKg(a.qty_kg - a.issued_kg)} {th.fish.pool.unitKg}</span>
-                <span className="block text-xs" style={{ color: a.approved_price_per_kg === null ? '#dc2626' : 'var(--text-muted)' }}>
-                  {a.approved_price_per_kg === null ? O.noPrice : `${fmtBaht(a.approved_price_per_kg)} / ${th.fish.pool.unitKg}`}
-                </span>
-              </span>
-            </button>
-          ))}
+          {sorted.map((o, i) => {
+            const { a } = o;
+            const noPrice = a.approved_price_per_kg === null;
+            const heading = i === 0 && o.forCustomer ? O.forCustomer : i === firstOther ? O.otherAllocations : null;
+            return (
+              <div key={a.id}>
+                {heading && (
+                  <p className="px-3 pt-2.5 pb-1 text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)', backgroundColor: 'var(--bg-alt)' }}>{heading}</p>
+                )}
+                <label className={`flex items-center gap-3 px-3 py-2.5 text-sm ${noPrice ? 'opacity-50' : 'cursor-pointer hover:bg-[var(--bg-alt)]'}`}>
+                  <input
+                    type="checkbox"
+                    checked={!!picked[a.id]}
+                    disabled={noPrice || add.isPending}
+                    onChange={e => setPicked(p => ({ ...p, [a.id]: e.target.checked }))}
+                    aria-label={a.allocation_no}
+                  />
+                  <span className="flex-1 min-w-0">
+                    <span className="block font-medium truncate" style={{ color: 'var(--text)' }}>{a.species} · {a.lot_no}</span>
+                    <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>
+                      <span className="font-mono">{a.allocation_no}</span>
+                      {' · '}{O.freeOf(fmtKg(o.free))}
+                      {' · '}
+                      <span style={{ color: noPrice ? '#dc2626' : undefined }}>
+                        {noPrice ? O.noPrice : `${fmtBaht(a.approved_price_per_kg)} / ${th.fish.pool.unitKg}`}
+                      </span>
+                    </span>
+                  </span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={o.free}
+                    step="0.001"
+                    value={qty[a.id] ?? ''}
+                    disabled={noPrice || !picked[a.id] || add.isPending}
+                    onChange={e => setQty(q => ({ ...q, [a.id]: e.target.value }))}
+                    aria-label={`${O.qty} ${a.allocation_no}`}
+                    className={`${inputCls} w-28 text-right tabular-nums`}
+                    style={{ ...inputStyle, borderColor: picked[a.id] && !qtyOk(o) ? '#dc2626' : undefined }}
+                  />
+                </label>
+              </div>
+            );
+          })}
         </div>
       )}
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
     </Modal>
   );
 }

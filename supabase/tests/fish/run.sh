@@ -31,7 +31,7 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36 v45 v45; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
@@ -113,6 +113,9 @@ wait
 if printf '%s' "$B_OUT" | grep -q E_INVALID_STATE; then B_OK=true; else B_OK=false; fi
 P -c "SELECT t_ok('CONCURRENCY second delivery plan refused', $B_OK)" >/dev/null
 P -c "SELECT t_ok('CONCURRENCY one live delivery for the SO', count(*) = 1) FROM deliveries WHERE so_id = '$RSO' AND status <> 'FAILED'" >/dev/null
+
+# v45: partial SO lines (after the BR-10 race, which expects one READY_TO_SHIP SO).
+P -f "$HERE/p9_partial.sql" >/dev/null
 
 # Lock order (v34), on a third copy: one order with output recorded, then a
 # further issue and a close at once. A separate session holds the allocation so

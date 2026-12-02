@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Loader2, Handshake, Check, X as XIcon, Ban, TimerReset } from 'lucide-react';
+import { Plus, Search, Loader2, Handshake, Check, X as XIcon, Ban, TimerReset, Undo2 } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import {
-  useAllocations, useIsAllocator, useConfirmAllocation, useRejectAllocation,
-  useCancelAllocation, useExpireAllocations, effectiveStatus,
+  useAllocations, useAllocationFree, useIsAllocator, useConfirmAllocation, useRejectAllocation,
+  useCancelAllocation, useReleaseAllocation, useExpireAllocations, effectiveStatus,
   type AllocationRow, type AllocStatus,
 } from '@/hooks/useFishAllocations';
 import { errorMessage } from '@/lib/errors';
@@ -17,13 +17,15 @@ import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 // FR-3.2–3.5. Sales sees its own allocations with big confirm / reject
 // buttons for the ones waiting on it (BR-05); everyone else sees the
 // company's. Admin may cancel until fish is issued, and run expiry now.
+// The owner (or admin) may hand the part no SO uses back to the pool
+// (migration_v45).
 
 const A = th.fish.allocations;
 const PAGE_SIZE = 25;
 const STATUSES: AllocStatus[] = ['ALLOCATED', 'CONFIRMED', 'CONSUMED', 'CANCELLED', 'EXPIRED'];
 const filterStyle = { backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--text)' } as const;
 
-type Dialog = { kind: 'confirm' | 'reject' | 'cancel'; row: AllocationRow } | null;
+type Dialog = { kind: 'confirm' | 'reject' | 'cancel' | 'release'; row: AllocationRow; free?: number } | null;
 
 export function FishAllocationsPage() {
   const role = useFishRole();
@@ -31,6 +33,7 @@ export function FishAllocationsPage() {
   const isAdmin = role === 'admin';
   const isAllocator = useIsAllocator();
   const { data: rows = [], isLoading } = useAllocations();
+  const { data: freeMap } = useAllocationFree();
   const expire = useExpireAllocations();
 
   const [q, setQ] = useState('');
@@ -157,13 +160,19 @@ export function FishAllocationsPage() {
                 <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
                   {list.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE).map(r => {
                     const st = effectiveStatus(r);
+                    const free = freeMap?.get(r.id)?.free_kg ?? 0;
                     return (
                       <tr key={r.id}>
                         <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{r.allocation_no}</td>
                         <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{r.lot_no}</td>
                         <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{r.species}</td>
                         {!isSales && <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{r.sales_name ?? '–'}</td>}
-                        <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(r.qty_kg)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>
+                          {fmtKg(r.qty_kg)}
+                          {st === 'CONFIRMED' && (
+                            <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{A.free(fmtKg(free))}</span>
+                          )}
+                        </td>
                         <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(r.approved_price_per_kg)}</td>
                         <td className="px-3 py-2.5 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>{r.demand_no ?? A.noDemand}</td>
                         <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text)' }}>{fmtDateTime(r.created_at)}</td>
@@ -172,7 +181,16 @@ export function FishAllocationsPage() {
                           <AllocStatusBadge status={st} />
                           {r.cancel_reason && <span className="block text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>{r.cancel_reason}</span>}
                         </td>
-                        <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-1.5">
+                          {(isSales || isAdmin) && st === 'CONFIRMED' && free > 0 && (
+                            <button
+                              onClick={() => setDialog({ kind: 'release', row: r, free })}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs border hover:bg-[var(--bg-alt)]"
+                              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+                            >
+                              <Undo2 size={13} />{A.actRelease}
+                            </button>
+                          )}
                           {isAdmin && (st === 'ALLOCATED' || st === 'CONFIRMED') && r.issued_kg === 0 && (
                             <button
                               onClick={() => setDialog({ kind: 'cancel', row: r })}
@@ -203,24 +221,27 @@ function ActionDialog({ dialog, onClose }: { dialog: NonNullable<Dialog>; onClos
   const confirm = useConfirmAllocation();
   const reject = useRejectAllocation();
   const cancel = useCancelAllocation();
+  const release = useReleaseAllocation();
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const { kind, row } = dialog;
-  const busy = confirm.isPending || reject.isPending || cancel.isPending;
+  const busy = confirm.isPending || reject.isPending || cancel.isPending || release.isPending;
 
   const submit = async () => {
-    if (kind !== 'confirm' && !reason.trim()) { setError(th.fish.lots.reasonRequired); return; }
+    if ((kind === 'reject' || kind === 'cancel') && !reason.trim()) { setError(th.fish.lots.reasonRequired); return; }
     try {
       if (kind === 'confirm') await confirm.mutateAsync(row.id);
       else if (kind === 'reject') await reject.mutateAsync({ id: row.id, reason: reason.trim() });
+      else if (kind === 'release') await release.mutateAsync({ id: row.id, reason: reason.trim() });
       else await cancel.mutateAsync({ id: row.id, reason: reason.trim() });
       onClose();
     } catch (e) { setError(errorMessage(e)); }
   };
 
-  const title = kind === 'confirm' ? A.confirmTitle : kind === 'reject' ? A.rejectTitle : A.cancelTitle;
-  const body  = kind === 'confirm' ? A.confirmBody  : kind === 'reject' ? A.rejectBody  : A.cancelBody;
-  const label = kind === 'confirm' ? A.actConfirm   : kind === 'reject' ? A.actReject   : A.actCancel;
+  const title = { confirm: A.confirmTitle, reject: A.rejectTitle, cancel: A.cancelTitle, release: A.releaseTitle }[kind];
+  const body  = kind === 'release' ? A.releaseBody(fmtKg(dialog.free ?? 0))
+              : { confirm: A.confirmBody, reject: A.rejectBody, cancel: A.cancelBody }[kind];
+  const label = { confirm: A.actConfirm, reject: A.actReject, cancel: A.actCancel, release: A.actRelease }[kind];
 
   return (
     <Modal
@@ -234,7 +255,7 @@ function ActionDialog({ dialog, onClose }: { dialog: NonNullable<Dialog>; onClos
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{body}</p>
       <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>{row.species} · {row.lot_no} · {fmtKg(row.qty_kg)} {th.fish.pool.unitKg}</p>
       {kind !== 'confirm' && (
-        <Field label={A.reason}>
+        <Field label={kind === 'release' ? A.releaseReason : A.reason}>
           <textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus />
         </Field>
       )}

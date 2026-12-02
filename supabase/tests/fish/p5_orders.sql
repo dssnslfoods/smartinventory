@@ -1,5 +1,7 @@
 -- P5 (Module 4.0) tests: FR-4.1–4.5, BR-07, BR-08, BR-11, A-06, A-13, RLS
 -- per SRS 3.1. Run through run.sh after p4_allocations.sql (reuses its users).
+-- Runs with v45 applied: cancelling an SO leaves its allocations CONFIRMED
+-- (deviation 5). Partial lines are tested in p9_partial.sql.
 \set ON_ERROR_STOP 1
 \set SN '''20000000-0000-0000-0000-000000000001'''
 \set NSL '''00000000-0000-0000-0000-000000000001'''
@@ -69,7 +71,7 @@ SELECT t_err('BR-07 unconfirmed allocation', format('SELECT fn_add_so_line(%L, %
 SELECT t_err('BR-07 lot without approved price', format('SELECT fn_add_so_line(%L, %L)', (SELECT id FROM so1), (SELECT id FROM xn)), 'E_NO_APPROVED_PRICE');
 SELECT t_err('BR-07 same allocation twice', format('SELECT fn_add_so_line(%L, %L)', (SELECT id FROM so1), (SELECT id FROM x1)), 'E_INVALID_STATE');
 CREATE TEMP TABLE so2 AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'C002'), current_date + 3);
-SELECT t_err('BR-07 allocation already on another SO', format('SELECT fn_add_so_line(%L, %L)', (SELECT id FROM so2), (SELECT id FROM x1)), 'E_INVALID_STATE');
+SELECT t_err('v45 allocation fully on another SO: nothing free', format('SELECT fn_add_so_line(%L, %L)', (SELECT id FROM so2), (SELECT id FROM x1)), 'E_INVALID_STATE');
 CREATE TEMP TABLE ln2 AS SELECT * FROM fn_add_so_line((SELECT id FROM so1), (SELECT id FROM x2));
 SELECT t_ok('FR-4.2 second line, total 5600', (SELECT total_amount = 5600 FROM sales_orders WHERE id = (SELECT id FROM so1)));
 SELECT t_ok('FR-4.2 remove line in DRAFT', (fn_remove_so_line((SELECT id FROM ln2))).total_amount = 3200);
@@ -142,12 +144,18 @@ SELECT t_err('FR-4.4 cancel twice', format($$SELECT fn_cancel_so(%L, 'x')$$, (SE
 SELECT t_err('FR-4.3 confirm a cancelled SO', format('SELECT fn_confirm_so(%L)', (SELECT id FROM so1)), 'E_INVALID_STATE');
 RESET ROLE;
 SELECT t_ok('FR-4.4 PLANNED PO → CANCELLED', (SELECT status = 'CANCELLED' FROM production_orders WHERE so_id = (SELECT id FROM so1)));
-SELECT t_ok('A-13 both allocations CANCELLED with reason',
-  (SELECT count(*) = 2 AND bool_and(status = 'CANCELLED' AND cancel_reason LIKE 'ยกเลิกใบสั่งขาย%')
+SELECT t_ok('v45 both allocations stay CONFIRMED with the sales user',
+  (SELECT count(*) = 2 AND bool_and(status = 'CONFIRMED' AND cancel_reason IS NULL)
      FROM allocations WHERE id IN ((SELECT id FROM x1), (SELECT id FROM x2))));
 SET ROLE authenticated;
 SELECT t_as('ho_sales');
-SELECT t_ok('A-13 70 kg back to available',
+SELECT t_ok('v45 70 kg still held after the cancel',
+  (SELECT available_kg = (SELECT available_kg FROM before_cancel) FROM v_pool_balance WHERE lot_id = (SELECT id FROM pl)));
+SELECT t_as('sales');
+SELECT t_ok('v45 released allocation is CANCELLED', (fn_release_allocation((SELECT id FROM x1), 'ไม่ขายแล้ว')).status = 'CANCELLED');
+SELECT fn_release_allocation((SELECT id FROM x2));
+SELECT t_as('ho_sales');
+SELECT t_ok('v45 released 70 kg back to available',
   (SELECT available_kg = (SELECT available_kg FROM before_cancel) + 70 FROM v_pool_balance WHERE lot_id = (SELECT id FROM pl)));
 
 -- Cancel a DRAFT that has a line.
@@ -157,7 +165,7 @@ SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM x4));
 SELECT fn_add_so_line((SELECT id FROM so2), (SELECT id FROM x4));
 SELECT t_ok('BR-11 cancel DRAFT SO', (fn_cancel_so((SELECT id FROM so2), 'ร่างผิด')).status = 'CANCELLED');
-SELECT t_ok('BR-11 its allocation CANCELLED too', status = 'CANCELLED') FROM allocations WHERE id = (SELECT id FROM x4);
+SELECT t_ok('v45 its allocation stays CONFIRMED', status = 'CONFIRMED') FROM allocations WHERE id = (SELECT id FROM x4);
 
 -- Production started: cannot cancel.
 SELECT t_as('ho_sales');
@@ -184,7 +192,9 @@ CREATE TEMP TABLE so6 AS SELECT * FROM fn_create_so((SELECT id FROM customers WH
 SELECT fn_add_so_line((SELECT id FROM so6), (SELECT id FROM x6));
 SELECT t_ok('A-13 demand FULFILLED before SO cancel', status = 'FULFILLED') FROM fish_demands WHERE id = (SELECT id FROM dd);
 SELECT fn_cancel_so((SELECT id FROM so6), 'x');
-SELECT t_ok('A-13 demand back to OPEN after SO cancel', status = 'OPEN') FROM fish_demands WHERE id = (SELECT id FROM dd);
+SELECT t_ok('v45 demand stays FULFILLED: the allocation is still held', status = 'FULFILLED') FROM fish_demands WHERE id = (SELECT id FROM dd);
+SELECT fn_release_allocation((SELECT id FROM x6));
+SELECT t_ok('v45 demand back to OPEN once the allocation is released', status = 'OPEN') FROM fish_demands WHERE id = (SELECT id FROM dd);
 
 -- ── admin acts on any SO (decision 3) ──
 SELECT t_as('ho_sales');

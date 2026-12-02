@@ -1,5 +1,31 @@
 # Changelog
 
+## Fish MRP: sell part of an allocation — 2026-12-02
+
+Agreed with the project owner (deviation 5 in CLAUDE.md; SRS A-06, BR-07,
+BR-11, A-13 and FR-4.2 / FR-5.4 updated). Needs `migration_v45.sql`, which is
+not applied yet: apply it before deploying this frontend.
+
+- **Partial lines.** `fn_add_so_line(so, allocation, qty)` takes any quantity
+  up to what the allocation still has free (not issued, not on an SO that is
+  open). One allocation can feed several SOs, once per SO. Leaving `qty` out
+  takes everything free, so a two-argument call still works.
+- **The rest stays with the sales user.** Fish not on an SO is still held for
+  them, and cancelling an SO no longer cancels its allocations: the quantity
+  goes back to the allocation's free part. `fn_release_allocation` lets the
+  owner (or admin) hand the free part back to the pool.
+- **Production close.** The unissued part of the closed order goes back to the
+  pool as before; the allocation becomes CONSUMED only when nothing is left on
+  it, otherwise it stays CONFIRMED with the rest.
+- **Add-line dialog.** Allocations booked through a demand for the SO's
+  customer are listed first and ticked; each row has a quantity preset to what
+  is free. The allocations page shows "ว่าง N กก." and a คืนส่วนที่เหลือ button.
+- `fn_allocation_free_rows()` gives the free quantity and the demand's customer
+  per allocation, with the same visibility as the allocation list.
+- Tests: `supabase/tests/fish/p9_partial.sql` (partial lines, release, cancel,
+  production close), p5 updated for the new cancel rule, e2e
+  `so-partial.spec.ts`; the golden path ticks the line instead of clicking it.
+
 ## Responsive UI: phone, tablet, laptop and desktop — 2026-12-02
 
 UI only. No migration, no RPC, no change to what any role may read or write.

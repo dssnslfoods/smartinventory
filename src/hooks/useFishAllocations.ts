@@ -134,6 +134,33 @@ export function useAllocations() {
   });
 }
 
+export interface AllocationFree {
+  allocation_id: string;
+  free_kg:       number;
+  customer_id:   string | null;
+}
+
+/**
+ * migration_v45: what each allocation still has free for a new SO line (not
+ * issued, not on an open SO), and the customer of its demand. Same rows as
+ * useAllocations.
+ */
+export function useAllocationFree() {
+  return useQuery({
+    queryKey: [...KEY, 'free'],
+    queryFn: async () => {
+      const data = await fetchAllRows((from, to) => supabase
+        .rpc('fn_allocation_free_rows')
+        .order('allocation_id')
+        .range(from, to));
+      return new Map(data.map(r => {
+        const f = r as AllocationFree;
+        return [f.allocation_id, { ...f, free_kg: num(f.free_kg) }] as const;
+      }));
+    },
+  });
+}
+
 /** v_user_directory — readable by admin, purchase, ho_sales, executive. */
 export function useUserDirectory(enabled = true) {
   return useQuery({
@@ -209,6 +236,14 @@ export function useRejectAllocation() {
 export function useCancelAllocation() {
   return useAllocMutation(async (v: { id: string; reason: string }) => {
     const { error } = await supabase.rpc('fn_cancel_allocation', { p_id: v.id, p_reason: v.reason });
+    if (error) throw error;
+  });
+}
+
+/** migration_v45 — the owning sales user or admin hands the free part back to the pool. */
+export function useReleaseAllocation() {
+  return useAllocMutation(async (v: { id: string; reason: string }) => {
+    const { error } = await supabase.rpc('fn_release_allocation', { p_id: v.id, p_reason: v.reason || null });
     if (error) throw error;
   });
 }
