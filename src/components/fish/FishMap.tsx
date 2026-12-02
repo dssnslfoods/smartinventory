@@ -95,7 +95,7 @@ export function PointPicker({ value, onChange, height = 240 }: {
 
   return (
     <div className="space-y-2">
-      <div ref={el} role="application" aria-label={G.mapLabel} className="rounded-lg border overflow-hidden" style={{ height, borderColor: 'var(--border)' }} />
+      <div ref={el} role="application" aria-label={G.mapLabel} className="isolate rounded-lg border overflow-hidden" style={{ height, borderColor: 'var(--border)' }} />
       <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{G.pickHint}</p>
       <div className="grid grid-cols-2 gap-2">
         <label className="block">
@@ -156,5 +156,6 @@ export function RouteMap({ depot, stops, height = 360 }: {
     if (path.length > 0) m.fitBounds(L.latLngBounds(path), { padding: [30, 30], maxZoom: 15 });
   }, [depot, stops]);
 
-  return <div ref={el} role="application" aria-label={G.routeMapLabel} className="rounded-xl border overflow-hidden" style={{ height, borderColor: 'var(--border)' }} />;
+  // `isolate` keeps Leaflet's panes (z-index 400-1000) inside the map, under any modal.
+  return <div ref={el} role="application" aria-label={G.routeMapLabel} className="isolate rounded-xl border overflow-hidden" style={{ height, borderColor: 'var(--border)' }} />;
 }
