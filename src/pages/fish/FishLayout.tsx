@@ -18,6 +18,7 @@ import {
   Store,
   Menu,
   BookOpen,
+  LogOut,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useFishNotifications, useFishRole } from '@/hooks/useFishQuery';
@@ -130,7 +131,7 @@ function FishNavLink({
 
 export function FishLayout({ children }: { children: React.ReactNode }) {
   const location = useLocation();
-  const { profile, company } = useAuthStore();
+  const { profile, company, signOut } = useAuthStore();
   const fishRole = useFishRole();
   const { data: notifications } = useFishNotifications();
   // Below lg the sidebar is a drawer, so a phone or tablet gets the full width.
@@ -196,17 +197,27 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
           />
         </nav>
 
-        <div className="px-4 py-3 border-t border-white/10 shrink-0">
-          <p className="text-xs text-white/70 truncate">
-            {profile?.full_name ?? profile?.email ?? 'ผู้ใช้งาน'}
-          </p>
-          <p className="text-[11px] text-white/40 truncate">
-            {fishRole
-              ? FISH_ROLE_LABELS[fishRole]
-              : profile?.role
-                ? ROLE_LABELS[profile.role]
-                : th.common.notSet}
-          </p>
+        <div className="px-4 py-3 border-t border-white/10 shrink-0 flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-white/70 truncate">
+              {profile?.full_name ?? profile?.email ?? 'ผู้ใช้งาน'}
+            </p>
+            <p className="text-[11px] text-white/40 truncate">
+              {fishRole
+                ? FISH_ROLE_LABELS[fishRole]
+                : profile?.role
+                  ? ROLE_LABELS[profile.role]
+                  : th.common.notSet}
+            </p>
+          </div>
+          <button
+            onClick={signOut}
+            className="shrink-0 p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+            title={th.fish.signOut}
+            aria-label={th.fish.signOut}
+          >
+            <LogOut size={18} />
+          </button>
         </div>
       </aside>
 
