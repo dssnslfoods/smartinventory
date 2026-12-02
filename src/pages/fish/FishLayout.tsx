@@ -142,7 +142,7 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
   const master = masterNav.filter(i => canSeeItem(i, fishRole));
 
   return (
-    <div className="flex h-screen overflow-hidden" style={{ backgroundColor: 'var(--bg)' }}>
+    <div className="app-shell flex overflow-hidden" style={{ backgroundColor: 'var(--bg)' }}>
 
       {/* ── Sidebar ── */}
       {menuOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} />}
@@ -254,7 +254,7 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
           />
         </nav>
 
-        <div className="px-4 py-3 border-t border-white/10 shrink-0 flex items-center gap-2">
+        <div className="px-4 py-3 pb-safe border-t border-white/10 shrink-0 flex items-center gap-2">
           <div className="min-w-0 flex-1">
             <p className="text-xs text-white/70 truncate">
               {profile?.full_name ?? profile?.email ?? 'ผู้ใช้งาน'}

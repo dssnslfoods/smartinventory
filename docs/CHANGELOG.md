@@ -1,5 +1,48 @@
 # Changelog
 
+## Responsive UI: phone, tablet, laptop and desktop — 2026-12-02
+
+UI only. No migration, no RPC, no change to what any role may read or write.
+
+- **Smart Inventory shell** (`AppLayout`, `Sidebar`, `Header`). The sidebar was
+  fixed and the content was pushed aside by `ml-64`/`ml-16` at every width, so
+  a phone got roughly half a screen. From `lg` up it still docks and collapses
+  as before; below `lg` it is an off-canvas drawer with an overlay, opened by a
+  hamburger in the header and closed by following a link, by the overlay, by
+  Escape or by the ปิดเมนู row. Closed, it is `invisible`, so it stays out of
+  the tab order and out of a screen reader's reach. The drawer always shows the
+  full menu even when the docked sidebar is collapsed — an icon rail on a phone
+  reads as nothing. This matches what `FishLayout` already did.
+- **Super Admin console** got the same drawer, and its page padding and header
+  now follow the same `p-3 / sm:p-4 / lg:p-6` scale as the other two shells.
+  `/superadmin/modules` and `/superadmin/features` stack their two panes below
+  `lg` instead of squeezing a 256px list beside the detail.
+- **Login page**: the hero grid was a hard-coded `1.1fr 0.9fr`, and the brand
+  column is hidden below `lg`, which left the sign-in card in the 0.9fr half of
+  a phone screen. It is one column below `lg` now, with padding that scales and
+  a top bar that drops the service banner when there is no room.
+- **Tables**: every table that could outgrow the screen now sits in a scroll
+  container (`.table-container` or the new `.table-wrap`) with a `min-w-*` that
+  keeps the columns readable instead of crushing them. The two modals with a
+  sticky header scroll both ways on the modal body itself, so the header keeps
+  sticking.
+- **Forms and stat grids**: dialog grids (`PlanDeliveryDialog`, price rules,
+  demands, suppliers, create PO) stack below `sm`; four- and five-up stat grids
+  fall back to two or three columns.
+- **Modals**: the six overlays with no padding would touch the edges of a
+  phone; they now have `p-4` and a `max-h-[90dvh]` panel that scrolls.
+- **Global** (`src/index.css`): `.app-shell` gives the three shells a `100dvh`
+  height with a `100vh` fallback, so a mobile browser's shrinking toolbar does
+  not cut the layout; `.card` is tighter below `md`; fields are 16px below `md`
+  so iOS Safari does not zoom the page on focus; buttons get a 44px target on a
+  coarse pointer; table cells are tighter on a phone; `.pb-safe` / `.pt-safe`
+  keep bars clear of the home indicator. `index.html` adds `viewport-fit=cover`.
+- `e2e/golden-path.spec.ts` gains "Smart Inventory fits a phone and a tablet,
+  with the menu as a drawer" (390×844 and 820×1180): `main` owns the full width
+  with no sideways scroll, the closed drawer is unreachable, the hamburger
+  opens it and a link closes it. The existing manual test now opens the drawer
+  before clicking the menu, because at 768 the menu is no longer docked.
+
 ## Sales orders: allocations open in a popup, confirm without leaving — 2026-12-02
 
 UI only.

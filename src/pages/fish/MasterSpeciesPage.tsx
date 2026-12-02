@@ -88,51 +88,53 @@ export function MasterSpeciesPage() {
             </p>
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                {['รหัส', 'ชื่อชนิดปลา', 'สถานะ', ''].map((h, i) => (
-                  <th
-                    key={i}
-                    className={cn('px-4 py-2.5 text-xs font-semibold uppercase tracking-wider', i === 3 ? 'text-right' : 'text-left')}
-                    style={{ color: 'var(--text-muted)' }}
-                  >
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
-              {filtered.map((r: FishSpecies) => (
-                <tr key={r.id} className="hover:bg-[var(--bg-alt)] transition-colors">
-                  <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--text)' }}>{r.code}</td>
-                  <td className="px-4 py-2.5" style={{ color: 'var(--text)' }}>{r.name_th}</td>
-                  <td className="px-4 py-2.5">
-                    <span
-                      className={cn(
-                        'px-2 py-0.5 rounded-full text-xs font-medium',
-                        r.is_active
-                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
-                          : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
-                      )}
-                    >
-                      {r.is_active ? 'ใช้งาน' : 'ปิดใช้งาน'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-2.5 text-right">
-                    <button
-                      onClick={() => { setDraft({ id: r.id, code: r.code, name_th: r.name_th, is_active: r.is_active }); setError(null); }}
-                      className="p-1.5 rounded-md transition-colors hover:bg-[var(--bg-alt)]"
+          <div className="table-wrap">
+            <table className="w-full text-sm min-w-[720px]">
+              <thead>
+                <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
+                  {['รหัส', 'ชื่อชนิดปลา', 'สถานะ', ''].map((h, i) => (
+                    <th
+                      key={i}
+                      className={cn('px-4 py-2.5 text-xs font-semibold uppercase tracking-wider', i === 3 ? 'text-right' : 'text-left')}
                       style={{ color: 'var(--text-muted)' }}
-                      title="แก้ไข"
                     >
-                      <Pencil size={14} />
-                    </button>
-                  </td>
+                      {h}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                {filtered.map((r: FishSpecies) => (
+                  <tr key={r.id} className="hover:bg-[var(--bg-alt)] transition-colors">
+                    <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--text)' }}>{r.code}</td>
+                    <td className="px-4 py-2.5" style={{ color: 'var(--text)' }}>{r.name_th}</td>
+                    <td className="px-4 py-2.5">
+                      <span
+                        className={cn(
+                          'px-2 py-0.5 rounded-full text-xs font-medium',
+                          r.is_active
+                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
+                            : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
+                        )}
+                      >
+                        {r.is_active ? 'ใช้งาน' : 'ปิดใช้งาน'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right">
+                      <button
+                        onClick={() => { setDraft({ id: r.id, code: r.code, name_th: r.name_th, is_active: r.is_active }); setError(null); }}
+                        className="p-1.5 rounded-md transition-colors hover:bg-[var(--bg-alt)]"
+                        style={{ color: 'var(--text-muted)' }}
+                        title="แก้ไข"
+                      >
+                        <Pencil size={14} />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 

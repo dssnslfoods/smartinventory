@@ -10,6 +10,7 @@ import {
   Settings,
   ChevronLeft,
   ChevronRight,
+  X,
   Building2,
   Users,
   ShieldCheck,
@@ -148,7 +149,14 @@ function NavLink({
 
 // ── Sidebar ───────────────────────────────────────────────────────────────────
 
-export function Sidebar() {
+export function Sidebar({
+  navOpen = false,
+  onClose,
+}: {
+  /** Drawer state below `lg`; ignored once the sidebar is docked. */
+  navOpen?: boolean;
+  onClose?: () => void;
+} = {}) {
   const location  = useLocation();
   const { sidebarOpen, toggleSidebar } = useAppStore();
   const { profile, company, hasPermission } = useAuthStore();
@@ -186,17 +194,34 @@ export function Sidebar() {
   const isActivePath = (path: string) =>
     path === '/' ? location.pathname === '/' : location.pathname.startsWith(path);
 
+  // Below `lg` the drawer always shows the full menu, whatever the docked
+  // width is — a collapsed icon rail on a phone would be unreadable.
+  const expanded = navOpen || sidebarOpen;
+
   return (
-    <aside
-      className={cn(
-        'fixed left-0 top-0 h-full z-30 flex flex-col transition-all duration-300',
-        sidebarOpen ? 'w-64' : 'w-16'
+    <>
+      {navOpen && (
+        <div
+          className="fixed inset-0 z-30 bg-black/40 lg:hidden"
+          onClick={onClose}
+          aria-hidden
+        />
       )}
-      style={{ backgroundColor: 'var(--sidebar-bg)' }}
-    >
+      <aside
+        className={cn(
+          'fixed left-0 top-0 app-shell z-40 flex flex-col transition-transform duration-300 lg:transition-all lg:translate-x-0 lg:visible',
+          // `invisible` keeps the closed drawer out of the tab order and out of
+          // a screen reader's reach, which `-translate-x-full` alone does not.
+          navOpen ? 'translate-x-0 w-64' : '-translate-x-full invisible',
+          sidebarOpen ? 'lg:w-64' : 'lg:w-16',
+          !navOpen && (sidebarOpen ? 'w-64' : 'w-16'),
+        )}
+        style={{ backgroundColor: 'var(--sidebar-bg)' }}
+        onClick={e => { if ((e.target as HTMLElement).closest('a')) onClose?.(); }}
+      >
       {/* ── Logo ── */}
       <div className="flex items-center h-16 px-4 border-b border-white/10 shrink-0">
-        {sidebarOpen ? (
+        {expanded ? (
           <div className="flex items-center gap-3 min-w-0">
             <div className={cn(
               'w-8 h-8 rounded-lg flex items-center justify-center font-bold text-white text-sm shrink-0',
@@ -235,7 +260,7 @@ export function Sidebar() {
               key={item.path}
               item={item}
               isActive={isActivePath(item.path)}
-              sidebarOpen={sidebarOpen}
+              sidebarOpen={expanded}
               badgeCount={badgeCount}
             />
           );
@@ -246,7 +271,7 @@ export function Sidebar() {
           <>
             {/* Section divider + label */}
             <div className="mt-2 mb-1 mx-2">
-              {sidebarOpen ? (
+              {expanded ? (
                 <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg"
                   style={{ backgroundColor: 'rgba(255,255,255,0.05)' }}>
                   <UserCog size={13} className="text-white/40 shrink-0" />
@@ -265,7 +290,7 @@ export function Sidebar() {
                 key={item.path}
                 item={item}
                 isActive={isActivePath(item.path)}
-                sidebarOpen={sidebarOpen}
+                sidebarOpen={expanded}
               />
             ))}
 
@@ -281,7 +306,7 @@ export function Sidebar() {
                 )}
               >
                 <Shield size={18} className="shrink-0" />
-                {sidebarOpen && (
+                {expanded && (
                   <>
                     <span className="flex-1 truncate">Super Admin Console</span>
                     <ExternalLink size={12} className="shrink-0 opacity-50" />
@@ -293,13 +318,23 @@ export function Sidebar() {
         )}
       </nav>
 
-      {/* ── Collapse toggle ── */}
+      {/* ── Collapse toggle (docked sidebar only) ── */}
       <button
         onClick={toggleSidebar}
-        className="flex items-center justify-center h-12 border-t border-white/10 text-white/40 hover:text-white hover:bg-white/5 transition-colors shrink-0"
+        className="hidden lg:flex items-center justify-center h-12 border-t border-white/10 text-white/40 hover:text-white hover:bg-white/5 transition-colors shrink-0"
+        aria-label={sidebarOpen ? 'ย่อเมนู' : 'ขยายเมนู'}
       >
         {sidebarOpen ? <ChevronLeft size={20} /> : <ChevronRight size={20} />}
       </button>
-    </aside>
+
+      {/* ── Close drawer (below lg) ── */}
+      <button
+        onClick={onClose}
+        className="lg:hidden flex items-center justify-center gap-2 h-12 border-t border-white/10 text-white/60 hover:text-white hover:bg-white/5 transition-colors shrink-0 text-sm pb-safe"
+      >
+        <X size={18} /> ปิดเมนู
+      </button>
+      </aside>
+    </>
   );
 }

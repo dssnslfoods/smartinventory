@@ -72,7 +72,7 @@ export function VVMatrixGuidePage() {
               ค่า α ใช้ควบคุมความรุนแรงในการกดคะแนนสินค้าที่มีความสด (Validity) ต่ำ 
               เพื่อให้สินค้าที่มีมูลค่าสูงแต่ใกล้หมดอายุ ปรากฏในกลุ่ม <strong>Class C</strong> อย่างชัดเจน
             </p>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               <div className="p-3 rounded-xl border border-indigo-500/20 bg-indigo-500/5 text-center">
                 <div className="font-bold text-lg text-indigo-500">α=1</div>
                 <div className="text-[10px] uppercase text-indigo-400">Linear</div>

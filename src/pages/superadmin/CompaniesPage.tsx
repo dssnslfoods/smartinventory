@@ -85,8 +85,8 @@ function CompanyModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="rounded-xl shadow-xl w-full max-w-md p-6" style={{ backgroundColor: 'var(--bg-card)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 overflow-y-auto">
+      <div className="rounded-xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto p-6" style={{ backgroundColor: 'var(--bg-card)' }}>
         <div className="flex items-center justify-between mb-5">
           <h2 className="font-semibold text-lg" style={{ color: 'var(--text)' }}>
             {company ? 'Edit Company' : 'New Company'}
@@ -192,8 +192,8 @@ function FeaturesModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="rounded-xl shadow-xl w-full max-w-lg" style={{ backgroundColor: 'var(--bg-card)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 overflow-y-auto">
+      <div className="rounded-xl shadow-xl w-full max-w-lg max-h-[90dvh] overflow-y-auto" style={{ backgroundColor: 'var(--bg-card)' }}>
         <div className="flex items-center justify-between p-5 border-b" style={{ borderColor: 'var(--border)' }}>
           <div>
             <h2 className="font-semibold text-base" style={{ color: 'var(--text)' }}>
@@ -308,79 +308,81 @@ export default function CompaniesPage() {
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No companies yet</p>
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-alt)' }}>
-                {['Company', 'Slug', 'Status', 'Created', 'Actions'].map(h => (
-                  <th key={h} className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                    {h}
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {companies.map((c, i) => (
-                <tr
-                  key={c.id}
-                  className={cn('border-b last:border-0', i % 2 === 1 ? '' : '')}
-                  style={{ borderColor: 'var(--border)' }}
-                >
-                  <td className="px-4 py-3">
-                    <div className="font-medium" style={{ color: 'var(--text)' }}>{c.name}</div>
-                    {c.description && (
-                      <div className="text-xs mt-0.5 truncate max-w-[200px]" style={{ color: 'var(--text-muted)' }}>{c.description}</div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {c.slug}
-                  </td>
-                  <td className="px-4 py-3">
-                    <span className={cn(
-                      'px-2 py-0.5 rounded-full text-xs font-semibold ring-1',
-                      c.is_active
-                        ? 'bg-emerald-600 text-white ring-emerald-700/20 dark:bg-emerald-500'
-                        : 'bg-slate-500 text-white ring-slate-700/20 dark:bg-slate-600'
-                    )}>
-                      {c.is_active ? 'Active' : 'Inactive'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    {formatDateTime(c.created_at)}
-                  </td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <button
-                        onClick={() => setEditCompany(c)}
-                        className="p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 text-blue-500 transition-colors"
-                        title="Edit"
-                      >
-                        <Edit2 size={15} />
-                      </button>
-                      <button
-                        onClick={() => setFeatureCompany(c)}
-                        className="p-1.5 rounded-lg hover:bg-purple-50 dark:hover:bg-purple-900/20 text-purple-500 transition-colors"
-                        title="Manage Features"
-                      >
-                        <Sliders size={15} />
-                      </button>
-                      <button
-                        onClick={() => toggleActive(c)}
-                        className={cn(
-                          'p-1.5 rounded-lg transition-colors',
-                          c.is_active
-                            ? 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500'
-                            : 'hover:bg-green-50 dark:hover:bg-green-900/20 text-green-500'
-                        )}
-                        title={c.is_active ? 'Deactivate' : 'Activate'}
-                      >
-                        {c.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
-                      </button>
-                    </div>
-                  </td>
+          <div className="table-wrap">
+            <table className="w-full text-sm min-w-[720px]">
+              <thead>
+                <tr className="border-b" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-alt)' }}>
+                  {['Company', 'Slug', 'Status', 'Created', 'Actions'].map(h => (
+                    <th key={h} className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                      {h}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {companies.map((c, i) => (
+                  <tr
+                    key={c.id}
+                    className={cn('border-b last:border-0', i % 2 === 1 ? '' : '')}
+                    style={{ borderColor: 'var(--border)' }}
+                  >
+                    <td className="px-4 py-3">
+                      <div className="font-medium" style={{ color: 'var(--text)' }}>{c.name}</div>
+                      {c.description && (
+                        <div className="text-xs mt-0.5 truncate max-w-[200px]" style={{ color: 'var(--text-muted)' }}>{c.description}</div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {c.slug}
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={cn(
+                        'px-2 py-0.5 rounded-full text-xs font-semibold ring-1',
+                        c.is_active
+                          ? 'bg-emerald-600 text-white ring-emerald-700/20 dark:bg-emerald-500'
+                          : 'bg-slate-500 text-white ring-slate-700/20 dark:bg-slate-600'
+                      )}>
+                        {c.is_active ? 'Active' : 'Inactive'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3 text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {formatDateTime(c.created_at)}
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => setEditCompany(c)}
+                          className="p-1.5 rounded-lg hover:bg-blue-50 dark:hover:bg-blue-900/20 text-blue-500 transition-colors"
+                          title="Edit"
+                        >
+                          <Edit2 size={15} />
+                        </button>
+                        <button
+                          onClick={() => setFeatureCompany(c)}
+                          className="p-1.5 rounded-lg hover:bg-purple-50 dark:hover:bg-purple-900/20 text-purple-500 transition-colors"
+                          title="Manage Features"
+                        >
+                          <Sliders size={15} />
+                        </button>
+                        <button
+                          onClick={() => toggleActive(c)}
+                          className={cn(
+                            'p-1.5 rounded-lg transition-colors',
+                            c.is_active
+                              ? 'hover:bg-gray-100 dark:hover:bg-gray-700 text-gray-500'
+                              : 'hover:bg-green-50 dark:hover:bg-green-900/20 text-green-500'
+                          )}
+                          title={c.is_active ? 'Deactivate' : 'Activate'}
+                        >
+                          {c.is_active ? <ToggleRight size={15} /> : <ToggleLeft size={15} />}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 

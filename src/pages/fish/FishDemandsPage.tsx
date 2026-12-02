@@ -206,7 +206,7 @@ function NewDemandDialog({ onClose }: { onClose: () => void }) {
           {active.map(s => <option key={s.id} value={s.id}>{s.code} · {s.name_th}</option>)}
         </select>
       </Field>
-      <div className="grid grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <Field label={D.qty}>
           <input type="number" inputMode="decimal" min="0" step="0.001" value={qty} onChange={e => setQty(e.target.value)} className={inputCls} style={inputStyle} />
         </Field>

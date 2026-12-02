@@ -263,8 +263,8 @@ function DeleteUserModal({
   const expected = user.email ?? user.id;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="rounded-xl shadow-xl w-full max-w-md" style={{ backgroundColor: 'var(--bg-card)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 overflow-y-auto">
+      <div className="rounded-xl shadow-xl w-full max-w-md max-h-[90dvh] overflow-y-auto" style={{ backgroundColor: 'var(--bg-card)' }}>
         <div className="flex items-center justify-between px-6 py-4 border-b" style={{ borderColor: 'var(--border)' }}>
           <div className="flex items-center gap-2 text-red-600">
             <AlertTriangle size={18} />
@@ -418,27 +418,29 @@ export default function SuperAdminUsersPage() {
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No users found</p>
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-alt)' }}>
-                {['Email / Name', 'Role', 'Company', 'Status', 'Joined', 'Actions'].map(h => (
-                  <th key={h} className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                    {h}
-                  </th>
+          <div className="table-wrap">
+            <table className="w-full text-sm min-w-[720px]">
+              <thead>
+                <tr className="border-b" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-alt)' }}>
+                  {['Email / Name', 'Role', 'Company', 'Status', 'Joined', 'Actions'].map(h => (
+                    <th key={h} className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(u => (
+                  <UserRow
+                    key={u.id}
+                    user={u}
+                    companies={companies}
+                    onSaved={() => qc.invalidateQueries({ queryKey: ['superadmin_users'] })}
+                  />
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(u => (
-                <UserRow
-                  key={u.id}
-                  user={u}
-                  companies={companies}
-                  onSaved={() => qc.invalidateQueries({ queryKey: ['superadmin_users'] })}
-                />
-              ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 

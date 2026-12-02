@@ -44,6 +44,9 @@
     color: var(--text);
     font-family: var(--font-sans);
     min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
   }
 
   * {
@@ -52,12 +55,27 @@
 }
 
 @layer components {
+  /* Full viewport height that follows the mobile browser's shrinking toolbar. */
+  .app-shell {
+    height: 100vh;
+    height: 100dvh;
+  }
+
   .card {
     background-color: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: 0.75rem;
-    padding: 1.5rem;
+    padding: 1rem;
     box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  @media (min-width: 768px) {
+    /* Full viewport height that follows the mobile browser's shrinking toolbar. */
+  .app-shell {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .card { padding: 1.5rem; }
   }
 
   .btn {
@@ -106,6 +124,12 @@
     font-size: 0.8125rem;
   }
 
+  /* A finger needs a bigger target than a mouse pointer (WCAG 2.5.8). */
+  @media (pointer: coarse) {
+    .btn { min-height: 2.75rem; }
+    .btn-sm { min-height: 2.25rem; }
+  }
+
   .input {
     width: 100%;
     padding: 0.5rem 0.75rem;
@@ -130,6 +154,17 @@
     font-size: 0.875rem;
     outline: none;
     cursor: pointer;
+  }
+
+  /* Below 16px iOS Safari zooms the whole page when a field takes focus. */
+  @media (max-width: 767px) {
+    .input,
+    .select,
+    input,
+    select,
+    textarea {
+      font-size: 1rem;
+    }
   }
 
   .badge {
@@ -181,8 +216,15 @@
     background-color: #3b82f6;
   }
 
-  .table-container {
+  .table-container,
+  .table-wrap {
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-x: contain;
+    max-width: 100%;
+  }
+
+  .table-container {
     border: 1px solid var(--border);
     border-radius: 0.5rem;
   }
@@ -221,6 +263,17 @@
   .table-container tr:hover td {
     background-color: var(--bg-alt);
   }
+
+  /* On a phone the gain from narrower cells is more columns on screen. */
+  @media (max-width: 767px) {
+    .table-container table { font-size: 0.8125rem; }
+    .table-container th { padding: 0.5rem 0.625rem; }
+    .table-container td { padding: 0.5rem 0.625rem; }
+  }
+
+  /* Respect the iPhone home-indicator / notch area when a bar hugs an edge. */
+  .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+  .pt-safe { padding-top: env(safe-area-inset-top); }
 }
 
 /* Fish MRP dashboard series (validated pair, light and dark) */

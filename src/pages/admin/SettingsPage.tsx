@@ -496,7 +496,7 @@ export function SettingsPage() {
               <p className="text-xs font-semibold mb-2" style={{ color: 'var(--text-muted)' }}>
                 Validity Multiplier ที่ α={vv.vv_alpha} (คูณกับ Value Score)
               </p>
-              <div className="grid grid-cols-5 gap-1 text-center">
+              <div className="grid grid-cols-3 sm:grid-cols-5 gap-1 text-center">
                 {[1,2,3,4,5].map(s => {
                   const mult = Math.pow(s / 5, Number(vv.vv_alpha));
                   return (

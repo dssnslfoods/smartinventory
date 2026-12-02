@@ -87,7 +87,7 @@ export default function CreatePOModal({ onClose }: { onClose: () => void }) {
         <form onSubmit={handleSubmit} className="overflow-y-auto flex-1">
           <div className="p-5 space-y-4">
             {/* PO Header */}
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                   เลขที่ PO <span className="text-red-500">*</span>
@@ -120,7 +120,7 @@ export default function CreatePOModal({ onClose }: { onClose: () => void }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">วันที่สั่ง</label>
                 <input type="date" value={orderDate} onChange={e => setOrderDate(e.target.value)}
@@ -135,7 +135,7 @@ export default function CreatePOModal({ onClose }: { onClose: () => void }) {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">วิธีขนส่ง</label>
                 <select value={shippingMethod} onChange={e => setShippingMethod(e.target.value as ShippingMethod)}
@@ -167,67 +167,69 @@ export default function CreatePOModal({ onClose }: { onClose: () => void }) {
                 </button>
               </div>
               <div className="border border-gray-200 dark:border-gray-700 rounded-lg overflow-hidden">
-                <table className="w-full text-sm">
-                  <thead className="bg-gray-50 dark:bg-gray-700 text-xs text-gray-500 dark:text-gray-400">
-                    <tr>
-                      <th className="px-3 py-2 text-left">สินค้า</th>
-                      <th className="px-3 py-2 text-left">คลัง</th>
-                      <th className="px-3 py-2 text-right">จำนวน</th>
-                      <th className="px-3 py-2 text-right">ราคา/หน่วย</th>
-                      <th className="px-2 py-2"></th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                    {lines.map((line, i) => (
-                      <tr key={i}>
-                        <td className="px-2 py-1.5">
-                          <select value={line.item_code} onChange={e => updateLine(i, 'item_code', e.target.value)}
-                            className="w-full px-2 py-1 border border-gray-200 dark:border-gray-600 rounded text-xs
-                                       bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
-                            <option value="">-- เลือกสินค้า --</option>
-                            {items.slice(0, 200).map(item => (
-                              <option key={item.item_code} value={item.item_code}>
-                                {item.item_code} - {item.itemname}
-                              </option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="px-2 py-1.5">
-                          <select value={line.warehouse} onChange={e => updateLine(i, 'warehouse', e.target.value)}
-                            className="w-full px-2 py-1 border border-gray-200 dark:border-gray-600 rounded text-xs
-                                       bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
-                            <option value="">-- คลัง --</option>
-                            {warehouses.map(w => (
-                              <option key={w.code} value={w.code}>{w.whs_name}</option>
-                            ))}
-                          </select>
-                        </td>
-                        <td className="px-2 py-1.5">
-                          <input type="number" min="0.0001" step="0.0001"
-                            value={line.ordered_qty}
-                            onChange={e => updateLine(i, 'ordered_qty', +e.target.value)}
-                            className="w-20 px-2 py-1 border border-gray-200 dark:border-gray-600 rounded text-xs text-right
-                                       bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500" />
-                        </td>
-                        <td className="px-2 py-1.5">
-                          <input type="number" min="0" step="0.01"
-                            value={line.unit_price}
-                            onChange={e => updateLine(i, 'unit_price', +e.target.value)}
-                            className="w-24 px-2 py-1 border border-gray-200 dark:border-gray-600 rounded text-xs text-right
-                                       bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500" />
-                        </td>
-                        <td className="px-2 py-1.5">
-                          {lines.length > 1 && (
-                            <button type="button" onClick={() => removeLine(i)}
-                              className="p-1 text-red-400 hover:text-red-600">
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          )}
-                        </td>
+                <div className="table-wrap">
+                  <table className="w-full text-sm min-w-[720px]">
+                    <thead className="bg-gray-50 dark:bg-gray-700 text-xs text-gray-500 dark:text-gray-400">
+                      <tr>
+                        <th className="px-3 py-2 text-left">สินค้า</th>
+                        <th className="px-3 py-2 text-left">คลัง</th>
+                        <th className="px-3 py-2 text-right">จำนวน</th>
+                        <th className="px-3 py-2 text-right">ราคา/หน่วย</th>
+                        <th className="px-2 py-2"></th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                      {lines.map((line, i) => (
+                        <tr key={i}>
+                          <td className="px-2 py-1.5">
+                            <select value={line.item_code} onChange={e => updateLine(i, 'item_code', e.target.value)}
+                              className="w-full px-2 py-1 border border-gray-200 dark:border-gray-600 rounded text-xs
+                                         bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+                              <option value="">-- เลือกสินค้า --</option>
+                              {items.slice(0, 200).map(item => (
+                                <option key={item.item_code} value={item.item_code}>
+                                  {item.item_code} - {item.itemname}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <select value={line.warehouse} onChange={e => updateLine(i, 'warehouse', e.target.value)}
+                              className="w-full px-2 py-1 border border-gray-200 dark:border-gray-600 rounded text-xs
+                                         bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500">
+                              <option value="">-- คลัง --</option>
+                              {warehouses.map(w => (
+                                <option key={w.code} value={w.code}>{w.whs_name}</option>
+                              ))}
+                            </select>
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <input type="number" min="0.0001" step="0.0001"
+                              value={line.ordered_qty}
+                              onChange={e => updateLine(i, 'ordered_qty', +e.target.value)}
+                              className="w-20 px-2 py-1 border border-gray-200 dark:border-gray-600 rounded text-xs text-right
+                                         bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            <input type="number" min="0" step="0.01"
+                              value={line.unit_price}
+                              onChange={e => updateLine(i, 'unit_price', +e.target.value)}
+                              className="w-24 px-2 py-1 border border-gray-200 dark:border-gray-600 rounded text-xs text-right
+                                         bg-white dark:bg-gray-700 text-gray-900 dark:text-white focus:outline-none focus:ring-1 focus:ring-blue-500" />
+                          </td>
+                          <td className="px-2 py-1.5">
+                            {lines.length > 1 && (
+                              <button type="button" onClick={() => removeLine(i)}
+                                className="p-1 text-red-400 hover:text-red-600">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
 

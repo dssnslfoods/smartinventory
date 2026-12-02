@@ -170,7 +170,7 @@ export function FishPriceRulesPage() {
               {species.filter(s => s.is_active || s.id === draft.species_id).map(s => <option key={s.id} value={s.id}>{s.code} · {s.name_th}</option>)}
             </select>
           </Field>
-          <div className="grid grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Field label={R.method}>
               <select value={draft.method} onChange={e => setDraft({ ...draft, method: e.target.value as PriceMethod })} className={inputCls} style={inputStyle}>
                 {METHODS.map(m => <option key={m} value={m}>{th.fish.priceMethod[m]}</option>)}
@@ -185,7 +185,7 @@ export function FishPriceRulesPage() {
               <input type="number" inputMode="decimal" min="0" step="0.01" value={draft.value} onChange={e => setDraft({ ...draft, value: e.target.value })} className={inputCls} style={inputStyle} />
             </Field>
           </div>
-          <div className="grid grid-cols-2 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <Field label={R.validFrom}>
               <input type="date" value={draft.valid_from} onChange={e => setDraft({ ...draft, valid_from: e.target.value })} className={inputCls} style={inputStyle} />
             </Field>

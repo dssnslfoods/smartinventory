@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Moon, Sun, LogOut, User, KeyRound } from 'lucide-react';
+import { Moon, Sun, LogOut, User, KeyRound, Menu } from 'lucide-react';
 import { useAppStore } from '@/stores/appStore';
 import { useAuthStore } from '@/stores/authStore';
 import { useLocation } from 'react-router-dom';
@@ -25,7 +25,7 @@ const pageTitles: Record<string, string> = {
   '/admin/audit':            'Audit Log',
 };
 
-export function Header() {
+export function Header({ onOpenNav }: { onOpenNav?: () => void }) {
   const { darkMode, toggleDarkMode } = useAppStore();
   const { user, profile, signOut } = useAuthStore();
   const location = useLocation();
@@ -36,17 +36,26 @@ export function Header() {
 
   return (
     <header
-      className="h-16 flex items-center justify-between px-6 border-b shrink-0"
+      className="h-16 flex items-center justify-between gap-2 px-3 sm:px-4 lg:px-6 border-b shrink-0"
       style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
     >
-      <div className="flex items-center gap-3 min-w-0">
+      <div className="flex items-center gap-2 sm:gap-3 min-w-0">
+        {/* Below lg the sidebar is a drawer, and this is the only way into it. */}
+        <button
+          onClick={onOpenNav}
+          className="p-2 -ml-1 rounded-lg hover:bg-[var(--bg-alt)] transition-colors lg:hidden"
+          style={{ color: 'var(--text)' }}
+          aria-label="เปิดเมนู"
+        >
+          <Menu size={22} />
+        </button>
         <ModuleSwitcher />
-        <h1 className="text-lg font-semibold truncate" style={{ color: 'var(--text)' }}>
+        <h1 className="text-base sm:text-lg font-semibold truncate" style={{ color: 'var(--text)' }}>
           {title}
         </h1>
       </div>
 
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-1 sm:gap-2 lg:gap-3 shrink-0">
         <button
           onClick={toggleDarkMode}
           className="p-2 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700 transition-colors"
@@ -56,14 +65,18 @@ export function Header() {
           {darkMode ? <Sun size={20} /> : <Moon size={20} />}
         </button>
 
-        <div className="flex items-center gap-2 px-3 py-1.5 rounded-lg" style={{ backgroundColor: 'var(--bg-alt)' }}>
-          <User size={16} style={{ color: 'var(--text-muted)' }} />
-          <span className="text-sm" style={{ color: 'var(--text)' }}>
+        <div
+          className="flex items-center gap-2 px-2 sm:px-3 py-1.5 rounded-lg max-w-[40vw] sm:max-w-none"
+          style={{ backgroundColor: 'var(--bg-alt)' }}
+          title={displayName}
+        >
+          <User size={16} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
+          <span className="hidden sm:inline text-sm truncate" style={{ color: 'var(--text)' }}>
             {displayName}
           </span>
           {profile?.role && (
             <span className={cn(
-              'px-2 py-0.5 rounded-full text-xs font-medium ml-1',
+              'hidden md:inline px-2 py-0.5 rounded-full text-xs font-medium ml-1 whitespace-nowrap',
               ROLE_COLORS[profile.role]
             )}>
               {ROLE_LABELS[profile.role]}

@@ -216,7 +216,7 @@ export function LotDetailModal({
         )}
 
         {/* Lot table */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-auto">
           {isLoading ? (
             <div className="flex items-center justify-center py-20">
               <div className="w-8 h-8 border-3 border-[var(--color-primary)] border-t-transparent rounded-full animate-spin" />
@@ -227,7 +227,7 @@ export function LotDetailModal({
               <p className="text-sm">ไม่มีข้อมูล lot ของรายการนี้</p>
             </div>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-sm min-w-[720px]">
               <thead className="sticky top-0" style={{ backgroundColor: 'var(--bg-card)', boxShadow: '0 1px 0 var(--border)' }}>
                 <tr style={{ color: 'var(--text-muted)' }}>
                   <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">#</th>

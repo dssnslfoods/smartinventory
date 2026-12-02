@@ -393,7 +393,7 @@ export function StockOnHandPage() {
         </div>
 
         {/* View-mode toggle: per-warehouse vs. summed-per-item */}
-        <div className="flex items-center gap-2 mb-3">
+        <div className="flex flex-wrap items-center gap-2 mb-3">
           <span className="text-xs" style={{ color: 'var(--text-muted)' }}>มุมมอง:</span>
           <div className="inline-flex rounded-lg border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
             <button

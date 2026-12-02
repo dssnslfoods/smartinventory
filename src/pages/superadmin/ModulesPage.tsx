@@ -108,11 +108,11 @@ export default function ModulesPage() {
         <div role="alert" className="mb-4 p-3 rounded-lg text-sm bg-red-50 text-red-700 border border-red-200">{error}</div>
       )}
 
-      <div className="flex gap-6 items-start">
+      <div className="flex flex-col lg:flex-row gap-4 lg:gap-6 items-stretch lg:items-start">
 
         {/* ── Companies ── */}
         <div
-          className="w-64 shrink-0 rounded-xl border overflow-hidden"
+          className="w-full lg:w-64 shrink-0 rounded-xl border overflow-hidden"
           style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
         >
           <div

@@ -217,17 +217,19 @@ function Documents({ row, from, to, onClose }: { row: PipelineRow; from: string;
   return (
     <Modal title={`${k.label} · ${k.statuses[row.status]} (${row.doc_count})`} onClose={onClose} width="max-w-2xl">
       {error ? <p className="text-sm text-red-500">{errorMessage(error)}</p> : isLoading ? <Loader2 size={18} className="animate-spin" style={muted} /> : (
-        <table className="w-full text-sm">
-          <thead><tr><TH>{B.docNo}</TH><TH>{B.party}</TH><TH right>{th.fish.pool.unitKg}</TH><TH right>{B.amount}</TH><TH right>{B.createdOn}</TH></tr></thead>
-          <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
-            {data.map(d => (
-              <tr key={d.doc_id}>
-                <TD><Link to={LINK[row.kind](d.doc_id)} className="font-mono text-xs hover:underline" style={{ color: '#0891b2' }}>{d.doc_no}</Link></TD>
-                <TD>{d.party}</TD><TD right>{fmtKg(d.qty_kg)}</TD><TD right>{fmtBaht(d.amount)}</TD><TD right>{fmtDate(d.created_on)}</TD>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table className="w-full text-sm min-w-[560px]">
+            <thead><tr><TH>{B.docNo}</TH><TH>{B.party}</TH><TH right>{th.fish.pool.unitKg}</TH><TH right>{B.amount}</TH><TH right>{B.createdOn}</TH></tr></thead>
+            <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              {data.map(d => (
+                <tr key={d.doc_id}>
+                  <TD><Link to={LINK[row.kind](d.doc_id)} className="font-mono text-xs hover:underline" style={{ color: '#0891b2' }}>{d.doc_no}</Link></TD>
+                  <TD>{d.party}</TD><TD right>{fmtKg(d.qty_kg)}</TD><TD right>{fmtBaht(d.amount)}</TD><TD right>{fmtDate(d.created_on)}</TD>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Modal>
   );

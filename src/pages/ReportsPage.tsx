@@ -2805,65 +2805,67 @@ function FEFOPickListTab() {
             </button>
           )}
         </div>
-        <table className="w-full text-sm">
-          <thead>
-            <tr style={{ color: 'var(--text-muted)' }}>
-              <th className="px-4 py-2 text-left text-xs font-semibold uppercase">ช่วงวันหมดอายุ</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Items</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Lots</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Total Value</th>
-              <th className="px-4 py-2 text-left text-xs font-semibold uppercase">Share</th>
-            </tr>
-          </thead>
-          <tbody>
-            {agingMatrix.map(row => {
-              const totalValue = matrixTotalValue || 1;
-              const share = (row.value / totalValue) * 100;
-              const isActive = bucketFilter === row.key;
-              const isDimmed = bucketFilter !== null && !isActive;
-              return (
-                <tr
-                  key={row.key}
-                  onClick={() => setBucketFilter(prev => prev === row.key ? null : (row.key as BucketKey))}
-                  className="border-t cursor-pointer transition-colors"
-                  style={{
-                    borderColor: 'var(--border)',
-                    opacity: row.items === 0 ? 0.45 : (isDimmed ? 0.55 : 1),
-                    backgroundColor: isActive ? 'var(--bg-alt)' : undefined,
-                    borderLeft: isActive ? `3px solid ${row.color}` : '3px solid transparent',
-                  }}
-                  onMouseEnter={e => { if (!isActive) e.currentTarget.style.backgroundColor = 'var(--bg-alt)'; }}
-                  onMouseLeave={e => { if (!isActive) e.currentTarget.style.backgroundColor = ''; }}
-                >
-                  <td className="px-4 py-2">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: row.color }} />
-                      <span className="text-xs font-medium" style={{ color: 'var(--text)' }}>{row.label}</span>
-                      {isActive && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ backgroundColor: row.color, color: 'white' }}>
-                          กรองอยู่
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  <td className="px-4 py-2 text-right text-xs tabular-nums">{formatNumber(row.items)}</td>
-                  <td className="px-4 py-2 text-right text-xs tabular-nums">{formatNumber(row.lots)}</td>
-                  <td className="px-4 py-2 text-right text-xs tabular-nums font-semibold">฿{formatCompact(row.value)}</td>
-                  <td className="px-4 py-2">
-                    <div className="flex items-center gap-2">
-                      <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-alt)' }}>
-                        <div className="h-full" style={{ width: `${Math.max(2, share)}%`, backgroundColor: row.color }} />
+        <div className="table-wrap">
+          <table className="w-full text-sm min-w-[640px]">
+            <thead>
+              <tr style={{ color: 'var(--text-muted)' }}>
+                <th className="px-4 py-2 text-left text-xs font-semibold uppercase">ช่วงวันหมดอายุ</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Items</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Lots</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Total Value</th>
+                <th className="px-4 py-2 text-left text-xs font-semibold uppercase">Share</th>
+              </tr>
+            </thead>
+            <tbody>
+              {agingMatrix.map(row => {
+                const totalValue = matrixTotalValue || 1;
+                const share = (row.value / totalValue) * 100;
+                const isActive = bucketFilter === row.key;
+                const isDimmed = bucketFilter !== null && !isActive;
+                return (
+                  <tr
+                    key={row.key}
+                    onClick={() => setBucketFilter(prev => prev === row.key ? null : (row.key as BucketKey))}
+                    className="border-t cursor-pointer transition-colors"
+                    style={{
+                      borderColor: 'var(--border)',
+                      opacity: row.items === 0 ? 0.45 : (isDimmed ? 0.55 : 1),
+                      backgroundColor: isActive ? 'var(--bg-alt)' : undefined,
+                      borderLeft: isActive ? `3px solid ${row.color}` : '3px solid transparent',
+                    }}
+                    onMouseEnter={e => { if (!isActive) e.currentTarget.style.backgroundColor = 'var(--bg-alt)'; }}
+                    onMouseLeave={e => { if (!isActive) e.currentTarget.style.backgroundColor = ''; }}
+                  >
+                    <td className="px-4 py-2">
+                      <div className="flex items-center gap-2">
+                        <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: row.color }} />
+                        <span className="text-xs font-medium" style={{ color: 'var(--text)' }}>{row.label}</span>
+                        {isActive && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded-full" style={{ backgroundColor: row.color, color: 'white' }}>
+                            กรองอยู่
+                          </span>
+                        )}
                       </div>
-                      <span className="text-[10px] tabular-nums w-10 text-right" style={{ color: 'var(--text-muted)' }}>
-                        {share.toFixed(1)}%
-                      </span>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+                    </td>
+                    <td className="px-4 py-2 text-right text-xs tabular-nums">{formatNumber(row.items)}</td>
+                    <td className="px-4 py-2 text-right text-xs tabular-nums">{formatNumber(row.lots)}</td>
+                    <td className="px-4 py-2 text-right text-xs tabular-nums font-semibold">฿{formatCompact(row.value)}</td>
+                    <td className="px-4 py-2">
+                      <div className="flex items-center gap-2">
+                        <div className="flex-1 h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-alt)' }}>
+                          <div className="h-full" style={{ width: `${Math.max(2, share)}%`, backgroundColor: row.color }} />
+                        </div>
+                        <span className="text-[10px] tabular-nums w-10 text-right" style={{ color: 'var(--text-muted)' }}>
+                          {share.toFixed(1)}%
+                        </span>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* ── Filter card: search + dropdowns + chips ── */}
@@ -3045,49 +3047,51 @@ function FEFOPickListTab() {
                   {g.lots.length} lots · {formatNumber(g.total_qty, 2)} {g.uom} · ฿{formatCompact(g.total_value)}
                 </span>
               </div>
-              <table className="w-full text-sm">
-                <thead>
-                  <tr style={{ color: 'var(--text-muted)' }}>
-                    <th className="px-4 py-2 text-center text-xs font-semibold" style={{ width: 60 }}>Pick #</th>
-                    <th className="px-4 py-2 text-left  text-xs font-semibold">Batch / Lot</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold">Qty</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold">Value</th>
-                    <th className="px-4 py-2 text-left  text-xs font-semibold">Exp Date</th>
-                    <th className="px-4 py-2 text-right text-xs font-semibold">Days Left</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {g.lots.map((l, idx) => {
-                    const dr = l.days_remaining;
-                    const color =
-                      dr == null     ? '#94a3b8' :
-                      dr < 0         ? '#7f1d1d' :
-                      dr <= 30       ? '#dc2626' :
-                      dr <= 60       ? '#ea580c' :
-                      dr <= 90       ? '#d97706' :
-                      dr <= 180      ? '#65a30d' : '#16a34a';
-                    return (
-                      <tr key={l.id} className="border-t" style={{ borderColor: 'var(--border)' }}>
-                        <td className="px-4 py-2 text-center text-xs font-bold" style={{ color: idx === 0 ? '#dc2626' : 'var(--text-muted)' }}>
-                          {idx + 1}{idx === 0 ? ' ↓' : ''}
-                        </td>
-                        <td className="px-4 py-2 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>{l.batch_num}</td>
-                        <td className="px-4 py-2 text-right tabular-nums text-xs">
-                          {formatNumber(Number(l.qty), 2)}
-                          {g.uom && <span className="ml-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>{g.uom}</span>}
-                        </td>
-                        <td className="px-4 py-2 text-right tabular-nums text-xs">฿{formatNumber(Number(l.amount), 2)}</td>
-                        <td className="px-4 py-2 text-xs">{l.expire_date ? formatDate(l.expire_date) : '—'}</td>
-                        <td className="px-4 py-2 text-right">
-                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold text-white" style={{ backgroundColor: color }}>
-                            {dr == null ? '—' : dr < 0 ? `เกิน ${-dr}d` : `${dr}d`}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
+              <div className="table-wrap">
+                <table className="w-full text-sm min-w-[640px]">
+                  <thead>
+                    <tr style={{ color: 'var(--text-muted)' }}>
+                      <th className="px-4 py-2 text-center text-xs font-semibold" style={{ width: 60 }}>Pick #</th>
+                      <th className="px-4 py-2 text-left  text-xs font-semibold">Batch / Lot</th>
+                      <th className="px-4 py-2 text-right text-xs font-semibold">Qty</th>
+                      <th className="px-4 py-2 text-right text-xs font-semibold">Value</th>
+                      <th className="px-4 py-2 text-left  text-xs font-semibold">Exp Date</th>
+                      <th className="px-4 py-2 text-right text-xs font-semibold">Days Left</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {g.lots.map((l, idx) => {
+                      const dr = l.days_remaining;
+                      const color =
+                        dr == null     ? '#94a3b8' :
+                        dr < 0         ? '#7f1d1d' :
+                        dr <= 30       ? '#dc2626' :
+                        dr <= 60       ? '#ea580c' :
+                        dr <= 90       ? '#d97706' :
+                        dr <= 180      ? '#65a30d' : '#16a34a';
+                      return (
+                        <tr key={l.id} className="border-t" style={{ borderColor: 'var(--border)' }}>
+                          <td className="px-4 py-2 text-center text-xs font-bold" style={{ color: idx === 0 ? '#dc2626' : 'var(--text-muted)' }}>
+                            {idx + 1}{idx === 0 ? ' ↓' : ''}
+                          </td>
+                          <td className="px-4 py-2 font-mono text-xs" style={{ color: 'var(--text-muted)' }}>{l.batch_num}</td>
+                          <td className="px-4 py-2 text-right tabular-nums text-xs">
+                            {formatNumber(Number(l.qty), 2)}
+                            {g.uom && <span className="ml-1 text-[10px]" style={{ color: 'var(--text-muted)' }}>{g.uom}</span>}
+                          </td>
+                          <td className="px-4 py-2 text-right tabular-nums text-xs">฿{formatNumber(Number(l.amount), 2)}</td>
+                          <td className="px-4 py-2 text-xs">{l.expire_date ? formatDate(l.expire_date) : '—'}</td>
+                          <td className="px-4 py-2 text-right">
+                            <span className="px-2 py-0.5 rounded-full text-xs font-semibold text-white" style={{ backgroundColor: color }}>
+                              {dr == null ? '—' : dr < 0 ? `เกิน ${-dr}d` : `${dr}d`}
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           ))}
           {/* Pagination bottom */}
@@ -3405,43 +3409,45 @@ function TrendsTab() {
             Year-over-Year — เดือนเดียวกัน 3 ปีย้อนหลัง
           </h4>
         </div>
-        <table className="w-full text-sm">
-          <thead>
-            <tr style={{ color: 'var(--text-muted)' }}>
-              <th className="px-4 py-2 text-left text-xs font-semibold uppercase">เดือน</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">In</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Out</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Net</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Tx</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Out YoY%</th>
-            </tr>
-          </thead>
-          <tbody>
-            {yoyTrail.map((r, idx) => {
-              const prev = yoyTrail[idx - 1];
-              const yoyPct = prev && prev.out_value > 0
-                ? ((r.out_value - prev.out_value) / prev.out_value) * 100
-                : null;
-              return (
-                <tr key={r.year} className="border-t" style={{ borderColor: 'var(--border)' }}>
-                  <td className="px-4 py-2 text-xs font-mono">
-                    {selectedMonth ? `${selectedMonth.slice(5,7)}/${r.year}` : r.year}
-                  </td>
-                  <td className="px-4 py-2 text-right text-xs tabular-nums">฿{formatCompact(r.in_value)}</td>
-                  <td className="px-4 py-2 text-right text-xs tabular-nums">฿{formatCompact(r.out_value)}</td>
-                  <td className="px-4 py-2 text-right text-xs tabular-nums font-semibold">฿{formatCompact(r.net)}</td>
-                  <td className="px-4 py-2 text-right text-xs tabular-nums">{formatNumber(r.tx_count)}</td>
-                  <td className="px-4 py-2 text-right text-xs tabular-nums">
-                    {yoyPct == null
-                      ? <span style={{ color: 'var(--text-muted)' }}>—</span>
-                      : <DeltaPill pct={yoyPct} />
-                    }
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="table-wrap">
+          <table className="w-full text-sm min-w-[640px]">
+            <thead>
+              <tr style={{ color: 'var(--text-muted)' }}>
+                <th className="px-4 py-2 text-left text-xs font-semibold uppercase">เดือน</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">In</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Out</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Net</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Tx</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Out YoY%</th>
+              </tr>
+            </thead>
+            <tbody>
+              {yoyTrail.map((r, idx) => {
+                const prev = yoyTrail[idx - 1];
+                const yoyPct = prev && prev.out_value > 0
+                  ? ((r.out_value - prev.out_value) / prev.out_value) * 100
+                  : null;
+                return (
+                  <tr key={r.year} className="border-t" style={{ borderColor: 'var(--border)' }}>
+                    <td className="px-4 py-2 text-xs font-mono">
+                      {selectedMonth ? `${selectedMonth.slice(5,7)}/${r.year}` : r.year}
+                    </td>
+                    <td className="px-4 py-2 text-right text-xs tabular-nums">฿{formatCompact(r.in_value)}</td>
+                    <td className="px-4 py-2 text-right text-xs tabular-nums">฿{formatCompact(r.out_value)}</td>
+                    <td className="px-4 py-2 text-right text-xs tabular-nums font-semibold">฿{formatCompact(r.net)}</td>
+                    <td className="px-4 py-2 text-right text-xs tabular-nums">{formatNumber(r.tx_count)}</td>
+                    <td className="px-4 py-2 text-right text-xs tabular-nums">
+                      {yoyPct == null
+                        ? <span style={{ color: 'var(--text-muted)' }}>—</span>
+                        : <DeltaPill pct={yoyPct} />
+                      }
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* ── Group-level comparison table ── */}

@@ -514,8 +514,8 @@ export function LoginPage() {
 
         {/* ── Top bar ── */}
         <div
-          className="absolute flex items-center justify-between"
-          style={{ top: 32, left: 48, right: 48, zIndex: 5 }}
+          className="absolute top-5 left-5 right-5 sm:top-8 sm:left-8 sm:right-8 lg:left-12 lg:right-12 flex items-center justify-between gap-3"
+          style={{ zIndex: 5 }}
         >
           {/* Brand block */}
           <div className="flex items-center gap-3">
@@ -529,8 +529,8 @@ export function LoginPage() {
           </div>
 
           {/* Status + locale */}
-          <div className="flex items-center gap-4">
-            <div className="flex items-center gap-2.5">
+          <div className="flex items-center gap-4 shrink-0">
+            <div className="hidden md:flex items-center gap-2.5">
               <span
                 className="status-dot inline-block rounded-full"
                 style={{ width: 7, height: 7, backgroundColor: BRAND.teal, boxShadow: `0 0 6px ${BRAND.teal}` }}
@@ -539,7 +539,7 @@ export function LoginPage() {
                 ALL SERVICES OPERATIONAL
               </span>
             </div>
-            <span className="block w-px h-[18px]" style={{ backgroundColor: 'rgba(255,255,255,0.1)' }} />
+            <span className="hidden md:block w-px h-[18px]" style={{ backgroundColor: 'rgba(255,255,255,0.1)' }} />
             <button
               className="flex items-center gap-1.5 px-2 py-1 rounded-md text-[13px] transition-colors hover:bg-white/[0.06]"
               style={{ color: 'rgba(226,232,240,0.7)' }}
@@ -553,10 +553,13 @@ export function LoginPage() {
 
         {/* ── Two-column content ── */}
         <div
-          className="relative mx-auto min-h-screen flex items-center"
-          style={{ zIndex: 3, padding: '0 88px' }}
+          className="relative mx-auto min-h-screen flex items-center px-5 sm:px-8 lg:px-[88px] py-20 lg:py-0"
+          style={{ zIndex: 3 }}
         >
-          <div className="grid w-full items-center" style={{ gridTemplateColumns: '1.1fr 0.9fr', gap: 48 }}>
+          {/* The brand story is hidden below lg, so the grid must collapse to a
+              single track there — otherwise the sign-in card keeps only the
+              0.9fr half of a phone screen. */}
+          <div className="grid w-full items-center grid-cols-1 lg:grid-cols-[1.1fr_0.9fr] gap-8 lg:gap-12">
             {/* ── LEFT: brand story ── */}
             <div className="pr-15 hidden lg:block" style={{ paddingRight: 60 }}>
               {/* Eyebrow pill */}
@@ -640,7 +643,7 @@ export function LoginPage() {
             </div>
 
             {/* ── RIGHT: sign-in card ── */}
-            <div className="flex justify-center lg:justify-end">
+            <div className="flex justify-center lg:justify-end min-w-0">
               <form
                 onSubmit={handleSubmit}
                 className="relative w-full max-w-[460px]"
