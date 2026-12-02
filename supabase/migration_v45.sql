@@ -154,6 +154,13 @@ BEGIN
     RAISE EXCEPTION USING MESSAGE = 'E_ALREADY_PROCESSED';
   END IF;
 
+  -- Allocations can now be shared by SOs, so take their locks in one order
+  -- (by id) before walking the lines: two confirms never wait on each other.
+  PERFORM 1 FROM allocations
+   WHERE id IN (SELECT allocation_id FROM sales_order_lines WHERE so_id = p_so_id)
+   ORDER BY id
+   FOR UPDATE;
+
   FOR v_line IN SELECT * FROM sales_order_lines WHERE so_id = p_so_id ORDER BY line_no FOR UPDATE LOOP
     v_n := v_n + 1;
     SELECT * INTO v_alloc FROM allocations WHERE id = v_line.allocation_id FOR UPDATE;
