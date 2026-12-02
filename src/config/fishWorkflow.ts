@@ -45,6 +45,13 @@ export interface FishStagePending {
   column: string;
   /** statuses that count as waiting */
   values: readonly string[];
+  /**
+   * A boolean column that must be false for the row to be waiting — e.g.
+   * v_allocations.is_expired, which stays ALLOCATED until an expiry run
+   * rewrites the stored status (migration_v29). Without it the queue would
+   * advertise rows fn_confirm_allocation refuses with E_EXPIRED.
+   */
+  notFlag?: string;
   /** Thai label of the queue, e.g. 'ล็อตรอรับเข้า Pool' */
   label:  string;
   /** where the user goes to clear it */
@@ -58,6 +65,12 @@ export interface FishStagePending {
    * than no number.
    */
   readers?: readonly FishRole[];
+  /**
+   * The queue is only this role's own work when app_settings.allocator_roles
+   * still lists it (A-01, `useIsAllocator`). A role that was taken out of the
+   * setting keeps the count, as a reader, but is not told to clear it.
+   */
+  allocatorGated?: boolean;
 }
 
 export interface FishStage {
@@ -131,10 +144,11 @@ export const FISH_STAGES: readonly FishStage[] = [
       {
         from: 'fish_demands', column: 'status', values: ['OPEN'],
         label: t.workflow.demand.queue, link: '/fish/demands',
-        actors: ['ho_sales', 'purchase', 'admin'], readers: ['sales'],
+        actors: ['ho_sales', 'purchase', 'admin'], readers: ['sales', 'ho_sales', 'purchase'],
+        allocatorGated: true,
       },
       {
-        from: 'v_allocations', column: 'status', values: ['ALLOCATED'],
+        from: 'v_allocations', column: 'status', values: ['ALLOCATED'], notFlag: 'is_expired',
         label: t.workflow.demand.queueConfirm, link: '/fish/allocations',
         actors: ['sales', 'admin'], readers: ['purchase'],
       },

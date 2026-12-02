@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useFishRole } from '@/hooks/useFishQuery';
+import { useIsAllocator } from '@/hooks/useFishAllocations';
 import {
   FISH_STAGES,
   FISH_OVERSIGHT_ROLES,
@@ -47,10 +48,12 @@ function canCount(q: FishStagePending, role: FishRole | null): boolean {
 }
 
 async function countQueue(q: FishStagePending): Promise<number> {
-  const { count, error } = await supabase
+  let builder = supabase
     .from(q.from)
     .select('id', { count: 'exact', head: true })
     .in(q.column, [...q.values]);
+  if (q.notFlag) builder = builder.eq(q.notFlag, false);
+  const { count, error } = await builder;
   // A role without read access gets an RLS-empty result, not an error; a real
   // error (table missing after a skipped migration) must not blank the menu.
   if (error) return 0;
@@ -59,6 +62,7 @@ async function countQueue(q: FishStagePending): Promise<number> {
 
 export function useFishWorkflow() {
   const role = useFishRole();
+  const isAllocator = useIsAllocator();
 
   const visible = useMemo(
     () => FISH_STAGES.filter(s => canSeeStage(s, role)),
@@ -89,7 +93,7 @@ export function useFishWorkflow() {
         ...q,
         stage,
         count: canCount(q, role) ? (counts[`${stage.key}:${q.link}:${q.label}`] ?? 0) : null,
-        mine:  !!role && q.actors.includes(role),
+        mine:  !!role && q.actors.includes(role) && (!q.allocatorGated || isAllocator),
       }));
       const counted = queues.filter(q => q.count !== null);
       return {
@@ -99,7 +103,7 @@ export function useFishWorkflow() {
         mine:    !!role && stage.actors.includes(role),
       };
     });
-  }, [visible, query.data, role]);
+  }, [visible, query.data, role, isAllocator]);
 
   /** Queues the signed-in role can clear and that are not empty. */
   const myQueues = useMemo(

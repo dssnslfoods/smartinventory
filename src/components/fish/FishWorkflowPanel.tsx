@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, CircleDot, Inbox } from 'lucide-react';
 import { useFishWorkflow } from '@/hooks/useFishWorkflow';
+import { canSeeItem } from '@/config/fishWorkflow';
 import { FISH_ROLE_LABELS } from '@/types/modules';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
@@ -123,7 +124,10 @@ export function FishWorkflowRail() {
           const Icon = stage.icon;
           const last = i === stages.length - 1;
           const mineWaiting = queues.some(q => q.mine && (q.count ?? 0) > 0);
-          const first = stage.items[0]?.path ?? '/fish';
+          // The first page of the step THIS role may open: a step is visible
+          // as soon as one of its pages is, and the others would bounce the
+          // user back to /fish through the route guard.
+          const first = stage.items.find(i => canSeeItem(i, role))?.path ?? '/fish';
 
           return (
             <li key={stage.key} className="flex gap-3">

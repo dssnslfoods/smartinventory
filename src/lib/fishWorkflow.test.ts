@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import appSource from '../App.tsx?raw';
-import { FISH_STAGES, FISH_OVERSIGHT_ROLES, stagesOfRole } from '@/config/fishWorkflow';
+import { FISH_STAGES, FISH_OVERSIGHT_ROLES, canSeeItem, stagesOfRole } from '@/config/fishWorkflow';
+import { ALLOCATOR_CANDIDATES } from '@/hooks/useFishAllocations';
 import { FISH_ROLES, type FishRole } from '@/types/modules';
 
 // The workflow map drives the sidebar, so a role that sees a menu entry must
@@ -83,6 +84,38 @@ describe('fish workflow map', () => {
     for (const role of FISH_ROLES) {
       if (watchers.includes(role) || role === 'admin') continue;
       expect(stagesOfRole(role).length, `${role} owns no step`).toBeGreaterThan(0);
+    }
+  });
+
+  it('each role reaches a step it may open from the milestone rail', () => {
+    // The rail links a step to its first page: the first page THIS role may
+    // open, never the first page of the step.
+    for (const role of FISH_ROLES) {
+      for (const stage of FISH_STAGES) {
+        if (!stage.viewers.includes(role)) continue;
+        const first = stage.items.find(i => canSeeItem(i, role));
+        expect(first, `${role} sees ${stage.key} with no page it may open`).toBeTruthy();
+        expect(guards.get(first!.path)!.has(role)).toBe(true);
+      }
+    }
+  });
+
+  it('the allocation confirmation queue leaves out expired rows', () => {
+    const q = FISH_STAGES.find(s => s.key === 'demand')!
+      .pending.find(p => p.from === 'v_allocations')!;
+    // v_allocations keeps status ALLOCATED past expires_at and flags the row
+    // instead, so the stored status alone would advertise work that
+    // fn_confirm_allocation refuses with E_EXPIRED.
+    expect(q.notFlag).toBe('is_expired');
+  });
+
+  it('the open-demand queue follows the allocator_roles setting', () => {
+    const q = FISH_STAGES.find(s => s.key === 'demand')!
+      .pending.find(p => p.link === '/fish/demands')!;
+    expect(q.allocatorGated).toBe(true);
+    // A candidate taken out of the setting keeps the count as a reader.
+    for (const role of ALLOCATOR_CANDIDATES) {
+      expect(q.readers ?? []).toContain(role);
     }
   });
 });
