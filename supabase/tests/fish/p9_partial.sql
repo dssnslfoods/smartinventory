@@ -131,6 +131,31 @@ SELECT t_as('ho_sales');
 SELECT t_ok('POOL nothing held on the lot any more', held_kg = 0 AND available_kg = on_hand_kg,
   held_kg || '/' || available_kg) FROM v_pool_balance WHERE lot_id = (SELECT id FROM vl);
 
+-- ── Production remainder reopens the demand the allocation covered ──
+SELECT t_as('sales');
+CREATE TEMP TABLE vd2 AS SELECT * FROM fn_create_demand(:SN, 30, current_date + 2, (SELECT id FROM customers WHERE code = 'C002'));
+SELECT t_as('ho_sales');
+CREATE TEMP TABLE vc AS SELECT * FROM fn_allocate((SELECT id FROM vl), :SALES, 30, (SELECT id FROM vd2));
+SELECT t_as('sales');
+SELECT fn_confirm_allocation((SELECT id FROM vc));
+SELECT t_ok('DEMAND FULFILLED by the 30 kg allocation', status = 'FULFILLED') FROM fish_demands WHERE id = (SELECT id FROM vd2);
+CREATE TEMP TABLE vs6 AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'C002'), current_date + 2);
+SELECT fn_add_so_line((SELECT id FROM vs6), (SELECT id FROM vc), 20);
+SELECT fn_confirm_so((SELECT id FROM vs6));
+RESET ROLE;
+CREATE TEMP TABLE vp6 AS SELECT pol.* FROM production_order_lines pol JOIN production_orders po ON po.id = pol.po_id WHERE po.so_id = (SELECT id FROM vs6);
+GRANT SELECT ON vp6 TO authenticated;
+SET ROLE authenticated;
+SELECT t_as('production');
+SELECT fn_issue_fish((SELECT id FROM vp6), 18);
+SELECT fn_record_output((SELECT id FROM vp6), 17, null);
+SELECT fn_complete_production((SELECT po_id FROM vp6));
+RESET ROLE;
+SELECT t_ok('DEMAND back to OPEN: the allocation now covers 28 of 30',
+  (SELECT qty_kg = 28 AND status = 'CONFIRMED' FROM allocations WHERE id = (SELECT id FROM vc))
+  AND (SELECT status = 'OPEN' FROM fish_demands WHERE id = (SELECT id FROM vd2)));
+SET ROLE authenticated;
+
 -- ── Visibility and internals ──
 SELECT t_as('sales2');
 SELECT t_ok('FREE rows: sales2 sees none of sales''s', count(*) = 0)

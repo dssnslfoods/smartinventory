@@ -302,6 +302,8 @@ BEGIN
       UPDATE allocations SET status = 'CONSUMED' WHERE id = v_alloc.id;
     ELSIF v_unissued > 0 THEN
       UPDATE allocations SET qty_kg = qty_kg - v_unissued WHERE id = v_alloc.id;
+      -- Less now covers the demand, which may be open again.
+      PERFORM public.fn_refresh_demand(v_alloc.demand_id);
     END IF;
   END LOOP;
 

@@ -70,6 +70,9 @@ test('sales sells 12 of a 20 kg allocation, then releases the other 8', async ({
   await pick.getByRole('spinbutton').fill('25');
   await dialog(sales).getByRole('button', { name: 'เพิ่ม 1 รายการ' }).click();
   await expect(dialog(sales).getByRole('alert')).toHaveText('จำนวนต้องมากกว่า 0 และไม่เกินที่ยังว่าง');
+  await pick.getByRole('spinbutton').fill('12.0001');
+  await dialog(sales).getByRole('button', { name: 'เพิ่ม 1 รายการ' }).click();
+  await expect(dialog(sales).getByRole('alert')).toHaveText('จำนวนต้องมากกว่า 0 และไม่เกินที่ยังว่าง');
   await pick.getByRole('spinbutton').fill('12');
   await dialog(sales).getByRole('button', { name: 'เพิ่ม 1 รายการ' }).click();
   await expect(dialog(sales)).toBeHidden();

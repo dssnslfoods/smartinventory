@@ -207,9 +207,13 @@ function AddLineDialog({ soId, options, onClose }: {
   const [error, setError] = useState<string | null>(null);
 
   const chosen = sorted.filter(o => picked[o.a.id]);
+  // Checked on the typed text (up to 3 decimals) and in grams, so 1.001 is
+  // not lost to floating point.
   const qtyOk = (o: LineOption) => {
-    const n = Number(qty[o.a.id]);
-    return Number.isFinite(n) && n > 0 && n <= o.free && Math.round(n * 1000) === n * 1000;
+    const text = (qty[o.a.id] ?? '').trim();
+    if (!/^\d+(\.\d{1,3})?$/.test(text)) return false;
+    const g = Math.round(Number(text) * 1000);
+    return g > 0 && g <= Math.round(o.free * 1000);
   };
 
   const submit = async () => {
