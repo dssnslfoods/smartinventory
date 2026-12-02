@@ -85,6 +85,7 @@ export const th = {
     moduleName: 'SmartFishFlow',
     manual:     'คู่มือการใช้งาน',
     menu:       'เปิดเมนู',
+    signOut:    'ออกจากระบบ',
 
     // SRS 1.4 — app_role
     roles: {
