@@ -117,6 +117,11 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   await picker.getByRole('button', { name: 'ยืนยันจำนวนสั่ง' }).click();
   await expect(picker).toBeHidden();
   await expect(sales.getByText(/จะสร้างพร้อม 1 รายการ รวม 12.000 กก./)).toBeVisible();
+  // The form lists each picked line with its processing method before creating.
+  const picked = sales.getByRole('list', { name: 'รายการที่จะสร้าง' });
+  await expect(picked.getByRole('listitem')).toHaveCount(1);
+  await expect(picked).toContainText(lotNo);
+  await expect(picked).toContainText('รูปแบบการแปรรูป: แล่ฟิเล่ (Fillet)');
 
   // Creating the order now brings the line with it — no second step.
   await sales.getByRole('button', { name: 'สร้างใบสั่งขาย + 1 รายการ' }).click();
