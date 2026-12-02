@@ -130,8 +130,9 @@ defaults must match `DEFAULT_ROLE_PERMISSIONS` (a Vitest checks).
 `user_profiles` writes are limited per command and column (v36, guard trigger).
 Never re-run v9 or v25 after it. A new `SECURITY DEFINER` function that writes
 `user_profiles` bypasses both, so it must check its caller itself.
-Applied on the `inventory` project (`abhrghwszegwgkparkgb`): through v39, and v41 (not v40).
+Applied on the `inventory` project (`abhrghwszegwgkparkgb`): through v39, and v41, v43, v44 (not v40, v42).
 Never re-run v10, v15, v17 or v24 after v37. Re-run v39 after any re-run of v37. Re-run v38 after any re-run of v12, v13, v33, v35 or v36.
+Never re-run v8 or v20 after v43 (they restore the old `fn_auto_expire_date`), nor v15, v37 or v39 after v44 (their `clear_all_data` needs the old `system_config` key). If one is re-run anyway, re-run v43 or v44 after it. `system_config` is keyed by `(company_id, key)` since v44: every upsert on it uses that conflict target.
 `supabase/tests/fish/run.sh` builds that throwaway cluster and runs the
 Fish MRP database tests; extend it in each phase. `npm test` runs Vitest;
 `npm run test:e2e` runs the Playwright golden path against a throwaway local
