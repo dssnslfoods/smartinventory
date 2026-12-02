@@ -1648,5 +1648,5 @@ change.
 - Open: a receipt's `trans_num` is the company's highest plus one, so it could meet a
   SAP number imported later
 
-Tests: `supabase/tests/inventory/run.sh`, 4248 passed with v37 after v36 and v38,
-5138 passed with it before them. Fish 601; 54 Vitest; 19 Playwright.
+Tests: `supabase/tests/inventory/run.sh`, 4828 passed with v37 after v36 and v38,
+5718 passed with it before them. Fish 601; 157 Vitest; 34 Playwright.
