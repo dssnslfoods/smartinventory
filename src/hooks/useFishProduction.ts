@@ -116,19 +116,25 @@ export function useProductionRows(poId?: string) {
 }
 
 /**
- * v51 — the processing method per production line, as a map po_line_id →
- * name. A separate view because production cannot read sales_order_lines.
+ * v52 — the processing split of a production order's sales order (method and
+ * kg). A separate view because production cannot read the sales order.
  */
-export function useProductionProcessing() {
+export function useProductionOrderProcessing(poId: string | undefined) {
   return useQuery({
-    queryKey: [...KEY, 'processing'],
+    queryKey: [...KEY, 'processing', poId],
+    enabled: !!poId,
     queryFn: async () => {
-      const data = await fetchAllRows<{ po_line_id: string; processing_name: string }>((from, to) => supabase
-        .from('v_production_processing')
-        .select('po_line_id, processing_name')
-        .order('po_line_id')
-        .range(from, to));
-      return new Map(data.map(r => [r.po_line_id, r.processing_name]));
+      const { data, error } = await supabase
+        .from('v_production_order_processing')
+        .select('processing_code, processing_name, qty_kg, sort_order')
+        .eq('po_id', poId!)
+        .order('sort_order');
+      if (error) throw error;
+      return (data ?? []).map(r => ({
+        code: r.processing_code as string,
+        name: r.processing_name as string,
+        qty_kg: Number(r.qty_kg),
+      }));
     },
   });
 }

@@ -10,8 +10,6 @@ export type PickOption = { a: AllocationRow; free: number };
 export type PickState = {
   picked: Record<string, boolean>;
   qty:    Record<string, string>;
-  /** v51 — processing method id per option; missing or '' means none. */
-  proc?:  Record<string, string>;
 };
 
 /** Lot, then booking number — a stable order the user can scan. */
@@ -38,7 +36,6 @@ export function syncPicks(state: PickState, options: PickOption[]): PickState {
   return {
     picked: Object.fromEntries(options.map(o => [o.a.id, state.picked[o.a.id] ?? fresh.picked[o.a.id]])),
     qty:    Object.fromEntries(options.map(o => [o.a.id, state.qty[o.a.id] ?? fresh.qty[o.a.id]])),
-    proc:   Object.fromEntries(options.map(o => [o.a.id, state.proc?.[o.a.id] ?? ''])),
   };
 }
 
@@ -53,7 +50,7 @@ export type PickTotals = {
   /** Ticked options, in list order. */
   chosen: PickOption[];
   /** Ticked options whose typed quantity is valid. */
-  lines:  { a: AllocationRow; qty: number; proc: string | null }[];
+  lines:  { a: AllocationRow; qty: number }[];
   allOk:  boolean;
   kg:     number;
   amount: number;
@@ -64,9 +61,7 @@ export type PickTotals = {
 export function pickTotals(options: PickOption[], state: PickState): PickTotals {
   const chosen = options.filter(o => state.picked[o.a.id]);
   const valid = chosen.filter(o => qtyOk(o, state));
-  const lines = valid.map(o => ({
-    a: o.a, qty: Number((state.qty[o.a.id] ?? '').trim()), proc: state.proc?.[o.a.id] || null,
-  }));
+  const lines = valid.map(o => ({ a: o.a, qty: Number((state.qty[o.a.id] ?? '').trim()) }));
   const kg = lines.reduce((n, l) => n + l.qty, 0);
   const amount = lines.reduce((n, l) => n + l.qty * (l.a.approved_price_per_kg ?? 0), 0);
   return {

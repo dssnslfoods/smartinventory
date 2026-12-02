@@ -10,4 +10,6 @@ FROM pg_proc WHERE proconfig::text = '{"search_path=public, pg_temp"}'
                       -- v50 rewrote fn_set_lot_price the same way.
                       'fn_set_lot_price',
                       -- v51 adds these with the same rule.
-                      'fn_set_so_line_processing', 'fn_production_processing_rows', 'fn_add_so_line_processed');
+                      'fn_set_so_line_processing', 'fn_production_processing_rows', 'fn_add_so_line_processed',
+                      -- v52 adds these with the same rule.
+                      'fn_set_so_processing', 'fn_trg_so_processing_fits', 'fn_production_order_processing_rows');
