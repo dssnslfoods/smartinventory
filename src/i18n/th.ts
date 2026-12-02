@@ -619,6 +619,8 @@ export const th = {
       flowModalPickQty: 'ยืนยันจำนวนสั่ง',
       flowPicked:     (n: number, kg: string, avg: string) => `จะสร้างพร้อม ${n} รายการ รวม ${kg} กก. ราคาขายเฉลี่ย ${avg} บาท/กก.`,
       flowEditPicks:  'แก้จำนวนสั่ง',
+      flowSteps:      ['เลือกลูกค้า', 'ดูสิทธิการจอง', 'ติ๊กสิทธิ ใส่จำนวน และเลือกรูปแบบการแปรรูป', 'สร้างใบสั่งขาย'],
+      flowLinesHead:  'รายการที่จะสร้าง',
       createWithLines:(n: number) => `สร้างใบสั่งขาย + ${n} รายการ`,
       linesPartial:   (soNo: string, alloc: string, msg: string) =>
         `สร้างใบ ${soNo} เป็นร่างแล้ว แต่เพิ่มรายการ ${alloc} ไม่สำเร็จ: ${msg} — เปิดใบแล้วเพิ่มรายการที่เหลือได้`,

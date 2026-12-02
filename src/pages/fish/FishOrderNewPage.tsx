@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Handshake, Info, Loader2, Pencil } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Handshake, Info, Loader2, Pencil, Scissors } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useFishRole, useFishCustomers, useProcessingMethods, type ProcessingMethod } from '@/hooks/useFishQuery';
 import {
@@ -43,6 +43,7 @@ export function FishOrderNewPage() {
   const myId = useAuthStore(st => st.profile?.id ?? null);
   const { data: allMethods = [] } = useProcessingMethods();
   const methods = useMemo(() => allMethods.filter(m => m.is_active), [allMethods]);
+  const methodName = useMemo(() => new Map(allMethods.map(m => [m.id, m.name_th])), [allMethods]);
 
   const [customerId, setCustomerId] = useState('');
   const [salesId, setSalesId] = useState('');
@@ -143,6 +144,21 @@ export function FishOrderNewPage() {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>{O.flowTitle}</p>
           <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>{O.flowBody}</p>
+          {/* v51 — the processing method is chosen per line inside the popup, so say where. */}
+          <ol className="mt-2 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs" aria-label={O.flowTitle}>
+            {O.flowSteps.map((step, i) => (
+              <li key={step} className="inline-flex items-center gap-1.5" style={{ color: 'var(--text)' }}>
+                {i > 0 && <ArrowRight size={11} aria-hidden style={{ color: 'var(--text-muted)' }} />}
+                <span
+                  className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-semibold text-white"
+                  style={{ backgroundColor: '#0891b2' }}
+                >
+                  {i + 1}
+                </span>
+                {step}
+              </li>
+            ))}
+          </ol>
           <p className="text-xs mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
             <Handshake size={12} className="shrink-0" style={{ color: 'var(--text-muted)' }} />
             {!ownerId ? (
@@ -179,6 +195,23 @@ export function FishOrderNewPage() {
                 <Pencil size={11} />{O.flowEditPicks}
               </button>
             </div>
+          )}
+          {totals.lines.length > 0 && (
+            <ul className="mt-2 divide-y rounded-lg border text-xs" aria-label={O.flowLinesHead}
+                style={{ borderColor: 'var(--border)' }}>
+              {totals.lines.map(l => (
+                <li key={l.a.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2"
+                    style={{ borderColor: 'var(--border)' }}>
+                  <span className="font-mono" style={{ color: 'var(--text)' }}>{l.a.allocation_no}</span>
+                  <span style={{ color: 'var(--text-muted)' }}>{l.a.lot_no}</span>
+                  <span className="tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(l.qty)} {th.fish.pool.unitKg}</span>
+                  <span className="ml-auto inline-flex items-center gap-1" style={{ color: l.proc ? 'var(--text)' : 'var(--text-muted)' }}>
+                    <Scissors size={11} aria-hidden />
+                    {O.processing}: {(l.proc && methodName.get(l.proc)) ?? O.processingNone}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
         </div>
       </div>
