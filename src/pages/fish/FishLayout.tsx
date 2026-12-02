@@ -12,6 +12,7 @@ import {
   LogOut,
   ChevronDown,
   Dot,
+  Scissors,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useFishNotifications, useFishRole } from '@/hooks/useFishQuery';
@@ -40,6 +41,7 @@ const ALL_ROLES: readonly FishRole[] =
 const masterNav: FishNavItem[] = [
   { path: '/fish/master/species',   label: th.fish.species,   icon: Fish,     viewers: ['admin'] },
   { path: '/fish/master/customers', label: th.fish.customers, icon: Users,    viewers: ['sales', 'admin'] },
+  { path: '/fish/master/processing', label: th.fish.processingMethods, icon: Scissors, viewers: ['admin'] },
   { path: '/fish/settings',         label: th.fish.settings,  icon: Settings, viewers: ['admin'] },
   { path: '/fish/audit',            label: 'Audit Log',       icon: Shield,   viewers: ['admin'] },
 ];

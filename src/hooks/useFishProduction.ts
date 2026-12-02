@@ -115,6 +115,24 @@ export function useProductionRows(poId?: string) {
   });
 }
 
+/**
+ * v51 — the processing method per production line, as a map po_line_id →
+ * name. A separate view because production cannot read sales_order_lines.
+ */
+export function useProductionProcessing() {
+  return useQuery({
+    queryKey: [...KEY, 'processing'],
+    queryFn: async () => {
+      const data = await fetchAllRows<{ po_line_id: string; processing_name: string }>((from, to) => supabase
+        .from('v_production_processing')
+        .select('po_line_id, processing_name')
+        .order('po_line_id')
+        .range(from, to));
+      return new Map(data.map(r => [r.po_line_id, r.processing_name]));
+    },
+  });
+}
+
 export function useProductionOrders(poId?: string) {
   const q = useProductionRows(poId);
   const orders = useMemo(() => groupProduction(q.data ?? []), [q.data]);

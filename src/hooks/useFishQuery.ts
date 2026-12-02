@@ -111,6 +111,49 @@ export function useSaveSpecies() {
   });
 }
 
+// ── Processing methods (v51) ──────────────────────────────────────────────────
+
+/** v51 — how a line is to be cut (รูปแบบการแปรรูป); admin keeps the list. */
+export interface ProcessingMethod {
+  id:         string;
+  company_id: string;
+  code:       string;
+  name_th:    string;
+  sort_order: number;
+  is_active:  boolean;
+}
+
+export function useProcessingMethods() {
+  return useQuery({
+    queryKey: ['fish', 'processing-methods'],
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('fish_processing_methods')
+        .select('id, company_id, code, name_th, sort_order, is_active')
+        .order('sort_order')
+        .order('code');
+      if (error) throw error;
+      return (data ?? []) as ProcessingMethod[];
+    },
+  });
+}
+
+export function useSaveProcessingMethod() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (input: Omit<ProcessingMethod, 'id' | 'company_id'> & { id?: string }) => {
+      const row = { code: input.code, name_th: input.name_th, sort_order: input.sort_order, is_active: input.is_active };
+      // company_id comes from the column default (get_my_company_id), the
+      // same value the write policy checks.
+      const { error } = input.id
+        ? await supabase.from('fish_processing_methods').update(row).eq('id', input.id)
+        : await supabase.from('fish_processing_methods').insert(row);
+      if (error) throw error;
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['fish', 'processing-methods'] }); },
+  });
+}
+
 // ── Customers ─────────────────────────────────────────────────────────────────
 
 export function useFishCustomers() {

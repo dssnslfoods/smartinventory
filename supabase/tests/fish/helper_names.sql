@@ -8,4 +8,6 @@ FROM pg_proc WHERE proconfig::text = '{"search_path=public, pg_temp"}'
                       -- v49 rewrote fn_allocate and set the search_path with it.
                       'fn_allocate',
                       -- v50 rewrote fn_set_lot_price the same way.
-                      'fn_set_lot_price');
+                      'fn_set_lot_price',
+                      -- v51 adds these with the same rule.
+                      'fn_set_so_line_processing', 'fn_production_processing_rows');

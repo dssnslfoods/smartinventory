@@ -173,7 +173,7 @@
 |---|---|---|
 | FR-0.1 | Login ด้วย Supabase Auth (email + password) และตาราง `profiles` (ชื่อ, role, is_active) | ผู้ใช้ที่ `is_active=false` หรือยังไม่มี role เข้าใช้งานข้อมูลไม่ได้ (ทุก policy ตรวจ `is_active`) |
 | FR-0.2 | Trigger `handle_new_user` สร้าง `profiles` เมื่อมีผู้ใช้ใหม่ใน `auth.users` (role = null, is_active = false) | admin เห็นผู้ใช้รอเปิดใช้งาน และกำหนด role ผ่าน `fn_set_user_role` ได้ (ไม่ต้องใช้ service_role) |
-| FR-0.3 | Master data: `fish_species`, `customers`, `app_settings` | admin จัดการ species/settings; sales และ admin จัดการ customers |
+| FR-0.3 | Master data: `fish_species`, `customers`, `app_settings`, `fish_processing_methods` (v51) | admin จัดการ species/settings/รูปแบบการแปรรูป; sales และ admin จัดการ customers |
 | FR-0.4 | Audit log ทุกตารางธุรกรรม | แก้สถานะแล้วมีแถวใน `audit_log` ครบ old/new/user/เวลา; ตารางนี้อ่านได้เฉพาะ admin |
 | FR-0.5 | การแจ้งเตือนในระบบ (`notifications` + Realtime) | เหตุการณ์ในตาราง 5.8 สร้างแถวแจ้งเตือนถึงผู้เกี่ยวข้อง และหน้าจอแสดงตัวเลขที่ยังไม่อ่านแบบ real-time |
 | FR-0.6 | ข้อผิดพลาดจาก RPC ใช้รหัสมาตรฐาน (หัวข้อ 6.6) | UI แปลงรหัสเป็นข้อความไทยจาก `th.ts` ไม่แสดงข้อความดิบจากฐานข้อมูล |
@@ -219,6 +219,7 @@
 | FR-4.3 | 4.3 | ยืนยัน SO | `fn_confirm_so` ตรวจว่ามีอย่างน้อย 1 รายการและทุกรายการถูกต้อง; คำนวณยอดรวม (`Σ qty × price`); สถานะ `CONFIRMED`; สร้างใบสั่งผลิตใน transaction เดียวกัน (FR-5.1); ยืนยันซ้ำ → `E_ALREADY_PROCESSED` |
 | FR-4.4 | 4.0 | ยกเลิก SO | `fn_cancel_so` ตาม BR-11 ต้องระบุเหตุผล; ใบสั่งผลิตที่ `PLANNED` เป็น `CANCELLED` |
 | FR-4.5 | 4.0 | รายการ SO: ค้นหา/กรอง (สถานะ, ลูกค้า, วันที่) | sales เห็นเฉพาะของตน; ho_sales/executive/admin เห็นทั้งหมด |
+| FR-4.6 | 4.2 | ระบุรูปแบบการแปรรูปของแต่ละรายการ (ไม่บังคับ) เลือกจาก master `fish_processing_methods` ที่ admin ดูแล [v51, ตกลง 2026-12-02] | `fn_set_so_line_processing(line, method)` ใช้ได้เฉพาะเจ้าของ SO หรือ admin และ SO ที่ `DRAFT`; method ต้องเป็นของบริษัทเดียวกันและเปิดใช้งาน มิฉะนั้น `E_NOT_FOUND`; method = null คือไม่ระบุ; ฝ่ายผลิตเห็นรูปแบบในใบสั่งผลิตผ่าน `v_production_processing` |
 
 ### 5.5 โมดูล 5.0 ผลิต (ตาม SO)
 
@@ -330,7 +331,9 @@ sales_orders(so_no text unique, customer_id fk, sales_user_id uuid, order_date d
   total_amount numeric(14,2) default 0, note text, confirmed_at timestamptz null, cancel_reason text null)
 sales_order_lines(so_id fk, line_no int, allocation_id fk unique, lot_id fk, species_id fk,
   qty_kg numeric(12,3), price_per_kg numeric(12,2),
-  line_amount numeric(14,2) generated always as (qty_kg*price_per_kg) stored)
+  line_amount numeric(14,2) generated always as (qty_kg*price_per_kg) stored,
+  processing_method_id fk null)                       -- v51
+fish_processing_methods(code text, name_th text, sort_order int, is_active boolean)  -- v51, unique (company_id, code)
 
 -- D6
 production_orders(po_no text unique, so_id fk unique, status prod_status default 'PLANNED',

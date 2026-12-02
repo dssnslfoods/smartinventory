@@ -3,6 +3,7 @@ import { Check } from 'lucide-react';
 import { fmtBaht, fmtKg } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { ACCENT } from './fishUiShared';
+import type { ProcessingMethod } from '@/hooks/useFishQuery';
 import { qtyOk, type PickOption, type PickState, type PickTotals } from './allocationPicks';
 
 // FR-4.2 / BR-07 — one list of CONFIRMED allocations with a tick box and the
@@ -16,17 +17,21 @@ const KG = th.fish.pool.unitKg;
  * The list itself. `heading` labels the group (the customer whose bookings
  * these are); `busy` locks every control while a write is in flight.
  */
-export function AllocationPicker({ options, state, onChange, heading, busy }: {
+export function AllocationPicker({ options, state, onChange, heading, busy, methods }: {
   options:  PickOption[];
   state:    PickState;
   onChange: (next: PickState) => void;
   heading?: string;
   busy?:    boolean;
+  /** v51 — active processing methods; when given, a ticked line picks one. */
+  methods?: ProcessingMethod[];
 }) {
   const setPicked = (id: string, on: boolean) =>
     onChange({ ...state, picked: { ...state.picked, [id]: on } });
   const setQty = (id: string, text: string) =>
     onChange({ ...state, qty: { ...state.qty, [id]: text } });
+  const setProc = (id: string, methodId: string) =>
+    onChange({ ...state, proc: { ...state.proc, [id]: methodId } });
 
   return (
     <div className="space-y-2">
@@ -126,6 +131,24 @@ export function AllocationPicker({ options, state, onChange, heading, busy }: {
                 </span>
               </span>
             </div>
+            {on && methods && methods.length > 0 && (
+              // Clicks here must not reach the card's <label>, or picking a
+              // method would untick the line.
+              <span className="mt-2.5 flex flex-wrap items-center gap-2 pl-8" onClick={e => e.stopPropagation()}>
+                <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{O.processing}</span>
+                <select
+                  value={state.proc?.[a.id] ?? ''}
+                  disabled={busy}
+                  onChange={e => setProc(a.id, e.target.value)}
+                  aria-label={`${O.processing} ${a.allocation_no}`}
+                  className="min-w-[12rem] flex-1 sm:flex-none rounded-lg border px-2.5 py-1.5 text-sm outline-none focus:ring-2 focus:ring-cyan-500/30"
+                  style={{ backgroundColor: 'var(--bg)', borderColor: 'var(--border)', color: 'var(--text)' }}
+                >
+                  <option value="">{O.processingNone}</option>
+                  {methods.map(m => <option key={m.id} value={m.id}>{m.name_th}</option>)}
+                </select>
+              </span>
+            )}
             {back > 0 && (
               <p className="mt-2 pl-8 text-[11px] text-amber-600 dark:text-amber-400">{O.autoRelease(fmtKg(back))}</p>
             )}
