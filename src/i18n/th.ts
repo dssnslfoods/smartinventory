@@ -615,7 +615,8 @@ export const th = {
       // Totals under the picker: how much is picked, at what average price
       pickCount:      (n: number) => `เลือกแล้ว ${n} รายการ`,
       avgPrice:       'ราคาขายเฉลี่ย/กก.',
-      sumAmount:      'ยอดรวม',
+      sumKg:          'น้ำหนักรวม',
+      sumAmount:      'ยอดรวม (บาท)',
       noPrice:        'ยังไม่มีราคาอนุมัติ',
       priceChanged:   (now: string) => `ราคาปัจจุบัน ${now} — จะใช้ราคานี้เมื่อยืนยัน`,
       removeLine:     'ลบรายการ',
