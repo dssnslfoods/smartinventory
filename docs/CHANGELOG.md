@@ -1,5 +1,19 @@
 # Changelog
 
+## Sales orders: allocations open in a popup, confirm without leaving — 2026-12-02
+
+UI only.
+
+- The "ดูสิทธิการจอง" link on `/fish/orders/new` was a navigation away from a
+  half-filled form. It now opens a popup listing the owner's allocations:
+  those already confirmed, and those still waiting for the sales user, which
+  can be confirmed in place through `fn_confirm_allocation` (FR-3.3). The form
+  keeps everything typed, and the count on the page updates.
+- The full `/fish/allocations` page is still one click away from the popup.
+- `e2e/so-allocation-popup.spec.ts` drives it end to end: ho_sales allocates,
+  sales confirms from the popup without visiting the allocations page, and the
+  note typed before opening it is still there afterwards.
+
 ## Sales orders: say that a line needs a confirmed allocation — 2026-12-02
 
 UI only.

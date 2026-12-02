@@ -1,14 +1,20 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Handshake, Info } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Handshake, Info, Loader2 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useFishRole, useFishCustomers } from '@/hooks/useFishQuery';
-import { effectiveStatus, useAllocations, useUserDirectory } from '@/hooks/useFishAllocations';
+import {
+  effectiveStatus,
+  useAllocations,
+  useConfirmAllocation,
+  useUserDirectory,
+  type AllocationRow,
+} from '@/hooks/useFishAllocations';
 import { useCreateSo, useSoLines } from '@/hooks/useFishOrders';
 import { errorMessage } from '@/lib/errors';
-import { fmtKg, todayBangkok } from '@/lib/fishFormat';
+import { fmtBaht, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { Field, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { Field, Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // FR-4.1 — create a DRAFT SO, then add lines on its page. admin creates on
@@ -33,6 +39,7 @@ export function FishOrderNewPage() {
   const [address, setAddress] = useState('');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [showAllocations, setShowAllocations] = useState(false);
 
   const active = customers.filter(c => c.is_active);
   const chosen = active.find(c => c.id === customerId);
@@ -50,6 +57,15 @@ export function FishOrderNewPage() {
       && !lines.some(l => l.allocation_id === a.id));
   }, [allocations, lines, ownerId]);
   const readyKg = ready.reduce((n, a) => n + (a.qty_kg - a.issued_kg), 0);
+
+  // Allocations the owner has not confirmed yet: the popup lets them confirm
+  // without leaving the form (FR-3.3), which is the whole point of showing
+  // this here rather than sending them to /fish/allocations.
+  const waiting = useMemo(() => {
+    if (!ownerId) return [];
+    return allocations.filter(a =>
+      a.sales_user_id === ownerId && effectiveStatus(a) === 'ALLOCATED');
+  }, [allocations, ownerId]);
 
   const submit = async () => {
     if (!customerId || !delivery || (isAdmin && !salesId)) { setError(O.required); return; }
@@ -87,9 +103,15 @@ export function FishOrderNewPage() {
             ) : (
               <span className="text-amber-600 dark:text-amber-500">{O.flowNone}</span>
             )}
-            <Link to="/fish/allocations" className="inline-flex items-center gap-1 hover:underline" style={{ color: '#0891b2' }}>
+            {/* A popup, not a link: the user keeps the half-filled form. */}
+            <button
+              type="button"
+              onClick={() => setShowAllocations(true)}
+              className="inline-flex items-center gap-1 hover:underline"
+              style={{ color: '#0891b2' }}
+            >
               {O.flowLink}<ArrowRight size={11} />
-            </Link>
+            </button>
           </p>
         </div>
       </div>
@@ -125,7 +147,109 @@ export function FishOrderNewPage() {
           <PrimaryButton onClick={submit} busy={create.isPending}>{O.newOrder}</PrimaryButton>
         </div>
       </div>
+
+      {showAllocations && (
+        <AllocationsDialog ready={ready} waiting={waiting} onClose={() => setShowAllocations(false)} />
+      )}
     </div>
+  );
+}
+
+/** FR-3.3 / BR-07 — the owner's allocations, with confirm in place. */
+function AllocationsDialog({ ready, waiting, onClose }: {
+  ready:   AllocationRow[];
+  waiting: AllocationRow[];
+  onClose: () => void;
+}) {
+  const confirm = useConfirmAllocation();
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const take = async (id: string) => {
+    setError(null);
+    setBusyId(id);
+    try { await confirm.mutateAsync(id); }
+    catch (e) { setError(errorMessage(e)); }
+    finally { setBusyId(null); }
+  };
+
+  return (
+    <Modal
+      title={O.flowModalTitle}
+      onClose={onClose}
+      width="max-w-xl"
+      footer={<>
+        <Link
+          to="/fish/allocations"
+          className="text-xs self-center mr-auto hover:underline"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          {O.flowModalFull}
+        </Link>
+        <SecondaryButton onClick={onClose}>{th.common.close}</SecondaryButton>
+      </>}
+    >
+      {ready.length === 0 && waiting.length === 0 ? (
+        <p className="text-sm py-2" style={{ color: 'var(--text-muted)' }}>{O.flowModalEmpty}</p>
+      ) : (
+        <>
+          {waiting.length > 0 && (
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                {O.flowModalWait}
+              </p>
+              <div className="divide-y rounded-lg border" style={{ borderColor: 'var(--border)' }}>
+                {waiting.map(a => (
+                  <div key={a.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                    <AllocationLabel a={a} />
+                    <PrimaryButton onClick={() => take(a.id)} busy={busyId === a.id}>
+                      {th.fish.allocations.actConfirm}
+                    </PrimaryButton>
+                  </div>
+                ))}
+              </div>
+              <p className="text-[11px] mt-1.5" style={{ color: 'var(--text-muted)' }}>{O.flowModalNote}</p>
+            </div>
+          )}
+
+          {ready.length > 0 && (
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-wide mb-1.5" style={{ color: 'var(--text-muted)' }}>
+                {O.flowModalReady}
+              </p>
+              <div className="divide-y rounded-lg border" style={{ borderColor: 'var(--border)' }}>
+                {ready.map(a => (
+                  <div key={a.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
+                    <AllocationLabel a={a} />
+                    <Check size={16} className="shrink-0 text-emerald-500" />
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </>
+      )}
+      {confirm.isPending && busyId === null && <Loader2 size={14} className="animate-spin" />}
+      {error && <p className="text-xs text-red-500">{error}</p>}
+    </Modal>
+  );
+}
+
+function AllocationLabel({ a }: { a: AllocationRow }) {
+  return (
+    <span className="min-w-0">
+      <span className="block text-sm font-medium truncate" style={{ color: 'var(--text)' }}>
+        {a.species} · {a.lot_no}
+      </span>
+      <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>
+        <span className="font-mono">{a.allocation_no}</span>
+        {' · '}
+        <span className="tabular-nums">{fmtKg(a.qty_kg - a.issued_kg)} {th.fish.pool.unitKg}</span>
+        {a.approved_price_per_kg !== null && (
+          <>{' · '}<span className="tabular-nums">{fmtBaht(a.approved_price_per_kg)}/{th.fish.pool.unitKg}</span></>
+        )}
+      </span>
+    </span>
   );
 }
 
