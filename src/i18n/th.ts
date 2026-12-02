@@ -373,7 +373,7 @@ export const th = {
       rejectReason:    'เหตุผลที่ปฏิเสธ',
       setTitle:        'กำหนดราคาขายโดยตรง',
       setBody:         'ราคามีผลทันที คำขอที่รออนุมัติและราคาเดิมของล็อตนี้จะถูกแทนที่ และแจ้งฝ่ายจัดซื้อกับ HO Sales',
-      setReason:       'เหตุผล',
+      setReason:       'เหตุผล (ไม่บังคับ)',
       priceNonNeg:     'ราคาต้องไม่ติดลบ',
       priceRequired:   'กรุณาระบุราคา',
       historyTitle:    'ประวัติราคา',
