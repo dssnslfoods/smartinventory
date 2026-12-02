@@ -114,6 +114,47 @@ phase that unlocks them. Unlock an entry in the same PR as its phase.
 - Update `docs/CHANGELOG.md`.
 - Stop and ask when the SRS is ambiguous or contradictory — do not guess.
 
+## Release flow
+
+Agreed with the project owner 2026-12-02. The owner's standing authorization:
+work they asked for goes all the way out in one round, without stopping to ask
+at each step. The order is fixed.
+
+1. Make the change.
+2. **Run every gate**: `npx tsc --noEmit`, `npx eslint <files touched>`,
+   `npm run build`, `npm test` (Vitest), `npm run test:e2e` (Playwright), and
+   `supabase/tests/*/run.sh` when the change touches the database. Any red gate
+   stops the round — report, do not merge, do not deploy.
+3. Commit (say what changed and why), push, open a PR.
+4. **Wait for the Codex review on the PR** (1–2 minutes) and fix the findings
+   that are real bugs before merging. On PR #19 it caught three.
+5. Merge into `main`.
+6. **Deploy from a clean `main`, never from the working tree.** The owner often
+   has unrelated work in progress in this checkout, and `firebase deploy` ships
+   whatever `npm run build` just produced. When `git status` is not clean,
+   `git worktree add --detach <tmp> main`, symlink `node_modules`, copy `.env`,
+   build and deploy there, then remove the worktree. Verify afterwards: the
+   `/assets/index-*.js` the site serves matches the build, HTTP 200, no console
+   error.
+7. Delete the branch, remote and local.
+8. Report: PR number, commit on `main`, deployed URL, anything left.
+
+Merging before deploying is what keeps `main` equal to production, so a
+rollback (Firebase Console → Hosting → release history) has a known commit
+behind it.
+
+This repo has no CI: the local gates in step 2 are the only ones.
+
+**Outside this authorization — ask first:** anything touching migrations, RLS
+or permissions; running a migration (always the owner's own hand in the
+Supabase SQL Editor); deleting an unmerged branch; force-push; remote, config
+or permission changes; and work Claude proposed that the owner has not asked
+for.
+
+**Never `git stash` the owner's working tree** to get a clean checkout — use a
+worktree. Commit with explicit paths (`git add <path>`), never `git add -A`, so
+work in progress that is not yours stays out of the commit.
+
 ## Running migrations
 
 Migrations are applied by hand in the Supabase SQL Editor, in order. They are
