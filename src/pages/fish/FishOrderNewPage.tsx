@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Check, Handshake, Info, Loader2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Handshake, Info, Loader2, Pencil } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useFishRole, useFishCustomers } from '@/hooks/useFishQuery';
 import {
@@ -11,15 +11,22 @@ import {
   useUserDirectory,
   type AllocationRow,
 } from '@/hooks/useFishAllocations';
-import { useCreateSo } from '@/hooks/useFishOrders';
+import { useAddSoLine, useCreateSo } from '@/hooks/useFishOrders';
 import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { Field, Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { AllocationPicker, PickSummary } from '@/components/fish/AllocationPicker';
+import {
+  pickTotals, sortOptions, syncPicks, type PickOption, type PickState,
+} from '@/components/fish/allocationPicks';
 
-// FR-4.1 — create a DRAFT SO, then add lines on its page. admin creates on
-// behalf of a sales user, who becomes the owner (migration_v30 decision 3).
+// FR-4.1 — create the SO and, with it, the lines the user picked from the
+// owner's CONFIRMED allocations: the popup takes a tick and a quantity per
+// booking (migration_v45 allows part of one), and the form then creates the
+// DRAFT and adds those lines in one go. admin creates on behalf of a sales
+// user, who becomes the owner (migration_v30 decision 3).
 
 const O = th.fish.orders;
 
@@ -28,6 +35,7 @@ export function FishOrderNewPage() {
   const role = useFishRole();
   const isAdmin = role === 'admin';
   const create = useCreateSo();
+  const addLine = useAddSoLine();
   const { data: customers = [] } = useFishCustomers();
   const { data: directory = [] } = useUserDirectory(isAdmin);
   const { data: allocations = [] } = useAllocations();
@@ -41,14 +49,20 @@ export function FishOrderNewPage() {
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [showAllocations, setShowAllocations] = useState(false);
+  // Scoped to the owner and customer whose bookings they are: another
+  // customer's are out of reach (v48), so changing either drops the picks
+  // without an effect having to reset them.
+  const [picks, setPicks] = useState<PickState & { scope: string }>({ scope: '', picked: {}, qty: {} });
+  // Set when the SO was created but a line could not be added: the draft is
+  // real, so the user is sent to it rather than left with a lost order.
+  const [created, setCreated] = useState<{ id: string; so_no: string } | null>(null);
 
   const active = customers.filter(c => c.is_active);
   const chosen = active.find(c => c.id === customerId);
 
   // BR-07: a line may only come from the owner's CONFIRMED allocation that
   // still has fish free (migration_v45: not issued, not on an open SO) and
-  // that was booked for this order's customer (migration_v48). Same filter as
-  // the add-line dialog, so the number shown here is what step 2 will offer.
+  // that was booked for this order's customer (migration_v48).
   const ownerId = isAdmin ? (salesId || null) : myId;
   const ready = useMemo(() => {
     if (!ownerId || !customerId) return [];
@@ -61,6 +75,17 @@ export function FishOrderNewPage() {
   const freeKg = (a: AllocationRow) => free?.get(a.id)?.free_kg ?? 0;
   const readyKg = ready.reduce((n, a) => n + freeKg(a), 0);
 
+  const options: PickOption[] = useMemo(
+    () => sortOptions(ready.map(a => ({ a, free: free?.get(a.id)?.free_kg ?? 0 }))),
+    [ready, free],
+  );
+  const scope = `${ownerId ?? ''}|${customerId}`;
+  const inScope: PickState = useMemo(
+    () => (picks.scope === scope ? picks : { picked: {}, qty: {} }),
+    [picks, scope],
+  );
+  const totals = useMemo(() => pickTotals(options, inScope), [options, inScope]);
+
   // Allocations the owner has not confirmed yet: the popup lets them confirm
   // without leaving the form (FR-3.3), which is the whole point of showing
   // this here rather than sending them to /fish/allocations.
@@ -72,15 +97,32 @@ export function FishOrderNewPage() {
       && effectiveStatus(a) === 'ALLOCATED');
   }, [allocations, free, ownerId, customerId]);
 
+  const busy = create.isPending || addLine.isPending;
+
   const submit = async () => {
     if (!customerId || !delivery || (isAdmin && !salesId)) { setError(O.required); return; }
+    // Re-checked against the quantities on offer right now: the free kg can
+    // have moved while the form was open.
+    if (totals.chosen.length > 0 && !totals.allOk) { setError(O.qtyOver); return; }
+    setError(null);
+    let so: { id: string; so_no: string };
     try {
-      const so = await create.mutateAsync({
+      so = await create.mutateAsync({
         customer_id: customerId, delivery_date: delivery, delivery_address: address.trim(),
         note: note.trim(), sales_user_id: isAdmin ? salesId : null,
       });
-      navigate(`/fish/orders/${so.id}`, { replace: true });
-    } catch (e) { setError(errorMessage(e)); }
+    } catch (e) { setError(errorMessage(e)); return; }
+
+    for (const line of totals.lines) {
+      try {
+        await addLine.mutateAsync({ so_id: so.id, allocation_id: line.a.id, qty_kg: line.qty });
+      } catch (e) {
+        setCreated({ id: so.id, so_no: so.so_no });
+        setError(O.linesPartial(so.so_no, line.a.allocation_no, errorMessage(e)));
+        return;
+      }
+    }
+    navigate(`/fish/orders/${so.id}`, { replace: true });
   };
 
   return (
@@ -90,13 +132,13 @@ export function FishOrderNewPage() {
       </Link>
       <h1 className="text-xl font-bold mb-4" style={{ color: 'var(--text)' }}>{O.newOrder}</h1>
 
-      {/* What this page does, and what step 2 will need (FR-4.1 / BR-07) */}
+      {/* What this page does, and what the lines will need (FR-4.1 / BR-07) */}
       <div
         className="rounded-xl border p-4 mb-4 flex gap-3"
         style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
       >
         <Info size={16} className="shrink-0 mt-0.5" style={{ color: '#0891b2' }} />
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>{O.flowTitle}</p>
           <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>{O.flowBody}</p>
           <p className="text-xs mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -121,6 +163,21 @@ export function FishOrderNewPage() {
               {O.flowLink}<ArrowRight size={11} />
             </button>
           </p>
+          {totals.lines.length > 0 && (
+            <div className="mt-2.5 flex flex-wrap items-center gap-2">
+              <span className="text-xs" style={{ color: 'var(--text)' }}>
+                {O.flowPicked(totals.lines.length, fmtKg(totals.kg), fmtBaht(totals.avg))}
+              </span>
+              <button
+                type="button"
+                onClick={() => setShowAllocations(true)}
+                className="inline-flex items-center gap-1 text-xs hover:underline"
+                style={{ color: '#0891b2' }}
+              >
+                <Pencil size={11} />{O.flowEditPicks}
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
@@ -149,19 +206,30 @@ export function FishOrderNewPage() {
         <Field label={O.note}>
           <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} className={inputCls} style={inputStyle} />
         </Field>
-        {error && <p className="text-xs text-red-500">{error}</p>}
+        {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
         <div className="flex justify-end gap-2 pt-1">
-          <SecondaryButton onClick={() => navigate('/fish/orders')}>{th.common.cancel}</SecondaryButton>
-          <PrimaryButton onClick={submit} busy={create.isPending}>{O.newOrder}</PrimaryButton>
+          {created ? (
+            <PrimaryButton onClick={() => navigate(`/fish/orders/${created.id}`, { replace: true })}>
+              {O.goToOrder(created.so_no)}
+            </PrimaryButton>
+          ) : (
+            <>
+              <SecondaryButton onClick={() => navigate('/fish/orders')}>{th.common.cancel}</SecondaryButton>
+              <PrimaryButton onClick={submit} busy={busy}>
+                {totals.lines.length > 0 ? O.createWithLines(totals.lines.length) : O.newOrder}
+              </PrimaryButton>
+            </>
+          )}
         </div>
       </div>
 
       {showAllocations && chosen && (
         <AllocationsDialog
           customerName={chosen.name}
-          ready={ready}
+          options={options}
+          picks={inScope}
           waiting={waiting}
-          freeKg={freeKg}
+          onConfirm={next => { setPicks({ ...next, scope }); setShowAllocations(false); }}
           onClose={() => setShowAllocations(false)}
         />
       )}
@@ -171,19 +239,30 @@ export function FishOrderNewPage() {
 
 /**
  * FR-3.3 / BR-07 — the allocations the owner holds for this order's customer,
- * with confirm in place. migration_v48: an order only reaches the bookings
- * made for its own customer, so this list is the customer's, not the user's.
+ * with confirm in place for the ones still waiting and, for the confirmed
+ * ones, a tick box and the quantity to sell. migration_v48: an order only
+ * reaches the bookings made for its own customer, so this list is the
+ * customer's, not the user's.
  */
-function AllocationsDialog({ customerName, ready, waiting, freeKg, onClose }: {
+function AllocationsDialog({ customerName, options, picks, waiting, onConfirm, onClose }: {
   customerName: string;
-  ready:   AllocationRow[];
-  waiting: AllocationRow[];
-  freeKg:  (a: AllocationRow) => number;
-  onClose: () => void;
+  options:   PickOption[];
+  picks:     PickState;
+  waiting:   AllocationRow[];
+  onConfirm: (next: PickState) => void;
+  onClose:   () => void;
 }) {
   const confirm = useConfirmAllocation();
   const [busyId, setBusyId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Edited in the dialog and handed to the form only on "confirm quantities",
+  // so closing the popup leaves what the form already had. Options that
+  // appeared since (a booking confirmed right here) come in ticked.
+  const [draft, setDraft] = useState<PickState>(picks);
+  // Derived, not stored: an untouched booking comes in ticked at all it has
+  // free, and one confirmed right here joins the list the same way.
+  const state = useMemo(() => syncPicks(draft, options), [draft, options]);
+  const totals = pickTotals(options, state);
 
   const take = async (id: string) => {
     setError(null);
@@ -191,6 +270,11 @@ function AllocationsDialog({ customerName, ready, waiting, freeKg, onClose }: {
     try { await confirm.mutateAsync(id); }
     catch (e) { setError(errorMessage(e)); }
     finally { setBusyId(null); }
+  };
+
+  const apply = () => {
+    if (totals.chosen.length > 0 && !totals.allOk) { setError(O.qtyOver); return; }
+    onConfirm(state);
   };
 
   return (
@@ -207,9 +291,12 @@ function AllocationsDialog({ customerName, ready, waiting, freeKg, onClose }: {
           {O.flowModalFull}
         </Link>
         <SecondaryButton onClick={onClose}>{th.common.close}</SecondaryButton>
+        {options.length > 0 && (
+          <PrimaryButton onClick={apply}>{O.flowModalPickQty}</PrimaryButton>
+        )}
       </>}
     >
-      {ready.length === 0 && waiting.length === 0 ? (
+      {options.length === 0 && waiting.length === 0 ? (
         <p className="text-sm py-2" style={{ color: 'var(--text-muted)' }}>{O.flowModalEmpty(customerName)}</p>
       ) : (
         <>
@@ -232,25 +319,20 @@ function AllocationsDialog({ customerName, ready, waiting, freeKg, onClose }: {
             </div>
           )}
 
-          {ready.length > 0 && (
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wide mb-1.5" style={{ color: 'var(--text-muted)' }}>
+          {options.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-[11px] font-semibold uppercase tracking-wide" style={{ color: 'var(--text-muted)' }}>
                 {O.flowModalReady}
               </p>
-              <div className="divide-y rounded-lg border" style={{ borderColor: 'var(--border)' }}>
-                {ready.map(a => (
-                  <div key={a.id} className="flex items-center justify-between gap-3 px-3 py-2.5">
-                    <AllocationLabel a={a} kg={freeKg(a)} />
-                    <Check size={16} className="shrink-0 text-emerald-500" />
-                  </div>
-                ))}
-              </div>
+              <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{O.flowModalPick}</p>
+              <AllocationPicker options={options} state={state} onChange={setDraft} />
+              <PickSummary totals={totals} />
             </div>
           )}
         </>
       )}
       {confirm.isPending && busyId === null && <Loader2 size={14} className="animate-spin" />}
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
     </Modal>
   );
 }
