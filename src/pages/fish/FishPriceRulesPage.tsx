@@ -10,7 +10,7 @@ import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtDate, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Modal, Field, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { DateField, Modal, Field, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
 import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // FR-2.2 — rule CRUD for ho_sales / executive / admin; purchase reads only
@@ -186,12 +186,8 @@ export function FishPriceRulesPage() {
             </Field>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            <Field label={R.validFrom}>
-              <input type="date" value={draft.valid_from} onChange={e => setDraft({ ...draft, valid_from: e.target.value })} className={inputCls} style={inputStyle} />
-            </Field>
-            <Field label={R.validTo}>
-              <input type="date" value={draft.valid_to} onChange={e => setDraft({ ...draft, valid_to: e.target.value })} className={inputCls} style={inputStyle} />
-            </Field>
+            <DateField label={R.validFrom} value={draft.valid_from} onChange={v => setDraft({ ...draft, valid_from: v })} />
+            <DateField label={R.validTo} value={draft.valid_to} onChange={v => setDraft({ ...draft, valid_to: v })} />
           </div>
           <label className="flex items-center gap-2 cursor-pointer">
             <input type="checkbox" checked={draft.is_active} onChange={e => setDraft({ ...draft, is_active: e.target.checked })} className="w-4 h-4 accent-cyan-600" />

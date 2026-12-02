@@ -1,4 +1,5 @@
-import { X, Loader2, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useId, useRef } from 'react';
+import { X, Loader2, CalendarDays, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
 import type { LotStatus } from '@/hooks/useFishLots';
@@ -7,11 +8,71 @@ import type { AllocStatus, DemandStatus } from '@/hooks/useFishAllocations';
 import type { SoStatus } from '@/hooks/useFishOrders';
 import type { ProdStatus } from '@/hooks/useFishProduction';
 import type { DeliveryStatus } from '@/hooks/useFishDeliveries';
-import { ACCENT, type SortDir } from './fishUiShared';
+import { ACCENT, inputCls, inputStyle, type SortDir } from './fishUiShared';
 
 // ── Shared building blocks for Fish MRP pages ────────────────────────────────
 // Same look as the P1 master pages (CSS variables, cyan accent), pulled out so
 // every phase's pages stay consistent.
+
+/**
+ * A labelled date input. Not built on Field: Safari opens the picker of a date
+ * input that sits inside a <label> and the label's own click closes it again,
+ * so the field could not be changed. The label points at the input with
+ * htmlFor instead, and a calendar button opens the picker in every browser.
+ */
+export function DateField({
+  label,
+  value,
+  onChange,
+  min,
+  max,
+  hint,
+}: {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  min?: string;
+  max?: string;
+  hint?: React.ReactNode;
+}) {
+  const id = useId();
+  const ref = useRef<HTMLInputElement>(null);
+  const open = () => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    try { el.showPicker?.(); } catch { /* not allowed here — focus is enough to type */ }
+  };
+  return (
+    <div>
+      <label htmlFor={id} className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>{label}</label>
+      <div className="relative">
+        <input
+          id={id}
+          ref={ref}
+          type="date"
+          value={value}
+          min={min}
+          max={max}
+          onChange={e => onChange(e.target.value)}
+          className={cn(inputCls, 'pr-10 [&::-webkit-calendar-picker-indicator]:hidden')}
+          style={inputStyle}
+        />
+        <button
+          type="button"
+          onClick={open}
+          aria-label={th.fish.openCalendar}
+          title={th.fish.openCalendar}
+          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg hover:bg-[var(--bg-alt)]"
+          style={{ color: 'var(--text-muted)' }}
+        >
+          <CalendarDays size={16} />
+        </button>
+      </div>
+      {hint && <span className="block text-[11px] mt-1" style={{ color: 'var(--text-muted)' }}>{hint}</span>}
+    </div>
+  );
+}
 
 export function Field({
   label,

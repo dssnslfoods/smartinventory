@@ -3,7 +3,7 @@ import { useSavePlan, type Delivery } from '@/hooks/useFishDeliveries';
 import { errorMessage } from '@/lib/errors';
 import { todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { Modal, Field, PrimaryButton, SecondaryButton } from './FishUi';
+import { DateField, Modal, Field, PrimaryButton, SecondaryButton } from './FishUi';
 import { inputCls, inputStyle } from './fishUiShared';
 
 // FR-6.1 — plan a delivery for an SO, or correct one that is still PLANNED
@@ -49,7 +49,7 @@ export function PlanDeliveryDialog({ so, delivery, onClose, onSaved }: {
       </>}
     >
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        <Field label={D.plannedDate}><input type="date" value={date} onChange={e => setDate(e.target.value)} className={inputCls} style={inputStyle} /></Field>
+        <DateField label={D.plannedDate} value={date} onChange={setDate} />
         <Field label={D.stopSeq}><input type="number" inputMode="numeric" min="1" step="1" value={stop} onChange={e => setStop(e.target.value)} className={inputCls} style={inputStyle} /></Field>
       </div>
       <Field label={D.route}><input value={route} onChange={e => setRoute(e.target.value)} className={inputCls} style={inputStyle} /></Field>

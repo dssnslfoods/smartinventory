@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useFishSpecies } from '@/hooks/useFishQuery';
 import { fmtBaht } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { Field } from './FishUi';
+import { DateField, Field } from './FishUi';
 import { inputCls, inputStyle } from './fishUiShared';
 import type { LotDraft } from './lotDraft';
 
@@ -41,9 +41,7 @@ export function LotForm({
         <p className="text-xs text-amber-600 dark:text-amber-500">{L.noSpecies}</p>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        <Field label={L.auctionDate}>
-          <input type="date" value={draft.auction_date} onChange={set('auction_date')} className={inputCls} style={inputStyle} />
-        </Field>
+        <DateField label={L.auctionDate} value={draft.auction_date} onChange={v => { setTouched(true); onChange({ ...draft, auction_date: v }); }} />
         <Field label={L.species}>
           <select value={draft.species_id} onChange={set('species_id')} className={inputCls} style={inputStyle}>
             <option value="">—</option>
