@@ -1,5 +1,17 @@
 # Changelog
 
+## Sales orders: say that a line needs a confirmed allocation — 2026-12-02
+
+UI only.
+
+- `/fish/orders/new` creates the SO header alone, which left no sign that a
+  line may only come from a CONFIRMED allocation of the owner (BR-07) and that
+  an SO with no lines cannot be confirmed. The page now says so, and counts
+  the allocations step 2 will actually offer — the same filter as the add-line
+  dialog — with a link to `/fish/allocations`. For an admin the count waits
+  until the owning sales user is picked.
+- The golden path asserts that count with real data.
+
 ## Fish MRP: workflow-shaped navigation and milestones — 2026-12-02
 
 UI only. No migration, no RPC, no change to what any role may read or write —

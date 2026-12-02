@@ -77,6 +77,8 @@ test('golden path: auction → delivery → dashboard', async ({ browser }) => {
 
   // 5. sales creates and confirms the SO → production order
   await sales.goto('/fish/orders/new');
+  // FR-4.1: the page counts the confirmed allocations step 2 will offer.
+  await expect(sales.getByText(/มีสิทธิที่ยืนยันแล้วและยังว่างอยู่ 1 รายการ/)).toBeVisible();
   await sales.locator('select').first().selectOption({ label: 'E2E · ลูกค้าทดสอบ' });
   await sales.getByRole('button', { name: 'สร้างใบสั่งขาย' }).click();
   await sales.waitForURL(/\/fish\/orders\/[0-9a-f-]{36}/);
