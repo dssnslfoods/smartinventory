@@ -1,4 +1,4 @@
--- v52 tests: a sales order's processing split (several methods, each kg,
+-- v52/v53 tests: a sales order's processing split (several methods, each kg,
 -- together no more than the order sells). Run through run.sh after p12.
 \set ON_ERROR_STOP 1
 \set SN '''20000000-0000-0000-0000-000000000001'''
@@ -11,6 +11,7 @@ RESET ROLE;
 SET client_min_messages = warning;
 \ir ../../migration_v52.sql
 \ir ../../migration_v52.sql
+\ir ../../migration_v53.sql
 RESET client_min_messages;
 SELECT t_ok('V52 a v51 line method becomes the order''s split, once',
   (SELECT count(*) = 1 FROM sales_order_processing p
@@ -137,11 +138,25 @@ SELECT t_err('V52 a split bigger than the order (30 of 20) blocks confirm',
 SELECT t_ok('V52 ... and the order stays DRAFT', status = 'DRAFT') FROM sales_orders WHERE id = (SELECT id FROM ss);
 SELECT t_ok('V52 clearing with [] removes every row', NOT EXISTS (
   SELECT 1 FROM fn_set_so_processing((SELECT id FROM ss), '[]'::jsonb)));
-SELECT fn_set_so_processing((SELECT id FROM ss),
+SELECT t_err('V53 no split at all blocks confirm',
+  format('SELECT fn_confirm_so(%L)', (SELECT id FROM ss)), 'E_QTY_INVALID');
+SELECT t_ok('V53 a split smaller than the order may still be saved while DRAFT', sum(qty_kg) = 15)
+  FROM fn_set_so_processing((SELECT id FROM ss),
        jsonb_build_array(jsonb_build_object('method_id', :'m_fillet', 'qty_kg', 12),
                          jsonb_build_object('method_id', :'m_cube',   'qty_kg', 3)));
+SELECT t_err('V53 15 of 20 kg split blocks confirm',
+  format('SELECT fn_confirm_so(%L)', (SELECT id FROM ss)), 'E_QTY_INVALID');
+SELECT t_ok('V53 ... and the order stays DRAFT', status = 'DRAFT') FROM sales_orders WHERE id = (SELECT id FROM ss);
+SELECT t_err('V53 19.999 of 20 kg split blocks confirm',
+  format('SELECT fn_set_so_processing(%L, %L); SELECT fn_confirm_so(%L)', (SELECT id FROM ss),
+         jsonb_build_array(jsonb_build_object('method_id', :'m_fillet', 'qty_kg', 12),
+                           jsonb_build_object('method_id', :'m_cube',   'qty_kg', 7.999)), (SELECT id FROM ss)),
+  'E_QTY_INVALID');
+SELECT fn_set_so_processing((SELECT id FROM ss),
+       jsonb_build_array(jsonb_build_object('method_id', :'m_fillet', 'qty_kg', 12),
+                         jsonb_build_object('method_id', :'m_cube',   'qty_kg', 8)));
 SELECT fn_confirm_so((SELECT id FROM ss));
-SELECT t_ok('V52 with 15 of 20 kg split the order confirms (5 kg not specified)',
+SELECT t_ok('V53 with exactly 20 of 20 kg split the order confirms',
   status = 'CONFIRMED') FROM sales_orders WHERE id = (SELECT id FROM ss);
 SELECT t_err('V52 a confirmed order cannot change its split',
   format('SELECT fn_set_so_processing(%L, NULL)', (SELECT id FROM ss)), 'E_INVALID_STATE');
@@ -150,10 +165,10 @@ SELECT t_err('V52 a confirmed order cannot change its split',
 SELECT t_ok('V52 sales gets nothing from the production view',
   NOT EXISTS (SELECT 1 FROM v_production_order_processing));
 SELECT t_as('production');
-SELECT t_ok('V52 production sees FILLET 12 and CUBE 3 on the production order',
+SELECT t_ok('V52 production sees FILLET 12 and CUBE 8 on the production order',
   count(*) = 2
   AND sum(qty_kg) FILTER (WHERE processing_code = 'FILLET') = 12
-  AND sum(qty_kg) FILTER (WHERE processing_code = 'CUBE') = 3)
+  AND sum(qty_kg) FILTER (WHERE processing_code = 'CUBE') = 8)
   FROM v_production_order_processing p
   JOIN production_orders po ON po.id = p.po_id
  WHERE po.so_id = (SELECT id FROM ss);

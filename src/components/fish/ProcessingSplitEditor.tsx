@@ -107,7 +107,7 @@ export function SplitTotals({ totalKg, capKg, remainingKg, overKg }: {
       {overKg > 0 ? (
         <span className="ml-2 font-medium text-red-500">{O.splitOver(fmtKg(overKg))}</span>
       ) : remainingKg > 0 ? (
-        <span className="ml-2" style={{ color: 'var(--text-muted)' }}>{O.splitRest(fmtKg(remainingKg))}</span>
+        <span className="ml-2 font-medium text-amber-700 [.dark_&]:text-amber-400">{O.splitRest(fmtKg(remainingKg))}</span>
       ) : null}
     </p>
   );

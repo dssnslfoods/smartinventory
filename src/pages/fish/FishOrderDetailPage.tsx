@@ -76,6 +76,9 @@ export function FishOrderDetailPage() {
     try { await remove.mutateAsync(lineId); } catch (e) { setError(errorMessage(e)); }
   };
   const orderedKg = lines.reduce((n, l) => n + Math.round(l.qty_kg * 1000), 0) / 1000;
+  // v53 — the order confirms only when its saved split covers every kg exactly.
+  const splitG = split.reduce((n, x) => n + Math.round(x.qty_kg * 1000), 0);
+  const splitExact = splitG === Math.round(orderedKg * 1000);
 
   return (
     <div className="space-y-5">
@@ -96,7 +99,7 @@ export function FishOrderDetailPage() {
           <div className="flex flex-wrap gap-2">
             {canCancel && <SecondaryButton onClick={() => setDialog('cancel')}><Ban size={14} />{O.actCancel}</SecondaryButton>}
             {canWrite && isDraft && (
-              <PrimaryButton onClick={() => setDialog('confirm')} disabled={lines.length === 0 || splitPending}><CheckCircle2 size={15} />{O.actConfirm}</PrimaryButton>
+              <PrimaryButton onClick={() => setDialog('confirm')} disabled={lines.length === 0 || splitPending || !splitExact}><CheckCircle2 size={15} />{O.actConfirm}</PrimaryButton>
             )}
           </div>
         </div>
@@ -371,6 +374,7 @@ function SplitCard({ soId, editable, hasLines, orderedKg, saved, methods, names,
   const check = checkSplit(rows, orderedKg);
   const savedTotalG = saved.reduce((n, x) => n + Math.round(x.qty_kg * 1000), 0);
   const savedOver = savedTotalG > Math.round(orderedKg * 1000);
+  const savedShortKg = Math.max(0, Math.round(orderedKg * 1000) - savedTotalG) / 1000;
   const dirty = JSON.stringify(check.items) !== JSON.stringify(saved.map(x => ({ method_id: x.method_id, qty_kg: x.qty_kg })));
   const pending = editable && (dirty || save.isPending);
   useEffect(() => { onPendingChange(pending); }, [pending, onPendingChange]);
@@ -411,6 +415,9 @@ function SplitCard({ soId, editable, hasLines, orderedKg, saved, methods, names,
         )}
         {editable && hasLines && dirty && !save.isPending && (
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{O.splitUnsaved}</p>
+        )}
+        {editable && hasLines && !dirty && savedShortKg > 0 && (
+          <p className="flex items-center gap-1.5 text-xs text-amber-700" role="alert"><AlertTriangle size={13} />{O.splitShort(fmtKg(savedShortKg))}</p>
         )}
         {editable && savedOver && (
           <p className="flex items-center gap-1.5 text-xs text-amber-700" role="alert"><AlertTriangle size={13} />{O.splitOverOrder}</p>

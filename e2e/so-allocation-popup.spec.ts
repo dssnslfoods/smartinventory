@@ -132,7 +132,7 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   await expect(sales).toHaveURL(/\/fish\/orders\/new$/);
   await sales.getByLabel('กก. รูปแบบที่ 2', { exact: true }).fill('3');
   await expect(sales.getByText('แปรรูปรวม 11.000 จาก 12.000 กก.')).toBeVisible();
-  await expect(sales.getByText('ไม่ระบุ 1.000 กก.')).toBeVisible();
+  await expect(sales.getByText('ยังขาด 1.000 กก.')).toBeVisible();
 
   // Creating the order now brings the line with it — no second step.
   await sales.getByRole('button', { name: 'สร้างใบสั่งขาย + 1 รายการ' }).click();
@@ -142,6 +142,9 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   // The split came with it, and can still be changed while the order is DRAFT.
   await expect(sales.getByLabel('รูปแบบการแปรรูป 1', { exact: true }).locator('option:checked')).toHaveText('แล่ฟิเล่ (Fillet)');
   await expect(sales.getByLabel('กก. รูปแบบที่ 1', { exact: true })).toHaveValue('8');
+  // v53: 11 of 12 kg saved — the confirm waits for the last kilogram.
+  await expect(sales.getByText('ระบุรูปแบบการแปรรูปให้ครบทุก กก. ก่อนยืนยันใบสั่งขาย (ยังขาด 1.000 กก.)')).toBeVisible();
+  await expect(sales.getByRole('button', { name: 'ยืนยันใบสั่งขาย' })).toBeDisabled();
   await expect(sales.getByLabel('รูปแบบการแปรรูป 2', { exact: true }).locator('option:checked')).toHaveText('หั่นเต๋า');
   await sales.getByLabel('กก. รูปแบบที่ 2', { exact: true }).fill('4');
   // An unsaved edit holds the confirm back, so it cannot be lost.
@@ -150,6 +153,7 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   await sales.getByRole('button', { name: 'บันทึกรูปแบบการแปรรูป' }).click();
   await expect(sales.getByText('บันทึกแล้ว')).toBeVisible();
   await expect(sales.getByText('แปรรูปรวม 12.000 จาก 12.000 กก.')).toBeVisible();
+  await expect(sales.getByText(/ยังขาด/)).toHaveCount(0);
 
   // Confirmed, it is read only: one pill per method.
   await sales.getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();

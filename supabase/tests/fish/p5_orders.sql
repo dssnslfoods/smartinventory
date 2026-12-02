@@ -97,6 +97,7 @@ SELECT fn_set_lot_price((SELECT id FROM pl), 85, 'ราคาใหม่');
 SELECT t_as('sales');
 SELECT t_ok('D2 line keeps add-time price until confirm', (SELECT bool_and(price_per_kg = 80) FROM sales_order_lines WHERE so_id = (SELECT id FROM so1)));
 SELECT t_err('FR-4.3 SO with no lines', format('SELECT fn_confirm_so(%L)', (SELECT id FROM so2)), 'E_INVALID_STATE');
+SELECT t_cover((SELECT id FROM so1));
 SELECT t_ok('FR-4.3 confirm', (fn_confirm_so((SELECT id FROM so1))).status = 'CONFIRMED');
 SELECT t_ok('D2 confirm re-prices lines at 85, total 70 x 85',
   (SELECT bool_and(price_per_kg = 85) FROM sales_order_lines WHERE so_id = (SELECT id FROM so1))
@@ -180,6 +181,7 @@ SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM x5));
 CREATE TEMP TABLE so5 AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'C002'), current_date + 1);
 SELECT fn_add_so_line((SELECT id FROM so5), (SELECT id FROM x5));
+SELECT t_cover((SELECT id FROM so5));
 SELECT fn_confirm_so((SELECT id FROM so5));
 RESET ROLE;
 UPDATE production_orders SET status = 'IN_PROGRESS', started_at = now() WHERE so_id = (SELECT id FROM so5);
@@ -209,6 +211,7 @@ SELECT t_as('sales2');
 SELECT fn_confirm_allocation((SELECT id FROM x7));
 SELECT t_as('admin');
 SELECT t_ok('D3 admin adds a line to sales2''s SO', (fn_add_so_line((SELECT id FROM sob), (SELECT id FROM x7))).qty_kg = 5);
+SELECT t_cover((SELECT id FROM sob));
 SELECT t_ok('D3 admin confirms it', (fn_confirm_so((SELECT id FROM sob))).status = 'CONFIRMED');
 
 -- ── Direct writes and internal helpers refused ──

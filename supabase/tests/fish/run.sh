@@ -31,7 +31,7 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36 v45 v45 v46 v46 v47 v47 v48 v48 v49 v49 v50 v50 v51 v51 v52 v52; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36 v45 v45 v46 v46 v47 v47 v48 v48 v49 v49 v50 v50 v51 v51 v52 v52 v53 v53; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
@@ -144,6 +144,7 @@ SELECT t_as('sales');
 SELECT fn_confirm_allocation((SELECT id FROM a));
 CREATE TEMP TABLE s AS SELECT * FROM fn_create_so((SELECT id FROM customers WHERE code = 'R1'), current_date);
 SELECT fn_add_so_line((SELECT id FROM s), (SELECT id FROM a));
+SELECT t_cover((SELECT id FROM s));
 SELECT fn_confirm_so((SELECT id FROM s));
 SELECT t_as('production');
 SELECT fn_issue_fish((SELECT po_line_id FROM v_so_for_production), 25);
@@ -196,8 +197,8 @@ S2=$(R -c "SELECT id FROM sales_orders WHERE delivery_address = 'race-s2'")
 LOCK_FIRST=$(R -c "SELECT id FROM allocations WHERE lot_id = (SELECT id FROM auction_lots WHERE source_name = 'race2') ORDER BY id LIMIT 1")
 R -c "BEGIN; SELECT 1 FROM allocations WHERE id = '$LOCK_FIRST' FOR UPDATE; SELECT pg_sleep(2); COMMIT;" >/dev/null &
 sleep 0.5
-R -c "SET ROLE authenticated" -c "SELECT t_as('sales')" -c "SELECT fn_confirm_so('$S1')" >"$WORK/c1.txt" 2>&1 &
-R -c "SET ROLE authenticated" -c "SELECT t_as('sales')" -c "SELECT fn_confirm_so('$S2')" >"$WORK/c2.txt" 2>&1 &
+R -c "SET ROLE authenticated" -c "SELECT t_as('sales')" -c "SELECT t_cover('$S1')" -c "SELECT fn_confirm_so('$S1')" >"$WORK/c1.txt" 2>&1 &
+R -c "SET ROLE authenticated" -c "SELECT t_as('sales')" -c "SELECT t_cover('$S2')" -c "SELECT fn_confirm_so('$S2')" >"$WORK/c2.txt" 2>&1 &
 wait || true
 if grep -q deadlock "$WORK/c1.txt" "$WORK/c2.txt"; then D_OK=false; else D_OK=true; fi
 P -c "SELECT t_ok('CONCURRENCY shared allocations: two confirms do not deadlock', $D_OK)" >/dev/null

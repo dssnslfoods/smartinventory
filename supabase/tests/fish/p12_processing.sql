@@ -108,6 +108,7 @@ SELECT t_ok('V51 production sees nothing while the SO is DRAFT',
 
 -- ── After confirm: locked for the seller, visible to production ──
 SELECT t_as('sales');
+SELECT t_cover((SELECT id FROM ks));
 SELECT fn_confirm_so((SELECT id FROM ks));
 SELECT t_err('V51 a confirmed SO cannot change the method',
   format('SELECT fn_set_so_line_processing(%L, NULL)', (SELECT id FROM kline)), 'E_INVALID_STATE');
