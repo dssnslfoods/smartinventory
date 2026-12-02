@@ -215,6 +215,69 @@ test('every role opens the manual from the side menu', async ({ browser }) => {
   }
 });
 
+test('Smart Inventory fits a phone and a tablet, with the menu as a drawer', async ({ browser }) => {
+  for (const [width, height] of [[390, 844], [820, 1180]] as const) {
+    const ctx = await browser.newContext();
+    await ctx.route(/supabase\.(co|in)/, r => r.abort());
+    const page = await ctx.newPage();
+    await page.goto('/login');
+    await page.getByPlaceholder('you@company.com').fill('invexecutive@e2e.test');
+    await page.locator('input[type=password]').fill('e2e-fixture');
+    await page.locator('button[type=submit]').first().click();
+    await page.waitForURL(u => u.pathname !== '/login');
+    await page.setViewportSize({ width, height });
+
+    await page.goto('/manual');
+    await expect(page.getByRole('heading', { level: 1, name: 'คู่มือการใช้งาน' })).toBeVisible();
+    await page.screenshot({ path: `test-results/inv-shell-${width}.png` });
+    // The content owns the whole width: no docked sidebar, no sideways scroll.
+    expect(await page.locator('main').evaluate(m => [m.clientWidth, m.scrollWidth])).toEqual([width, width]);
+
+    // The menu is a drawer: closed it is out of reach, the hamburger opens it,
+    // and following a link closes it again.
+    const menuLink = page.getByRole('link', { name: 'คู่มือการใช้งาน', exact: true });
+    await expect(menuLink).toBeHidden();
+    const burger = page.getByRole('button', { name: 'เปิดเมนู' });
+    await expect(burger).toBeVisible();
+    await burger.click();
+    await expect(menuLink).toBeVisible();
+    // The drawer slides in over 300ms; look at it once it has arrived.
+    await expect(menuLink).toBeInViewport();
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: `test-results/inv-drawer-${width}.png` });
+    await page.getByRole('link', { name: 'Cost & Valuation', exact: true }).click();
+    await expect(page).toHaveURL(/\/valuation$/);
+    await expect(menuLink).toBeHidden();
+    await ctx.close();
+  }
+});
+
+test('the Super Admin console is a drawer on a phone too', async ({ browser }) => {
+  const ctx = await browser.newContext();
+  await ctx.route(/supabase\.(co|in)/, r => r.abort());
+  const page = await ctx.newPage();
+  await page.goto('/login');
+  await page.getByPlaceholder('you@company.com').fill('invsuper@e2e.test');
+  await page.locator('input[type=password]').fill('e2e-fixture');
+  await page.locator('button[type=submit]').first().click();
+  await page.waitForURL(u => u.pathname !== '/login');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/superadmin/companies');
+  await expect(page.getByRole('heading', { level: 1, name: 'Companies' })).toBeVisible();
+
+  // Closed, the drawer must be out of reach — not merely pushed off-screen.
+  const companiesLink = page.getByRole('link', { name: 'Companies', exact: true });
+  await expect(companiesLink).toBeHidden();
+  const burger = page.getByRole('button', { name: 'เปิดเมนู' });
+  await expect(burger).toBeVisible();
+  await burger.click();
+  await expect(companiesLink).toBeVisible();
+  await page.getByRole('link', { name: 'All Users', exact: true }).click();
+  await expect(page).toHaveURL(/\/superadmin\/users$/);
+  await expect(companiesLink).toBeHidden();
+  await ctx.close();
+});
+
 test('Smart Inventory: the manual opens from the side menu, with links by permission', async ({ browser }) => {
   // Links offered = the default permissions of the role; import is supervisor only.
   for (const [role, links, denied] of [['invexecutive', 7, 1], ['invsupervisor', 8, 0]] as const) {
@@ -242,8 +305,13 @@ test('Smart Inventory: the manual opens from the side menu, with links by permis
         if (role === 'invexecutive') await page.screenshot({ path: `test-results/inv-manual-${w}-${t}.png` });
       }
     }
-    // From another page, through the menu.
+    // From another page, through the menu. Below lg the sidebar is a drawer,
+    // and the viewport is still the 768px one the loop above left behind.
     await page.goto('/valuation');
+    // `isVisible()` does not wait, so give the shell a moment to mount first.
+    const burger = page.getByRole('button', { name: 'เปิดเมนู' });
+    await expect(burger).toBeVisible();
+    await burger.click();
     await page.getByRole('link', { name: 'คู่มือการใช้งาน', exact: true }).click();
     await expect(page).toHaveURL(/\/manual$/);
     expect(errors.filter(e => !/valuation/i.test(e))).toEqual([]);

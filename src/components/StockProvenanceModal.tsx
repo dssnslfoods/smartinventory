@@ -114,7 +114,7 @@ export function StockProvenanceModal({ itemCode, itemName, uom, physicalStock, o
         })()}
 
         {/* Table */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-auto">
           {isLoading ? (
             <div className="flex items-center justify-center py-20">
               <div className="w-8 h-8 border-3 border-[var(--color-primary)] border-t-transparent rounded-full animate-spin" />
@@ -122,7 +122,7 @@ export function StockProvenanceModal({ itemCode, itemName, uom, physicalStock, o
           ) : rows.length === 0 ? (
             <div className="py-16 text-center text-sm" style={{ color: 'var(--text-muted)' }}>ไม่มี transaction ของรายการนี้</div>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-sm min-w-[720px]">
               <thead className="sticky top-0" style={{ backgroundColor: 'var(--bg-card)', boxShadow: '0 1px 0 var(--border)' }}>
                 <tr style={{ color: 'var(--text-muted)' }}>
                   <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">คลัง</th>

@@ -266,28 +266,30 @@ function OverviewTab() {
               </span>
             </div>
           </div>
-          <table className="w-full text-xs" style={{ borderTop: '1px solid rgba(234,88,12,0.18)' }}>
-            <thead>
-              <tr style={{ color: '#9a3412', backgroundColor: 'rgba(234,88,12,0.05)' }}>
-                <th className="px-4 py-1.5 text-left font-semibold">Item Code</th>
-                <th className="px-4 py-1.5 text-left font-semibold">ชื่อสินค้า</th>
-                <th className="px-4 py-1.5 text-left font-semibold">คลัง</th>
-                <th className="px-4 py-1.5 text-right font-semibold">จำนวน</th>
-                <th className="px-4 py-1.5 text-right font-semibold">มูลค่า</th>
-              </tr>
-            </thead>
-            <tbody>
-              {inactiveWithStock.items.map((item) => (
-                <tr key={`${item.item_code}-${item.warehouse}`} style={{ color: '#9a3412', borderTop: '1px solid rgba(234,88,12,0.12)' }}>
-                  <td className="px-4 py-1.5 font-mono">{item.item_code}</td>
-                  <td className="px-4 py-1.5">{item.itemname}</td>
-                  <td className="px-4 py-1.5">{item.warehouse}</td>
-                  <td className="px-4 py-1.5 text-right">{formatNumber(item.current_stock)} {item.uom}</td>
-                  <td className="px-4 py-1.5 text-right font-semibold">{formatCurrency(item.stock_value)}</td>
+          <div className="table-wrap">
+            <table className="w-full text-xs min-w-[560px]" style={{ borderTop: '1px solid rgba(234,88,12,0.18)' }}>
+              <thead>
+                <tr style={{ color: '#9a3412', backgroundColor: 'rgba(234,88,12,0.05)' }}>
+                  <th className="px-4 py-1.5 text-left font-semibold">Item Code</th>
+                  <th className="px-4 py-1.5 text-left font-semibold">ชื่อสินค้า</th>
+                  <th className="px-4 py-1.5 text-left font-semibold">คลัง</th>
+                  <th className="px-4 py-1.5 text-right font-semibold">จำนวน</th>
+                  <th className="px-4 py-1.5 text-right font-semibold">มูลค่า</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {inactiveWithStock.items.map((item) => (
+                  <tr key={`${item.item_code}-${item.warehouse}`} style={{ color: '#9a3412', borderTop: '1px solid rgba(234,88,12,0.12)' }}>
+                    <td className="px-4 py-1.5 font-mono">{item.item_code}</td>
+                    <td className="px-4 py-1.5">{item.itemname}</td>
+                    <td className="px-4 py-1.5">{item.warehouse}</td>
+                    <td className="px-4 py-1.5 text-right">{formatNumber(item.current_stock)} {item.uom}</td>
+                    <td className="px-4 py-1.5 text-right font-semibold">{formatCurrency(item.stock_value)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

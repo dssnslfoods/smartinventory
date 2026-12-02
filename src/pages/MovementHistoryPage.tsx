@@ -924,66 +924,68 @@ function WaterfallTab() {
         <div className="px-4 py-3 border-b" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-alt)' }}>
           <h4 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>รายละเอียดต่อช่วง</h4>
         </div>
-        <table className="w-full text-sm">
-          <thead>
-            <tr style={{ color: 'var(--text-muted)' }}>
-              <th className="px-4 py-2 text-left text-xs font-semibold uppercase">ช่วง</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">In</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Out</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Net</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">สะสม</th>
-              <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Tx</th>
-            </tr>
-          </thead>
-          <tbody>
-            {(() => {
-              let cum = 0;
-              return periods.map(p => {
-                cum += p.net;
-                return (
-                  <tr key={p.key} className="border-t" style={{ borderColor: 'var(--border)' }}>
-                    <td className="px-4 py-2 text-xs font-medium" style={{ color: 'var(--text)' }}>{p.label}</td>
-                    <td className="px-4 py-2 text-right text-xs tabular-nums" style={{ color: '#16a34a' }}>
-                      {metric === 'value' ? '฿' : ''}{formatCompact(p.in)}
-                    </td>
-                    <td className="px-4 py-2 text-right text-xs tabular-nums" style={{ color: '#dc2626' }}>
-                      {metric === 'value' ? '฿' : ''}{formatCompact(p.out)}
-                    </td>
-                    <td className="px-4 py-2 text-right text-xs tabular-nums font-semibold" style={{ color: p.net >= 0 ? '#16a34a' : '#dc2626' }}>
-                      {p.net >= 0 ? '+' : ''}{metric === 'value' ? '฿' : ''}{formatCompact(p.net)}
-                    </td>
-                    <td className="px-4 py-2 text-right text-xs tabular-nums" style={{ color: cum >= 0 ? 'var(--text)' : '#dc2626' }}>
-                      {cum >= 0 ? '' : '−'}{metric === 'value' ? '฿' : ''}{formatCompact(Math.abs(cum))}
-                    </td>
-                    <td className="px-4 py-2 text-right text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                      {formatNumber(p.tx)}
-                    </td>
-                  </tr>
-                );
-              });
-            })()}
-          </tbody>
-          {periods.length > 0 && (
-            <tfoot>
-              <tr className="border-t-2" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-alt)' }}>
-                <td className="px-4 py-2 text-xs font-bold" style={{ color: 'var(--text)' }}>รวม</td>
-                <td className="px-4 py-2 text-right text-xs tabular-nums font-bold" style={{ color: '#16a34a' }}>
-                  {metric === 'value' ? '฿' : ''}{formatCompact(kpi.totalIn)}
-                </td>
-                <td className="px-4 py-2 text-right text-xs tabular-nums font-bold" style={{ color: '#dc2626' }}>
-                  {metric === 'value' ? '฿' : ''}{formatCompact(kpi.totalOut)}
-                </td>
-                <td className="px-4 py-2 text-right text-xs tabular-nums font-bold" style={{ color: kpi.totalNet >= 0 ? '#16a34a' : '#dc2626' }}>
-                  {kpi.totalNet >= 0 ? '+' : ''}{metric === 'value' ? '฿' : ''}{formatCompact(kpi.totalNet)}
-                </td>
-                <td className="px-4 py-2"></td>
-                <td className="px-4 py-2 text-right text-xs tabular-nums font-bold" style={{ color: 'var(--text)' }}>
-                  {formatNumber(kpi.totalTx)}
-                </td>
+        <div className="table-wrap">
+          <table className="w-full text-sm min-w-[560px]">
+            <thead>
+              <tr style={{ color: 'var(--text-muted)' }}>
+                <th className="px-4 py-2 text-left text-xs font-semibold uppercase">ช่วง</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">In</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Out</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Net</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">สะสม</th>
+                <th className="px-4 py-2 text-right text-xs font-semibold uppercase">Tx</th>
               </tr>
-            </tfoot>
-          )}
-        </table>
+            </thead>
+            <tbody>
+              {(() => {
+                let cum = 0;
+                return periods.map(p => {
+                  cum += p.net;
+                  return (
+                    <tr key={p.key} className="border-t" style={{ borderColor: 'var(--border)' }}>
+                      <td className="px-4 py-2 text-xs font-medium" style={{ color: 'var(--text)' }}>{p.label}</td>
+                      <td className="px-4 py-2 text-right text-xs tabular-nums" style={{ color: '#16a34a' }}>
+                        {metric === 'value' ? '฿' : ''}{formatCompact(p.in)}
+                      </td>
+                      <td className="px-4 py-2 text-right text-xs tabular-nums" style={{ color: '#dc2626' }}>
+                        {metric === 'value' ? '฿' : ''}{formatCompact(p.out)}
+                      </td>
+                      <td className="px-4 py-2 text-right text-xs tabular-nums font-semibold" style={{ color: p.net >= 0 ? '#16a34a' : '#dc2626' }}>
+                        {p.net >= 0 ? '+' : ''}{metric === 'value' ? '฿' : ''}{formatCompact(p.net)}
+                      </td>
+                      <td className="px-4 py-2 text-right text-xs tabular-nums" style={{ color: cum >= 0 ? 'var(--text)' : '#dc2626' }}>
+                        {cum >= 0 ? '' : '−'}{metric === 'value' ? '฿' : ''}{formatCompact(Math.abs(cum))}
+                      </td>
+                      <td className="px-4 py-2 text-right text-xs tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                        {formatNumber(p.tx)}
+                      </td>
+                    </tr>
+                  );
+                });
+              })()}
+            </tbody>
+            {periods.length > 0 && (
+              <tfoot>
+                <tr className="border-t-2" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-alt)' }}>
+                  <td className="px-4 py-2 text-xs font-bold" style={{ color: 'var(--text)' }}>รวม</td>
+                  <td className="px-4 py-2 text-right text-xs tabular-nums font-bold" style={{ color: '#16a34a' }}>
+                    {metric === 'value' ? '฿' : ''}{formatCompact(kpi.totalIn)}
+                  </td>
+                  <td className="px-4 py-2 text-right text-xs tabular-nums font-bold" style={{ color: '#dc2626' }}>
+                    {metric === 'value' ? '฿' : ''}{formatCompact(kpi.totalOut)}
+                  </td>
+                  <td className="px-4 py-2 text-right text-xs tabular-nums font-bold" style={{ color: kpi.totalNet >= 0 ? '#16a34a' : '#dc2626' }}>
+                    {kpi.totalNet >= 0 ? '+' : ''}{metric === 'value' ? '฿' : ''}{formatCompact(kpi.totalNet)}
+                  </td>
+                  <td className="px-4 py-2"></td>
+                  <td className="px-4 py-2 text-right text-xs tabular-nums font-bold" style={{ color: 'var(--text)' }}>
+                    {formatNumber(kpi.totalTx)}
+                  </td>
+                </tr>
+              </tfoot>
+            )}
+          </table>
+        </div>
       </div>
     </div>
   );
@@ -1110,14 +1112,14 @@ function WaterfallGroupBreakdownModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto">
+        <div className="flex-1 overflow-auto">
           {breakdown.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 text-center" style={{ color: 'var(--text-muted)' }}>
               <Layers size={32} className="opacity-40 mb-2" />
               <p className="text-sm">ไม่มีข้อมูลกลุ่มสินค้าในช่วงนี้</p>
             </div>
           ) : (
-            <table className="w-full text-sm">
+            <table className="w-full text-sm min-w-[560px]">
               <thead className="sticky top-0" style={{ backgroundColor: 'var(--bg-card)', boxShadow: '0 1px 0 var(--border)' }}>
                 <tr style={{ color: 'var(--text-muted)' }}>
                   <th className="px-3 py-2 text-left text-[11px] font-semibold uppercase">#</th>

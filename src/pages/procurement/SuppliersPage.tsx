@@ -79,67 +79,69 @@ export default function SuppliersPage() {
             <span className="text-sm">ยังไม่มีข้อมูล Supplier</span>
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 text-xs uppercase">
-              <tr>
-                <th className="px-4 py-3 text-left">รหัส</th>
-                <th className="px-4 py-3 text-left">ชื่อ Supplier</th>
-                <th className="px-4 py-3 text-left">ประเทศ</th>
-                <th className="px-4 py-3 text-center">Lead Time (วัน)</th>
-                <th className="px-4 py-3 text-left">ผู้ติดต่อ</th>
-                <th className="px-4 py-3 text-center">สถานะ</th>
-                <th className="px-4 py-3 text-center">จัดการ</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-              {suppliers.map(s => (
-                <tr key={s.supplier_code} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                  <td className="px-4 py-3 font-mono font-medium text-blue-600 dark:text-blue-400">
-                    {s.supplier_code}
-                  </td>
-                  <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">{s.supplier_name}</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-1 text-gray-600 dark:text-gray-300">
-                      <Globe className="w-3.5 h-3.5" />
-                      {s.country ?? '-'}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    <div className="flex items-center justify-center gap-1 text-gray-600 dark:text-gray-300">
-                      <Clock className="w-3.5 h-3.5" />
-                      {s.default_lead_days} วัน
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
-                    <div>{s.contact_name ?? '-'}</div>
-                    {s.contact_email && (
-                      <div className="text-xs text-gray-400">{s.contact_email}</div>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    {s.is_active ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-xs">
-                        <CheckCircle className="w-3 h-3" /> ใช้งาน
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-xs">
-                        <XCircle className="w-3 h-3" /> ปิดใช้
-                      </span>
-                    )}
-                  </td>
-                  <td className="px-4 py-3 text-center">
-                    <button
-                      onClick={() => openEdit(s)}
-                      className="p-1.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900/30 text-blue-600"
-                      title="แก้ไข"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </button>
-                  </td>
+          <div className="table-wrap">
+            <table className="w-full text-sm min-w-[720px]">
+              <thead className="bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 text-xs uppercase">
+                <tr>
+                  <th className="px-4 py-3 text-left">รหัส</th>
+                  <th className="px-4 py-3 text-left">ชื่อ Supplier</th>
+                  <th className="px-4 py-3 text-left">ประเทศ</th>
+                  <th className="px-4 py-3 text-center">Lead Time (วัน)</th>
+                  <th className="px-4 py-3 text-left">ผู้ติดต่อ</th>
+                  <th className="px-4 py-3 text-center">สถานะ</th>
+                  <th className="px-4 py-3 text-center">จัดการ</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                {suppliers.map(s => (
+                  <tr key={s.supplier_code} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                    <td className="px-4 py-3 font-mono font-medium text-blue-600 dark:text-blue-400">
+                      {s.supplier_code}
+                    </td>
+                    <td className="px-4 py-3 font-medium text-gray-900 dark:text-white">{s.supplier_name}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-1 text-gray-600 dark:text-gray-300">
+                        <Globe className="w-3.5 h-3.5" />
+                        {s.country ?? '-'}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <div className="flex items-center justify-center gap-1 text-gray-600 dark:text-gray-300">
+                        <Clock className="w-3.5 h-3.5" />
+                        {s.default_lead_days} วัน
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-gray-600 dark:text-gray-300">
+                      <div>{s.contact_name ?? '-'}</div>
+                      {s.contact_email && (
+                        <div className="text-xs text-gray-400">{s.contact_email}</div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      {s.is_active ? (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-green-100 text-green-700 text-xs">
+                          <CheckCircle className="w-3 h-3" /> ใช้งาน
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 text-gray-500 text-xs">
+                          <XCircle className="w-3 h-3" /> ปิดใช้
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-4 py-3 text-center">
+                      <button
+                        onClick={() => openEdit(s)}
+                        className="p-1.5 rounded hover:bg-blue-100 dark:hover:bg-blue-900/30 text-blue-600"
+                        title="แก้ไข"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 
@@ -154,7 +156,7 @@ export default function SuppliersPage() {
               <button onClick={() => setShowForm(false)} className="text-gray-400 hover:text-gray-600">✕</button>
             </div>
             <form onSubmit={handleSubmit} className="p-5 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">
                     รหัส Supplier <span className="text-red-500">*</span>
@@ -184,7 +186,7 @@ export default function SuppliersPage() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">ประเทศ</label>
                   <input
@@ -206,7 +208,7 @@ export default function SuppliersPage() {
                   />
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-medium text-gray-700 dark:text-gray-300 mb-1">ผู้ติดต่อ</label>
                   <input

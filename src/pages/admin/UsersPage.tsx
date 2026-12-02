@@ -488,39 +488,41 @@ export function UsersPage() {
             <p className="text-sm" style={{ color: 'var(--text-muted)' }}>ไม่พบผู้ใช้</p>
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead>
-              <tr className="border-b" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-alt)' }}>
-                <th className="px-3 py-3 w-10">
-                  <input
-                    type="checkbox"
-                    checked={allSelected}
-                    ref={el => { if (el) el.indeterminate = someSelected; }}
-                    onChange={toggleSelectAll}
-                    title="เลือก / ยกเลิกการเลือกทั้งหมดในรายการที่เห็น (ยกเว้น super_admin)"
-                    className="rounded cursor-pointer"
-                  />
-                </th>
-                {['Email / ชื่อ', 'Role', 'สถานะ', 'เข้าร่วม', 'Actions'].map(h => (
-                  <th key={h} className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
-                    {h}
+          <div className="table-wrap">
+            <table className="w-full text-sm min-w-[720px]">
+              <thead>
+                <tr className="border-b" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-alt)' }}>
+                  <th className="px-3 py-3 w-10">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      ref={el => { if (el) el.indeterminate = someSelected; }}
+                      onChange={toggleSelectAll}
+                      title="เลือก / ยกเลิกการเลือกทั้งหมดในรายการที่เห็น (ยกเว้น super_admin)"
+                      className="rounded cursor-pointer"
+                    />
                   </th>
+                  {['Email / ชื่อ', 'Role', 'สถานะ', 'เข้าร่วม', 'Actions'].map(h => (
+                    <th key={h} className="px-4 py-3 text-left font-medium text-xs uppercase tracking-wider" style={{ color: 'var(--text-muted)' }}>
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {filtered.map(u => (
+                  <UserRow
+                    key={u.id}
+                    user={u}
+                    selected={selected.has(u.id)}
+                    onToggleSelect={toggleSelect}
+                    onSaved={() => qc.invalidateQueries({ queryKey: ['admin_users', company?.id] })}
+                    canSelect={canSelect(u)}
+                  />
                 ))}
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.map(u => (
-                <UserRow
-                  key={u.id}
-                  user={u}
-                  selected={selected.has(u.id)}
-                  onToggleSelect={toggleSelect}
-                  onSaved={() => qc.invalidateQueries({ queryKey: ['admin_users', company?.id] })}
-                  canSelect={canSelect(u)}
-                />
-              ))}
-            </tbody>
-          </table>
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 

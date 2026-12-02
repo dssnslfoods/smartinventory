@@ -118,82 +118,84 @@ export default function PurchaseOrdersPage() {
             <span className="text-sm">ไม่มีใบสั่งซื้อ</span>
           </div>
         ) : (
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 text-xs uppercase">
-              <tr>
-                <th className="px-4 py-3 text-left">เลข PO</th>
-                <th className="px-4 py-3 text-left">Supplier</th>
-                <th className="px-4 py-3 text-center">วันที่สั่ง</th>
-                <th className="px-4 py-3 text-center">คาดว่าจะถึง</th>
-                <th className="px-4 py-3 text-left">วิธีขนส่ง</th>
-                <th className="px-4 py-3 text-center">สถานะ</th>
-                <th className="px-4 py-3 text-center">ดำเนินการ</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-              {pos.map(po => {
-                const cfg        = STATUS_CONFIG[po.status];
-                const canAdvance = STATUS_FLOW.indexOf(po.status as POStatus) < STATUS_FLOW.length - 1;
-                const nextStatus = STATUS_FLOW[STATUS_FLOW.indexOf(po.status as POStatus) + 1];
+          <div className="table-wrap">
+            <table className="w-full text-sm min-w-[720px]">
+              <thead className="bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 text-xs uppercase">
+                <tr>
+                  <th className="px-4 py-3 text-left">เลข PO</th>
+                  <th className="px-4 py-3 text-left">Supplier</th>
+                  <th className="px-4 py-3 text-center">วันที่สั่ง</th>
+                  <th className="px-4 py-3 text-center">คาดว่าจะถึง</th>
+                  <th className="px-4 py-3 text-left">วิธีขนส่ง</th>
+                  <th className="px-4 py-3 text-center">สถานะ</th>
+                  <th className="px-4 py-3 text-center">ดำเนินการ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                {pos.map(po => {
+                  const cfg        = STATUS_CONFIG[po.status];
+                  const canAdvance = STATUS_FLOW.indexOf(po.status as POStatus) < STATUS_FLOW.length - 1;
+                  const nextStatus = STATUS_FLOW[STATUS_FLOW.indexOf(po.status as POStatus) + 1];
 
-                return (
-                  <tr key={po.po_number} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                    <td className="px-4 py-3">
-                      <button
-                        onClick={() => setSelectedPO(po)}
-                        className="font-mono font-medium text-blue-600 dark:text-blue-400 hover:underline"
-                      >
-                        {po.po_number}
-                      </button>
-                    </td>
-                    <td className="px-4 py-3 text-gray-900 dark:text-white">{po.supplier_name ?? po.supplier_code}</td>
-                    <td className="px-4 py-3 text-center text-gray-600 dark:text-gray-300">{po.order_date}</td>
-                    <td className="px-4 py-3 text-center">
-                      {po.expected_arrival ? (
-                        <span className={`font-medium ${
-                          po.expected_arrival < new Date().toISOString().split('T')[0] && po.status !== 'arrived'
-                            ? 'text-red-600 dark:text-red-400'
-                            : 'text-gray-700 dark:text-gray-300'
-                        }`}>
-                          {po.expected_arrival}
-                        </span>
-                      ) : (
-                        <span className="text-gray-400">-</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{po.shipping_method ?? '-'}</td>
-                    <td className="px-4 py-3 text-center">
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${cfg.color}`}>
-                        {cfg.icon} {cfg.label}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3 text-center">
-                      <div className="flex items-center justify-center gap-2">
+                  return (
+                    <tr key={po.po_number} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                      <td className="px-4 py-3">
                         <button
                           onClick={() => setSelectedPO(po)}
-                          className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded"
-                          title="ดูรายละเอียด"
+                          className="font-mono font-medium text-blue-600 dark:text-blue-400 hover:underline"
                         >
-                          <ChevronRight className="w-4 h-4" />
+                          {po.po_number}
                         </button>
-                        {canAdvance && nextStatus && (
-                          <button
-                            onClick={() => advanceStatus(po)}
-                            disabled={updateStatus.isPending}
-                            className="px-2 py-1 text-xs bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400
-                                       rounded hover:bg-blue-100 disabled:opacity-50"
-                            title={`เปลี่ยนเป็น: ${STATUS_CONFIG[nextStatus].label}`}
-                          >
-                            → {STATUS_CONFIG[nextStatus].label}
-                          </button>
+                      </td>
+                      <td className="px-4 py-3 text-gray-900 dark:text-white">{po.supplier_name ?? po.supplier_code}</td>
+                      <td className="px-4 py-3 text-center text-gray-600 dark:text-gray-300">{po.order_date}</td>
+                      <td className="px-4 py-3 text-center">
+                        {po.expected_arrival ? (
+                          <span className={`font-medium ${
+                            po.expected_arrival < new Date().toISOString().split('T')[0] && po.status !== 'arrived'
+                              ? 'text-red-600 dark:text-red-400'
+                              : 'text-gray-700 dark:text-gray-300'
+                          }`}>
+                            {po.expected_arrival}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400">-</span>
                         )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+                      </td>
+                      <td className="px-4 py-3 text-gray-600 dark:text-gray-300">{po.shipping_method ?? '-'}</td>
+                      <td className="px-4 py-3 text-center">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${cfg.color}`}>
+                          {cfg.icon} {cfg.label}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <div className="flex items-center justify-center gap-2">
+                          <button
+                            onClick={() => setSelectedPO(po)}
+                            className="p-1.5 text-gray-500 hover:text-blue-600 hover:bg-blue-50 dark:hover:bg-blue-900/30 rounded"
+                            title="ดูรายละเอียด"
+                          >
+                            <ChevronRight className="w-4 h-4" />
+                          </button>
+                          {canAdvance && nextStatus && (
+                            <button
+                              onClick={() => advanceStatus(po)}
+                              disabled={updateStatus.isPending}
+                              className="px-2 py-1 text-xs bg-blue-50 dark:bg-blue-900/30 text-blue-600 dark:text-blue-400
+                                         rounded hover:bg-blue-100 disabled:opacity-50"
+                              title={`เปลี่ยนเป็น: ${STATUS_CONFIG[nextStatus].label}`}
+                            >
+                              → {STATUS_CONFIG[nextStatus].label}
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         )}
       </div>
 

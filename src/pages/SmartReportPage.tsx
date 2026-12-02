@@ -464,7 +464,7 @@ export function SmartReportPage() {
           {r.coverYears != null && <> = <strong>{r.coverYears.toFixed(2)} ปี ของยอดขาย</strong></>}
           {' '}· Carrying cost ประมาณ <strong>{formatCurrency(r.carryingCost)}/ปี</strong> (15%)
         </p>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           <Stat label="Actual (lot cost)" value={`฿${formatCompact(r.actualValue)}`} tone="neutral" />
           <Stat label="Moving Avg (WAC)" value={`฿${formatCompact(r.wacValue)}`} sub="≈ actual" tone="neutral" />
           <Stat label="Standard Cost" value={`฿${formatCompact(r.stdValue)}`}
@@ -479,13 +479,13 @@ export function SmartReportPage() {
           จาก {formatNumber(r.turn ? turnover.length : 0)} รายการที่มีข้อมูล turnover —
           กระจายตัวตามความเร็วหมุน:
         </p>
-        <div className="grid grid-cols-4 gap-2 mb-3">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-3">
           <Stat label="หมุนช้ามาก (<1.5×)" value={formatNumber(r.turnoverBands.veryLow)} tone="bad" />
           <Stat label="ค่อนข้างช้า (1.5–3×)" value={formatNumber(r.turnoverBands.low)} tone="warn" />
           <Stat label="ปานกลาง (3–10×)" value={formatNumber(r.turnoverBands.mid)} tone="neutral" />
           <Stat label="หมุนเร็ว (≥10×)" value={formatNumber(r.turnoverBands.high)} tone="good" />
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
           <Stat label="Normal" value={formatNumber(r.normal.length)}
                 sub={`${pct(r.normal.length, slowMoving.length).toFixed(1)}%`} tone="good" />
           <Stat label="Slow Moving (90–180d)" value={formatNumber(r.slow.length)}
@@ -500,7 +500,7 @@ export function SmartReportPage() {
         <p className="text-sm mb-3" style={{ color: 'var(--text)' }}>
           จาก <strong>{formatNumber(r.totalLots)} lots</strong> ในระบบ:
         </p>
-        <div className="grid grid-cols-3 gap-2 mb-3">
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 mb-3">
           <Stat label="หมดอายุแล้ว" value={formatNumber(r.expired.length)}
                 sub={`฿${formatCompact(r.expiredValue)}`}
                 tone={r.expired.length > 0 ? 'bad' : 'good'} />
@@ -529,26 +529,28 @@ export function SmartReportPage() {
 
       {/* 5. By Item Group */}
       <Section icon={<Layers size={18} />} title="5. มูลค่าตามกลุ่มสินค้า">
-        <table className="w-full text-xs">
-          <thead>
-            <tr style={{ color: 'var(--text-muted)' }}>
-              <th className="text-left px-2 py-1.5">กลุ่ม</th>
-              <th className="text-right px-2 py-1.5">รายการ</th>
-              <th className="text-right px-2 py-1.5">มูลค่า</th>
-              <th className="text-right px-2 py-1.5">สัดส่วน</th>
-            </tr>
-          </thead>
-          <tbody>
-            {r.groupBreakdown.map(g => (
-              <tr key={g.name} className="border-t" style={{ borderColor: 'var(--border)' }}>
-                <td className="px-2 py-1.5">{g.name}</td>
-                <td className="text-right tabular-nums px-2 py-1.5">{formatNumber(g.count)}</td>
-                <td className="text-right tabular-nums px-2 py-1.5">{formatCurrency(g.value)}</td>
-                <td className="text-right tabular-nums px-2 py-1.5">{g.share.toFixed(1)}%</td>
+        <div className="table-wrap">
+          <table className="w-full text-xs min-w-[720px]">
+            <thead>
+              <tr style={{ color: 'var(--text-muted)' }}>
+                <th className="text-left px-2 py-1.5">กลุ่ม</th>
+                <th className="text-right px-2 py-1.5">รายการ</th>
+                <th className="text-right px-2 py-1.5">มูลค่า</th>
+                <th className="text-right px-2 py-1.5">สัดส่วน</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {r.groupBreakdown.map(g => (
+                <tr key={g.name} className="border-t" style={{ borderColor: 'var(--border)' }}>
+                  <td className="px-2 py-1.5">{g.name}</td>
+                  <td className="text-right tabular-nums px-2 py-1.5">{formatNumber(g.count)}</td>
+                  <td className="text-right tabular-nums px-2 py-1.5">{formatCurrency(g.value)}</td>
+                  <td className="text-right tabular-nums px-2 py-1.5">{g.share.toFixed(1)}%</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Section>
 
       {/* 6. Top Concerns */}

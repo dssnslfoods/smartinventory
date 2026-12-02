@@ -59,8 +59,8 @@ export function ResetPasswordModal({ mode, targetUserId, targetEmail, onClose }:
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-      <div className="rounded-xl shadow-xl w-full max-w-sm" style={{ backgroundColor: 'var(--bg-card)' }}>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 overflow-y-auto">
+      <div className="rounded-xl shadow-xl w-full max-w-sm max-h-[90dvh] overflow-y-auto" style={{ backgroundColor: 'var(--bg-card)' }}>
 
         {/* Header */}
         <div className="flex items-center justify-between px-6 py-4 border-b" style={{ borderColor: 'var(--border)' }}>

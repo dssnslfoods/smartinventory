@@ -39,7 +39,7 @@ export default function PODetailModal({ po, onClose }: { po: PurchaseOrder; onCl
         </div>
 
         {/* PO Info */}
-        <div className="px-5 py-3 grid grid-cols-3 gap-4 text-sm bg-gray-50 dark:bg-gray-700/50">
+        <div className="px-5 py-3 grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm bg-gray-50 dark:bg-gray-700/50">
           <div><span className="text-gray-500 dark:text-gray-400">วันที่สั่ง:</span> <span className="font-medium ml-1 text-gray-900 dark:text-white">{po.order_date}</span></div>
           <div><span className="text-gray-500 dark:text-gray-400">คาดว่าถึง:</span> <span className="font-medium ml-1 text-gray-900 dark:text-white">{po.expected_arrival ?? '-'}</span></div>
           <div><span className="text-gray-500 dark:text-gray-400">ขนส่ง:</span> <span className="font-medium ml-1 text-gray-900 dark:text-white">{po.shipping_method ?? '-'}</span></div>
@@ -50,87 +50,89 @@ export default function PODetailModal({ po, onClose }: { po: PurchaseOrder; onCl
           {isLoading ? (
             <div className="text-center py-8 text-gray-400">กำลังโหลด...</div>
           ) : (
-            <table className="w-full text-sm">
-              <thead className="text-xs text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
-                <tr>
-                  <th className="pb-2 text-left">สินค้า</th>
-                  <th className="pb-2 text-left">คลัง</th>
-                  <th className="pb-2 text-right">สั่ง</th>
-                  <th className="pb-2 text-right">รับแล้ว</th>
-                  <th className="pb-2 text-right">คงเหลือ</th>
-                  <th className="pb-2 text-center">สถานะ</th>
-                  <th className="pb-2 text-center">รับสินค้า</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                {lines.map(line => (
-                  <tr key={line.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
-                    <td className="py-2.5">
-                      <div className="font-medium text-gray-900 dark:text-white">{line.item_code}</div>
-                      <div className="text-xs text-gray-500">{line.itemname}</div>
-                    </td>
-                    <td className="py-2.5 text-gray-600 dark:text-gray-300 text-xs">{line.whs_name ?? line.warehouse}</td>
-                    <td className="py-2.5 text-right text-gray-900 dark:text-white">
-                      {formatNumber(line.ordered_qty, 2)} <span className="text-xs text-gray-400">{line.uom}</span>
-                    </td>
-                    <td className="py-2.5 text-right text-green-600 dark:text-green-400">
-                      {formatNumber(line.received_qty, 2)}
-                    </td>
-                    <td className="py-2.5 text-right font-medium text-orange-600 dark:text-orange-400">
-                      {formatNumber(remaining(line), 2)}
-                    </td>
-                    <td className="py-2.5 text-center">
-                      <span className={`inline-block px-2 py-0.5 rounded-full text-xs ${
-                        line.status === 'complete'  ? 'bg-green-100 text-green-700' :
-                        line.status === 'partial'   ? 'bg-yellow-100 text-yellow-700' :
-                        line.status === 'cancelled' ? 'bg-red-100 text-red-600' :
-                        'bg-gray-100 text-gray-600'
-                      }`}>
-                        {line.status === 'complete' ? 'รับครบ' : line.status === 'partial' ? 'รับบางส่วน' : line.status === 'cancelled' ? 'ยกเลิก' : 'รอรับ'}
-                      </span>
-                    </td>
-                    <td className="py-2.5 text-center">
-                      {remaining(line) > 0 && po.status !== 'arrived' && po.status !== 'cancelled' ? (
-                        receivingLine?.id === line.id ? (
-                          <div className="flex items-center gap-1 justify-center">
-                            <input
-                              type="number"
-                              min="0.0001"
-                              max={remaining(line)}
-                              step="0.0001"
-                              value={receiveQty}
-                              onChange={e => setReceiveQty(e.target.value)}
-                              className="w-20 px-2 py-1 border border-blue-300 rounded text-xs text-right focus:outline-none focus:ring-1 focus:ring-blue-500
-                                         bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
-                              placeholder="จำนวน"
-                            />
-                            <button
-                              onClick={() => handleReceive(line)}
-                              disabled={receiveMutation.isPending}
-                              className="p-1 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50"
-                            >
-                              <CheckCircle2 className="w-3.5 h-3.5" />
-                            </button>
-                            <button onClick={() => { setReceivingLine(null); setReceiveQty(''); }}
-                              className="p-1 text-gray-400 hover:text-gray-600">
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        ) : (
-                          <button
-                            onClick={() => { setReceivingLine(line); setReceiveQty(remaining(line).toString()); }}
-                            className="flex items-center gap-1 px-2 py-1 text-xs bg-green-50 dark:bg-green-900/30
-                                       text-green-700 dark:text-green-400 rounded hover:bg-green-100 mx-auto"
-                          >
-                            <Package className="w-3.5 h-3.5" /> รับสินค้า
-                          </button>
-                        )
-                      ) : null}
-                    </td>
+            <div className="table-wrap">
+              <table className="w-full text-sm min-w-[720px]">
+                <thead className="text-xs text-gray-500 dark:text-gray-400 border-b border-gray-200 dark:border-gray-700">
+                  <tr>
+                    <th className="pb-2 text-left">สินค้า</th>
+                    <th className="pb-2 text-left">คลัง</th>
+                    <th className="pb-2 text-right">สั่ง</th>
+                    <th className="pb-2 text-right">รับแล้ว</th>
+                    <th className="pb-2 text-right">คงเหลือ</th>
+                    <th className="pb-2 text-center">สถานะ</th>
+                    <th className="pb-2 text-center">รับสินค้า</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                  {lines.map(line => (
+                    <tr key={line.id} className="hover:bg-gray-50 dark:hover:bg-gray-700/30">
+                      <td className="py-2.5">
+                        <div className="font-medium text-gray-900 dark:text-white">{line.item_code}</div>
+                        <div className="text-xs text-gray-500">{line.itemname}</div>
+                      </td>
+                      <td className="py-2.5 text-gray-600 dark:text-gray-300 text-xs">{line.whs_name ?? line.warehouse}</td>
+                      <td className="py-2.5 text-right text-gray-900 dark:text-white">
+                        {formatNumber(line.ordered_qty, 2)} <span className="text-xs text-gray-400">{line.uom}</span>
+                      </td>
+                      <td className="py-2.5 text-right text-green-600 dark:text-green-400">
+                        {formatNumber(line.received_qty, 2)}
+                      </td>
+                      <td className="py-2.5 text-right font-medium text-orange-600 dark:text-orange-400">
+                        {formatNumber(remaining(line), 2)}
+                      </td>
+                      <td className="py-2.5 text-center">
+                        <span className={`inline-block px-2 py-0.5 rounded-full text-xs ${
+                          line.status === 'complete'  ? 'bg-green-100 text-green-700' :
+                          line.status === 'partial'   ? 'bg-yellow-100 text-yellow-700' :
+                          line.status === 'cancelled' ? 'bg-red-100 text-red-600' :
+                          'bg-gray-100 text-gray-600'
+                        }`}>
+                          {line.status === 'complete' ? 'รับครบ' : line.status === 'partial' ? 'รับบางส่วน' : line.status === 'cancelled' ? 'ยกเลิก' : 'รอรับ'}
+                        </span>
+                      </td>
+                      <td className="py-2.5 text-center">
+                        {remaining(line) > 0 && po.status !== 'arrived' && po.status !== 'cancelled' ? (
+                          receivingLine?.id === line.id ? (
+                            <div className="flex items-center gap-1 justify-center">
+                              <input
+                                type="number"
+                                min="0.0001"
+                                max={remaining(line)}
+                                step="0.0001"
+                                value={receiveQty}
+                                onChange={e => setReceiveQty(e.target.value)}
+                                className="w-20 px-2 py-1 border border-blue-300 rounded text-xs text-right focus:outline-none focus:ring-1 focus:ring-blue-500
+                                           bg-white dark:bg-gray-700 text-gray-900 dark:text-white"
+                                placeholder="จำนวน"
+                              />
+                              <button
+                                onClick={() => handleReceive(line)}
+                                disabled={receiveMutation.isPending}
+                                className="p-1 bg-green-600 text-white rounded hover:bg-green-700 disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5" />
+                              </button>
+                              <button onClick={() => { setReceivingLine(null); setReceiveQty(''); }}
+                                className="p-1 text-gray-400 hover:text-gray-600">
+                                <X className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => { setReceivingLine(line); setReceiveQty(remaining(line).toString()); }}
+                              className="flex items-center gap-1 px-2 py-1 text-xs bg-green-50 dark:bg-green-900/30
+                                         text-green-700 dark:text-green-400 rounded hover:bg-green-100 mx-auto"
+                            >
+                              <Package className="w-3.5 h-3.5" /> รับสินค้า
+                            </button>
+                          )
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
 

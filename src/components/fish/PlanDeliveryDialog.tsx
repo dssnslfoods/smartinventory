@@ -48,12 +48,12 @@ export function PlanDeliveryDialog({ so, delivery, onClose, onSaved }: {
         <PrimaryButton onClick={submit} busy={save.isPending}>{th.common.save}</PrimaryButton>
       </>}
     >
-      <div className="grid grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <Field label={D.plannedDate}><input type="date" value={date} onChange={e => setDate(e.target.value)} className={inputCls} style={inputStyle} /></Field>
         <Field label={D.stopSeq}><input type="number" inputMode="numeric" min="1" step="1" value={stop} onChange={e => setStop(e.target.value)} className={inputCls} style={inputStyle} /></Field>
       </div>
       <Field label={D.route}><input value={route} onChange={e => setRoute(e.target.value)} className={inputCls} style={inputStyle} /></Field>
-      <div className="grid grid-cols-2 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <Field label={D.vehicle}><input value={plate} onChange={e => setPlate(e.target.value)} className={inputCls} style={inputStyle} /></Field>
         <Field label={D.driver}><input value={driver} onChange={e => setDriver(e.target.value)} className={inputCls} style={inputStyle} /></Field>
       </div>

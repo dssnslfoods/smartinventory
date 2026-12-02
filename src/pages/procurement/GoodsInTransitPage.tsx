@@ -135,67 +135,69 @@ export default function GoodsInTransitPage() {
               <span className="text-sm">ไม่มีสินค้าระหว่างขนส่ง</span>
             </div>
           ) : (
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 text-xs uppercase">
-                <tr>
-                  <th className="px-4 py-3 text-left">สินค้า</th>
-                  <th className="px-4 py-3 text-left">PO / Supplier</th>
-                  <th className="px-4 py-3 text-left">คลังปลายทาง</th>
-                  <th className="px-4 py-3 text-right">รอรับ (qty)</th>
-                  <th className="px-4 py-3 text-right">มูลค่า</th>
-                  <th className="px-4 py-3 text-center">วันที่คาดถึง</th>
-                  <th className="px-4 py-3 text-center">สถานะ</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                {filtered.map(t => {
-                  const cfg = ARRIVAL_CONFIG[t.arrival_status];
-                  return (
-                    <tr key={t.line_id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                      <td className="px-4 py-3">
-                        <div className="font-medium text-gray-900 dark:text-white">{t.item_code}</div>
-                        <div className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-48">{t.itemname}</div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-mono text-xs text-blue-600 dark:text-blue-400">{t.po_number}</div>
-                        <div className="text-xs text-gray-500">{t.supplier_name}</div>
-                        {t.tracking_number && (
-                          <div className="text-xs text-gray-400 font-mono">{t.tracking_number}</div>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-xs text-gray-600 dark:text-gray-300">{t.whs_name}</td>
-                      <td className="px-4 py-3 text-right font-medium text-gray-900 dark:text-white">
-                        {formatNumber(Number(t.pending_qty), 2)} <span className="text-xs text-gray-400">{t.uom}</span>
-                      </td>
-                      <td className="px-4 py-3 text-right text-gray-700 dark:text-gray-300">
-                        {formatCurrency(Number(t.pending_value))}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        {t.expected_arrival ? (
-                          <span className={`font-medium text-sm ${
-                            t.arrival_status === 'overdue' ? 'text-red-600 dark:text-red-400' :
-                            t.arrival_status === 'arriving_today' ? 'text-blue-600 dark:text-blue-400' :
-                            'text-gray-700 dark:text-gray-300'
-                          }`}>
-                            {t.expected_arrival}
-                            {t.days_until_arrival !== null && t.days_until_arrival > 0 && (
-                              <span className="block text-xs text-gray-400">+{t.days_until_arrival} วัน</span>
-                            )}
+            <div className="table-wrap">
+              <table className="w-full text-sm min-w-[720px]">
+                <thead className="bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 text-xs uppercase">
+                  <tr>
+                    <th className="px-4 py-3 text-left">สินค้า</th>
+                    <th className="px-4 py-3 text-left">PO / Supplier</th>
+                    <th className="px-4 py-3 text-left">คลังปลายทาง</th>
+                    <th className="px-4 py-3 text-right">รอรับ (qty)</th>
+                    <th className="px-4 py-3 text-right">มูลค่า</th>
+                    <th className="px-4 py-3 text-center">วันที่คาดถึง</th>
+                    <th className="px-4 py-3 text-center">สถานะ</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                  {filtered.map(t => {
+                    const cfg = ARRIVAL_CONFIG[t.arrival_status];
+                    return (
+                      <tr key={t.line_id} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                        <td className="px-4 py-3">
+                          <div className="font-medium text-gray-900 dark:text-white">{t.item_code}</div>
+                          <div className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-48">{t.itemname}</div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="font-mono text-xs text-blue-600 dark:text-blue-400">{t.po_number}</div>
+                          <div className="text-xs text-gray-500">{t.supplier_name}</div>
+                          {t.tracking_number && (
+                            <div className="text-xs text-gray-400 font-mono">{t.tracking_number}</div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-gray-600 dark:text-gray-300">{t.whs_name}</td>
+                        <td className="px-4 py-3 text-right font-medium text-gray-900 dark:text-white">
+                          {formatNumber(Number(t.pending_qty), 2)} <span className="text-xs text-gray-400">{t.uom}</span>
+                        </td>
+                        <td className="px-4 py-3 text-right text-gray-700 dark:text-gray-300">
+                          {formatCurrency(Number(t.pending_value))}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          {t.expected_arrival ? (
+                            <span className={`font-medium text-sm ${
+                              t.arrival_status === 'overdue' ? 'text-red-600 dark:text-red-400' :
+                              t.arrival_status === 'arriving_today' ? 'text-blue-600 dark:text-blue-400' :
+                              'text-gray-700 dark:text-gray-300'
+                            }`}>
+                              {t.expected_arrival}
+                              {t.days_until_arrival !== null && t.days_until_arrival > 0 && (
+                                <span className="block text-xs text-gray-400">+{t.days_until_arrival} วัน</span>
+                              )}
+                            </span>
+                          ) : (
+                            <span className="text-gray-400">-</span>
+                          )}
+                        </td>
+                        <td className="px-4 py-3 text-center">
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${cfg.color}`}>
+                            {cfg.icon} {cfg.label}
                           </span>
-                        ) : (
-                          <span className="text-gray-400">-</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${cfg.color}`}>
-                          {cfg.icon} {cfg.label}
-                        </span>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       )}
@@ -211,51 +213,53 @@ export default function GoodsInTransitPage() {
               <span className="text-sm">ไม่มีข้อมูล</span>
             </div>
           ) : (
-            <table className="w-full text-sm">
-              <thead className="bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 text-xs uppercase">
-                <tr>
-                  <th className="px-4 py-3 text-left">สินค้า</th>
-                  <th className="px-4 py-3 text-left">คลัง</th>
-                  <th className="px-4 py-3 text-right">คงคลัง (จริง)</th>
-                  <th className="px-4 py-3 text-right">ระหว่างขนส่ง</th>
-                  <th className="px-4 py-3 text-right">คาดการณ์รวม</th>
-                  <th className="px-4 py-3 text-right">มูลค่ารวม</th>
-                  <th className="px-4 py-3 text-center">ถึงเร็วสุด</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
-                {positions.map(p => (
-                  <tr key={`${p.item_code}-${p.warehouse}`} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
-                    <td className="px-4 py-3">
-                      <div className="font-medium text-gray-900 dark:text-white">{p.item_code}</div>
-                      <div className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-48">{p.itemname}</div>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-gray-600 dark:text-gray-300">{p.whs_name}</td>
-                    <td className="px-4 py-3 text-right text-gray-900 dark:text-white">
-                      {formatNumber(Number(p.current_stock), 2)} <span className="text-xs text-gray-400">{p.uom}</span>
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {Number(p.transit_qty) > 0 ? (
-                        <span className="font-medium text-orange-600 dark:text-orange-400">
-                          +{formatNumber(Number(p.transit_qty), 2)}
-                        </span>
-                      ) : (
-                        <span className="text-gray-400">-</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right font-bold text-blue-600 dark:text-blue-400">
-                      {formatNumber(Number(p.projected_stock), 2)} <span className="text-xs font-normal text-gray-400">{p.uom}</span>
-                    </td>
-                    <td className="px-4 py-3 text-right text-gray-700 dark:text-gray-300">
-                      {formatCurrency(Number(p.projected_value))}
-                    </td>
-                    <td className="px-4 py-3 text-center text-xs text-gray-600 dark:text-gray-300">
-                      {p.nearest_arrival ?? <span className="text-gray-400">-</span>}
-                    </td>
+            <div className="table-wrap">
+              <table className="w-full text-sm min-w-[720px]">
+                <thead className="bg-gray-50 dark:bg-gray-700 text-gray-500 dark:text-gray-400 text-xs uppercase">
+                  <tr>
+                    <th className="px-4 py-3 text-left">สินค้า</th>
+                    <th className="px-4 py-3 text-left">คลัง</th>
+                    <th className="px-4 py-3 text-right">คงคลัง (จริง)</th>
+                    <th className="px-4 py-3 text-right">ระหว่างขนส่ง</th>
+                    <th className="px-4 py-3 text-right">คาดการณ์รวม</th>
+                    <th className="px-4 py-3 text-right">มูลค่ารวม</th>
+                    <th className="px-4 py-3 text-center">ถึงเร็วสุด</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="divide-y divide-gray-100 dark:divide-gray-700">
+                  {positions.map(p => (
+                    <tr key={`${p.item_code}-${p.warehouse}`} className="hover:bg-gray-50 dark:hover:bg-gray-700/50">
+                      <td className="px-4 py-3">
+                        <div className="font-medium text-gray-900 dark:text-white">{p.item_code}</div>
+                        <div className="text-xs text-gray-500 dark:text-gray-400 truncate max-w-48">{p.itemname}</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-gray-600 dark:text-gray-300">{p.whs_name}</td>
+                      <td className="px-4 py-3 text-right text-gray-900 dark:text-white">
+                        {formatNumber(Number(p.current_stock), 2)} <span className="text-xs text-gray-400">{p.uom}</span>
+                      </td>
+                      <td className="px-4 py-3 text-right">
+                        {Number(p.transit_qty) > 0 ? (
+                          <span className="font-medium text-orange-600 dark:text-orange-400">
+                            +{formatNumber(Number(p.transit_qty), 2)}
+                          </span>
+                        ) : (
+                          <span className="text-gray-400">-</span>
+                        )}
+                      </td>
+                      <td className="px-4 py-3 text-right font-bold text-blue-600 dark:text-blue-400">
+                        {formatNumber(Number(p.projected_stock), 2)} <span className="text-xs font-normal text-gray-400">{p.uom}</span>
+                      </td>
+                      <td className="px-4 py-3 text-right text-gray-700 dark:text-gray-300">
+                        {formatCurrency(Number(p.projected_value))}
+                      </td>
+                      <td className="px-4 py-3 text-center text-xs text-gray-600 dark:text-gray-300">
+                        {p.nearest_arrival ?? <span className="text-gray-400">-</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           )}
         </div>
       )}

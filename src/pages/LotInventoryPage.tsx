@@ -254,104 +254,107 @@ export function LotInventoryPage() {
         )}
       </div>
 
-      {/* Table — fits page width without horizontal scroll.
-          Columns combine related fields so we stay at 7 columns total. */}
+      {/* Table — columns combine related fields so we stay at 7 columns total,
+          which fits a laptop without scrolling; below that width the wrapper
+          scrolls sideways instead of squeezing the columns unreadably. */}
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
-        <table className="w-full text-sm table-fixed">
-          <colgroup>
-            <col style={{ width: '24%' }} />{/* Item (code + name) */}
-            <col style={{ width: '10%' }} />{/* Whs / Grp */}
-            <col style={{ width: '17%' }} />{/* Batch / Lot */}
-            <col style={{ width: '10%' }} />{/* Qty */}
-            <col style={{ width: '10%' }} />{/* Unit Cost */}
-            <col style={{ width: '13%' }} />{/* Total Value */}
-            <col style={{ width: '16%' }} />{/* Exp Date + Days Left */}
-          </colgroup>
-          <thead>
-            <tr style={{ backgroundColor: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
-              <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider">Item</th>
-              <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider">Whs / Grp</th>
-              <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider">Batch / Lot</th>
-              <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider">Qty</th>
-              <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider">Unit ฿</th>
-              <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider">Value ฿</th>
-              <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider">Exp · Days</th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading ? (
-              <tr><td colSpan={7} className="text-center py-12" style={{ color: 'var(--text-muted)' }}>กำลังโหลด...</td></tr>
-            ) : lots.length === 0 ? (
-              <tr><td colSpan={7} className="text-center py-12" style={{ color: 'var(--text-muted)' }}>ไม่มีข้อมูล lot</td></tr>
-            ) : (
-              lots.map((l) => {
-                const dr = l.days_remaining;
-                const bucket =
-                  dr == null         ? 'unknown' :
-                  dr < 0             ? 'expired' :
-                  dr <= 30           ? '0-30'    :
-                  dr <= 60           ? '31-60'   :
-                  dr <= 90           ? '61-90'   :
-                  dr <= 180          ? '91-180'  : '180+';
-                return (
-                  <tr key={l.id} className="border-t" style={{ borderColor: 'var(--border)' }}>
-                    {/* Item: code on top (mono, blue), name below (truncated) */}
-                    <td className="px-3 py-2 align-top">
-                      <div className="font-mono text-xs font-medium truncate" style={{ color: 'var(--color-primary-light)' }} title={l.item_code}>
-                        {l.item_code}
-                      </div>
-                      <div className="text-xs truncate" title={l.itemname} style={{ color: 'var(--text)' }}>
-                        {l.itemname}
-                      </div>
-                    </td>
-                    {/* Whs / Grp stacked */}
-                    <td className="px-3 py-2 align-top">
-                      <div className="text-xs font-medium truncate" style={{ color: 'var(--text)' }} title={l.warehouse}>
-                        {l.warehouse}
-                      </div>
-                      <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }} title={l.group_name ?? ''}>
-                        {(l.group_name ?? '').split('-')[0]}
-                      </div>
-                    </td>
-                    {/* Batch */}
-                    <td className="px-3 py-2 font-mono text-[11px] align-top truncate" style={{ color: 'var(--text-muted)' }} title={l.batch_num}>
-                      {l.batch_num}
-                    </td>
-                    {/* Qty + UOM */}
-                    <td className="px-3 py-2 text-right tabular-nums align-top">
-                      <div className="text-xs font-medium">{formatNumber(Number(l.qty), 2)}</div>
-                      <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{l.uom}</div>
-                    </td>
-                    {/* Unit Cost */}
-                    <td className="px-3 py-2 text-right tabular-nums text-xs align-top" style={{ color: 'var(--text-muted)' }}>
-                      ฿{formatNumber(Number(l.unit_cost), 2)}
-                    </td>
-                    {/* Total Value (compact thousands for large) */}
-                    <td className="px-3 py-2 text-right tabular-nums text-xs font-semibold align-top" style={{ color: 'var(--text)' }}>
-                      ฿{formatNumber(Number(l.amount), 2)}
-                    </td>
-                    {/* Exp + Days badge */}
-                    <td className="px-3 py-2 align-top">
-                      <div className="flex items-center gap-2">
-                        <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                          {l.expire_date ? formatDate(l.expire_date) : '—'}
-                        </span>
-                        {dr != null && (
-                          <span
-                            className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-white whitespace-nowrap"
-                            style={{ backgroundColor: BUCKET_COLORS[bucket] }}
-                          >
-                            {dr < 0 ? `+${-dr}d` : `${dr}d`}
+        <div className="table-wrap">
+          <table className="w-full text-sm table-fixed min-w-[860px]">
+            <colgroup>
+              <col style={{ width: '24%' }} />{/* Item (code + name) */}
+              <col style={{ width: '10%' }} />{/* Whs / Grp */}
+              <col style={{ width: '17%' }} />{/* Batch / Lot */}
+              <col style={{ width: '10%' }} />{/* Qty */}
+              <col style={{ width: '10%' }} />{/* Unit Cost */}
+              <col style={{ width: '13%' }} />{/* Total Value */}
+              <col style={{ width: '16%' }} />{/* Exp Date + Days Left */}
+            </colgroup>
+            <thead>
+              <tr style={{ backgroundColor: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider">Item</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider">Whs / Grp</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider">Batch / Lot</th>
+                <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider">Qty</th>
+                <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider">Unit ฿</th>
+                <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider">Value ฿</th>
+                <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider">Exp · Days</th>
+              </tr>
+            </thead>
+            <tbody>
+              {isLoading ? (
+                <tr><td colSpan={7} className="text-center py-12" style={{ color: 'var(--text-muted)' }}>กำลังโหลด...</td></tr>
+              ) : lots.length === 0 ? (
+                <tr><td colSpan={7} className="text-center py-12" style={{ color: 'var(--text-muted)' }}>ไม่มีข้อมูล lot</td></tr>
+              ) : (
+                lots.map((l) => {
+                  const dr = l.days_remaining;
+                  const bucket =
+                    dr == null         ? 'unknown' :
+                    dr < 0             ? 'expired' :
+                    dr <= 30           ? '0-30'    :
+                    dr <= 60           ? '31-60'   :
+                    dr <= 90           ? '61-90'   :
+                    dr <= 180          ? '91-180'  : '180+';
+                  return (
+                    <tr key={l.id} className="border-t" style={{ borderColor: 'var(--border)' }}>
+                      {/* Item: code on top (mono, blue), name below (truncated) */}
+                      <td className="px-3 py-2 align-top">
+                        <div className="font-mono text-xs font-medium truncate" style={{ color: 'var(--color-primary-light)' }} title={l.item_code}>
+                          {l.item_code}
+                        </div>
+                        <div className="text-xs truncate" title={l.itemname} style={{ color: 'var(--text)' }}>
+                          {l.itemname}
+                        </div>
+                      </td>
+                      {/* Whs / Grp stacked */}
+                      <td className="px-3 py-2 align-top">
+                        <div className="text-xs font-medium truncate" style={{ color: 'var(--text)' }} title={l.warehouse}>
+                          {l.warehouse}
+                        </div>
+                        <div className="text-[11px] truncate" style={{ color: 'var(--text-muted)' }} title={l.group_name ?? ''}>
+                          {(l.group_name ?? '').split('-')[0]}
+                        </div>
+                      </td>
+                      {/* Batch */}
+                      <td className="px-3 py-2 font-mono text-[11px] align-top truncate" style={{ color: 'var(--text-muted)' }} title={l.batch_num}>
+                        {l.batch_num}
+                      </td>
+                      {/* Qty + UOM */}
+                      <td className="px-3 py-2 text-right tabular-nums align-top">
+                        <div className="text-xs font-medium">{formatNumber(Number(l.qty), 2)}</div>
+                        <div className="text-[10px]" style={{ color: 'var(--text-muted)' }}>{l.uom}</div>
+                      </td>
+                      {/* Unit Cost */}
+                      <td className="px-3 py-2 text-right tabular-nums text-xs align-top" style={{ color: 'var(--text-muted)' }}>
+                        ฿{formatNumber(Number(l.unit_cost), 2)}
+                      </td>
+                      {/* Total Value (compact thousands for large) */}
+                      <td className="px-3 py-2 text-right tabular-nums text-xs font-semibold align-top" style={{ color: 'var(--text)' }}>
+                        ฿{formatNumber(Number(l.amount), 2)}
+                      </td>
+                      {/* Exp + Days badge */}
+                      <td className="px-3 py-2 align-top">
+                        <div className="flex items-center gap-2">
+                          <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                            {l.expire_date ? formatDate(l.expire_date) : '—'}
                           </span>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                          {dr != null && (
+                            <span
+                              className="px-1.5 py-0.5 rounded text-[10px] font-semibold text-white whitespace-nowrap"
+                              style={{ backgroundColor: BUCKET_COLORS[bucket] }}
+                            >
+                              {dr < 0 ? `+${-dr}d` : `${dr}d`}
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
       </div>
 
       {/* Pagination */}
