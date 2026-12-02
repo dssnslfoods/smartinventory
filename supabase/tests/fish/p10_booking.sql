@@ -110,6 +110,28 @@ DO $$ DECLARE r TEXT; BEGIN
   END LOOP;
 END $$;
 
+-- ── v47: every shortfall a booking leaves is reported ──
+SELECT t_as('sales');
+CREATE TEMP TABLE r3 AS SELECT fn_book_lots(
+  jsonb_build_array(jsonb_build_object('lot_id', (SELECT id FROM bg), 'qty_kg', 30)),
+  NULL, :GR, 50, current_date + 1) AS r;
+SELECT t_ok('V47 a plan short from the start books in full, demand OPEN',
+  (r->>'booked_kg')::NUMERIC = 30 AND (r->>'short_kg')::NUMERIC = 0 AND r->>'demand_status' = 'OPEN', r::TEXT) FROM r3;
+CREATE TEMP TABLE r4 AS SELECT fn_book_lots('[]', NULL, :GR, 5, current_date + 1) AS r;
+RESET ROLE;
+SELECT t_ok('V47 the short plan is reported with what the demand still lacks',
+  (SELECT count(*) >= 2 FROM notifications
+    WHERE title = 'ปลาไม่พอสำหรับความต้องการ'
+      AND body = (SELECT r->>'demand_no' FROM r3) || ' ยังขาด 20.000 จาก 50.000 กก.'));
+SELECT t_ok('V47 a demand saved with nothing to book is reported too',
+  (SELECT count(*) >= 2 FROM notifications
+    WHERE title = 'ปลาไม่พอสำหรับความต้องการ'
+      AND body = (SELECT r->>'demand_no' FROM r4) || ' ยังขาด 5.000 จาก 5.000 กก.'));
+SELECT t_ok('V47 a fully booked demand is not reported',
+  NOT EXISTS (SELECT 1 FROM notifications
+    WHERE title = 'ปลาไม่พอสำหรับความต้องการ' AND body LIKE (SELECT r->>'demand_no' FROM r1) || ' %'));
+SET ROLE authenticated;
+
 -- ── Internal trigger function and anon ──
 SELECT t_as('admin');
 SELECT t_err('INTERNAL fn_trg_stock_broadcast', $$SELECT fn_trg_stock_broadcast()$$, 'permission denied');
