@@ -126,12 +126,15 @@ export function usePriceRules() {
   });
 }
 
-/** FR-2.4 — cost-free. Live via the price broadcast, polled as a fallback. */
+/**
+ * FR-2.4 — cost-free. Live via the price and stock broadcasts (v28, v46),
+ * polled every 30 s and on window focus in case the socket drops.
+ */
 export function useSellableLots() {
   usePriceBroadcast();
   return useQuery({
     queryKey: [...KEY, 'sellable'],
-    refetchInterval: 60_000,
+    refetchInterval: 30_000,
     refetchOnWindowFocus: true,
     queryFn: async () => {
       const data = await fetchAllRows((from, to) => supabase
@@ -151,8 +154,9 @@ export function useSellableLots() {
 
 /**
  * Subscribes to the private topic 'fish:prices:<company_id>' (migration_v28).
- * The payload is a lot id only, so it is a "something changed" signal: the
- * pricing queries are simply refetched.
+ * 'price_changed' (v28) and 'stock_changed' (v46: a lot's on-hand or held
+ * quantity moved) carry a lot id only, so each is a "something changed"
+ * signal: the pricing, lot and allocation queries are simply refetched.
  */
 export function usePriceBroadcast() {
   const qc = useQueryClient();
@@ -171,6 +175,11 @@ export function usePriceBroadcast() {
         .on('broadcast', { event: 'price_changed' }, () => {
           qc.invalidateQueries({ queryKey: KEY });
           qc.invalidateQueries({ queryKey: ['fish', 'lots'] });
+        })
+        .on('broadcast', { event: 'stock_changed' }, () => {
+          qc.invalidateQueries({ queryKey: KEY });
+          qc.invalidateQueries({ queryKey: ['fish', 'lots'] });
+          qc.invalidateQueries({ queryKey: ['fish', 'allocations'] });
         })
         .subscribe();
     });

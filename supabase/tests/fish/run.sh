@@ -31,7 +31,7 @@ P() { psql -h "$WORK" -p "$PORT" -U postgres -d fish -v ON_ERROR_STOP=1 -q "$@";
 
 P -f "$HERE/00_stub.sql"
 # NOTICEs are silenced, errors are not: a migration that fails stops the run.
-for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36 v45 v45; do
+for m in v12 v13 v14 v27 v27 v28 v28 v29 v29 v30 v30 v31 v31 v32 v32 v33 v33 v34 v34 v36 v45 v45 v46 v46; do
   PGOPTIONS='-c client_min_messages=warning' P -f "$ROOT/supabase/migration_$m.sql"
 done
 P -f "$HERE/01_seed.sql"
@@ -116,6 +116,7 @@ P -c "SELECT t_ok('CONCURRENCY one live delivery for the SO', count(*) = 1) FROM
 
 # v45: partial SO lines (after the BR-10 race, which expects one READY_TO_SHIP SO).
 P -f "$HERE/p9_partial.sql" >/dev/null
+P -f "$HERE/p10_booking.sql" >/dev/null
 
 # Lock order (v34), on a third copy: one order with output recorded, then a
 # further issue and a close at once. A separate session holds the allocation so
@@ -183,6 +184,34 @@ if grep -q deadlock "$WORK/c1.txt" "$WORK/c2.txt"; then D_OK=false; else D_OK=tr
 P -c "SELECT t_ok('CONCURRENCY shared allocations: two confirms do not deadlock', $D_OK)" >/dev/null
 C_OUT=$(R -c "SELECT count(*) FROM sales_orders WHERE delivery_address LIKE 'race-s_' AND status = 'CONFIRMED'")
 P -c "SELECT t_ok('CONCURRENCY shared allocations: both SOs confirmed', '$C_OUT' = '2', '$C_OUT')" >/dev/null
+
+# v46: two sales users book 60 kg each of the same 100 kg lot, the second
+# also booking a second lot in the opposite order. A third session holds the
+# first lot for 2 s. Neither may deadlock, and together they book exactly the
+# 100 kg there is: the later one gets 40.
+R >/dev/null <<SQL
+SET ROLE authenticated;
+SELECT t_as('admin');
+CREATE TEMP TABLE k1 AS SELECT * FROM fn_create_lot(current_date, '20000000-0000-0000-0000-000000000001', 'book-race-1', 100, 50, 0);
+CREATE TEMP TABLE k2 AS SELECT * FROM fn_create_lot(current_date, '20000000-0000-0000-0000-000000000001', 'book-race-2', 100, 50, 0);
+SELECT fn_receive_lot((SELECT id FROM k1), 100);
+SELECT fn_receive_lot((SELECT id FROM k2), 100);
+SELECT fn_set_lot_price((SELECT id FROM k1), 80, 'race');
+SELECT fn_set_lot_price((SELECT id FROM k2), 80, 'race');
+SQL
+K1=$(R -c "SELECT id FROM auction_lots WHERE source_name = 'book-race-1'")
+K2=$(R -c "SELECT id FROM auction_lots WHERE source_name = 'book-race-2'")
+R -c "BEGIN; SELECT 1 FROM auction_lots WHERE id = '$K1' FOR UPDATE; SELECT pg_sleep(2); COMMIT;" >/dev/null &
+sleep 0.5
+R -c "SET ROLE authenticated" -c "SELECT t_as('sales')" \
+  -c "SELECT fn_book_lots('[{\"lot_id\":\"$K1\",\"qty_kg\":60},{\"lot_id\":\"$K2\",\"qty_kg\":10}]', NULL, '20000000-0000-0000-0000-000000000001', 70, current_date)" >"$WORK/b1.txt" 2>&1 &
+R -c "SET ROLE authenticated" -c "SELECT t_as('sales2')" \
+  -c "SELECT fn_book_lots('[{\"lot_id\":\"$K2\",\"qty_kg\":10},{\"lot_id\":\"$K1\",\"qty_kg\":60}]', NULL, '20000000-0000-0000-0000-000000000001', 70, current_date)" >"$WORK/b2.txt" 2>&1 &
+wait || true
+if grep -qi "deadlock\|ERROR" "$WORK/b1.txt" "$WORK/b2.txt"; then K_OK=false; else K_OK=true; fi
+P -c "SELECT t_ok('CONCURRENCY two bookings of the same lots: no deadlock, no error', $K_OK)" >/dev/null
+K_OUT=$(R -c "SELECT string_agg(qty_kg::TEXT, ',' ORDER BY qty_kg) || ' / ' || sum(qty_kg) FROM allocations WHERE lot_id = '$K1'")
+P -c "SELECT t_ok('CONCURRENCY the lot is booked exactly once over: 40 + 60', '$K_OUT' = '40.000,60.000 / 100.000', '$K_OUT')" >/dev/null
 
 # P8 on the clean copy; its results are added to the same table.
 G() { psql -h "$WORK" -p "$PORT" -U postgres -d golden -v ON_ERROR_STOP=1 -q "$@"; }

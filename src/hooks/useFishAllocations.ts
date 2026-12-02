@@ -217,6 +217,65 @@ export function useAllocate() {
   });
 }
 
+export interface BookLineResult {
+  lot_id:        string;
+  lot_no:        string;
+  requested_kg:  number;
+  booked_kg:     number;
+  allocation_id: string | null;
+  allocation_no: string | null;
+}
+
+export interface BookResult {
+  demand_id:     string;
+  demand_no:     string;
+  demand_status: DemandStatus;
+  requested_kg:  number;
+  booked_kg:     number;
+  short_kg:      number;
+  lines:         BookLineResult[];
+}
+
+/**
+ * migration_v46 — a sales user books lots for a demand in one call: a new
+ * demand (species, qty, date, customer, note) or more for an OPEN one
+ * (demand_id). Each lot gives what it has now, at most what was asked.
+ */
+export function useBookLots() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: {
+      lines: { lot_id: string; qty_kg: number }[];
+      demand_id?: string | null;
+      species_id?: string; qty_kg?: number; needed_date?: string; customer_id?: string | null; note?: string;
+    }): Promise<BookResult> => {
+      const { data, error } = await supabase.rpc('fn_book_lots', {
+        p_lines: v.lines,
+        p_demand_id: v.demand_id ?? null,
+        p_species_id: v.species_id ?? null,
+        p_qty_kg: v.qty_kg ?? null,
+        p_needed_date: v.needed_date ?? null,
+        p_customer_id: v.customer_id ?? null,
+        p_note: v.note ?? null,
+      });
+      if (error) throw error;
+      const r = data as BookResult;
+      return {
+        ...r,
+        requested_kg: num(r.requested_kg), booked_kg: num(r.booked_kg), short_kg: num(r.short_kg),
+        lines: r.lines.map(l => ({ ...l, requested_kg: num(l.requested_kg), booked_kg: num(l.booked_kg) })),
+      };
+    },
+    // Refetch whether it worked or not: a refusal often means the stock moved.
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: KEY });
+      qc.invalidateQueries({ queryKey: ['fish', 'lots'] });
+      qc.invalidateQueries({ queryKey: ['fish', 'pricing'] });
+      qc.invalidateQueries({ queryKey: ['fish', 'notifications'] });
+    },
+  });
+}
+
 /** FR-3.3 — the owning sales user only. */
 export function useConfirmAllocation() {
   return useAllocMutation(async (id: string) => {

@@ -1,15 +1,17 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Loader2, ClipboardList, Handshake, Ban } from 'lucide-react';
+import { Plus, Search, Loader2, ClipboardList, Handshake, Ban, ShoppingCart } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
-import { useFishRole, useFishSpecies, useFishCustomers } from '@/hooks/useFishQuery';
+import { useFishRole } from '@/hooks/useFishQuery';
 import {
   useFishDemands, useAllocations, useUserDirectory, useIsAllocator,
-  useCreateDemand, useCancelDemand, countsForDemand,
+  useCancelDemand, countsForDemand,
   type FishDemand, type DemandStatus,
 } from '@/hooks/useFishAllocations';
 import { errorMessage } from '@/lib/errors';
 import { fmtKg, fmtDate, todayBangkok } from '@/lib/fishFormat';
+import { toGrams, fromGrams } from '@/lib/lotPlan';
+import { BookLotsDialog, type BookMode } from '@/components/fish/BookLotsDialog';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { Modal, Field, PrimaryButton, SecondaryButton, DemandStatusBadge, Pager } from '@/components/fish/FishUi';
@@ -18,6 +20,8 @@ import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 // FR-3.1 — sales records demand; FR-3.6 — what is still not allocated.
 // Sales sees its own (RLS); purchase / ho_sales / executive / admin see all
 // and allocators jump from a demand straight into the allocation form.
+// migration_v46: sales books lots for a demand itself, when recording it or
+// later for what is still short.
 
 const D = th.fish.demands;
 const PAGE_SIZE = 25;
@@ -38,7 +42,7 @@ export function FishDemandsPage() {
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<DemandStatus | ''>('OPEN');
   const [page, setPage] = useState(1);
-  const [creating, setCreating] = useState(false);
+  const [booking, setBooking] = useState<BookMode | null>(null);
   const [cancelling, setCancelling] = useState<FishDemand | null>(null);
 
   const coveredByDemand = useMemo(() => {
@@ -73,7 +77,7 @@ export function FishDemandsPage() {
         </div>
         {isSales && (
           <button
-            onClick={() => setCreating(true)}
+            onClick={() => setBooking({ kind: 'new' })}
             className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90"
             style={{ backgroundColor: ACCENT }}
           >
@@ -115,7 +119,7 @@ export function FishDemandsPage() {
                 <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
                   {rows.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE).map(d => {
                     const covered = coveredByDemand.get(d.id) ?? 0;
-                    const remaining = Math.max(0, d.qty_kg - covered);
+                    const remaining = fromGrams(Math.max(0, toGrams(d.qty_kg) - toGrams(covered)));
                     const late = d.status === 'OPEN' && d.needed_date < todayBangkok();
                     return (
                       <tr key={d.id}>
@@ -130,6 +134,15 @@ export function FishDemandsPage() {
                         <td className="px-3 py-2.5"><DemandStatusBadge status={d.status} /></td>
                         <td className="px-3 py-2.5 text-right whitespace-nowrap">
                           <span className="inline-flex gap-1.5">
+                            {isSales && d.status === 'OPEN' && remaining > 0 && (
+                              <button
+                                onClick={() => setBooking({ kind: 'more', demand: d, remainingKg: remaining })}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium text-white"
+                                style={{ backgroundColor: ACCENT }}
+                              >
+                                <ShoppingCart size={13} />{D.actBook}
+                              </button>
+                            )}
                             {isAllocator && d.status === 'OPEN' && (
                               <button
                                 onClick={() => navigate(`/fish/allocations/new?demand=${d.id}`)}
@@ -161,70 +174,9 @@ export function FishDemandsPage() {
         )}
       </div>
 
-      {creating && <NewDemandDialog onClose={() => setCreating(false)} />}
+      {booking && <BookLotsDialog mode={booking} onClose={() => setBooking(null)} />}
       {cancelling && <CancelDemandDialog demand={cancelling} onClose={() => setCancelling(null)} />}
     </div>
-  );
-}
-
-function NewDemandDialog({ onClose }: { onClose: () => void }) {
-  const create = useCreateDemand();
-  const { data: species = [] } = useFishSpecies();
-  const { data: customers = [] } = useFishCustomers();
-  const [speciesId, setSpeciesId] = useState('');
-  const [qty, setQty] = useState('');
-  const [needed, setNeeded] = useState(todayBangkok());
-  const [customerId, setCustomerId] = useState('');
-  const [note, setNote] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  const active = species.filter(s => s.is_active);
-
-  const submit = async () => {
-    const n = Number(qty);
-    if (!speciesId || qty.trim() === '' || !needed) { setError(D.required); return; }
-    if (!Number.isFinite(n) || n <= 0) { setError(D.qtyPositive); return; }
-    try {
-      await create.mutateAsync({ species_id: speciesId, qty_kg: n, needed_date: needed, customer_id: customerId || null, note: note.trim() });
-      onClose();
-    } catch (e) { setError(errorMessage(e)); }
-  };
-
-  return (
-    <Modal
-      title={D.newDemand}
-      onClose={onClose}
-      footer={<>
-        <SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton>
-        <PrimaryButton onClick={submit} busy={create.isPending}>{th.common.save}</PrimaryButton>
-      </>}
-    >
-      {active.length === 0 && <p className="text-xs text-amber-600 dark:text-amber-500">{D.noSpecies}</p>}
-      <Field label={D.species}>
-        <select value={speciesId} onChange={e => setSpeciesId(e.target.value)} className={inputCls} style={inputStyle}>
-          <option value="">—</option>
-          {active.map(s => <option key={s.id} value={s.id}>{s.code} · {s.name_th}</option>)}
-        </select>
-      </Field>
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-        <Field label={D.qty}>
-          <input type="number" inputMode="decimal" min="0" step="0.001" value={qty} onChange={e => setQty(e.target.value)} className={inputCls} style={inputStyle} />
-        </Field>
-        <Field label={D.neededDate}>
-          <input type="date" value={needed} onChange={e => setNeeded(e.target.value)} className={inputCls} style={inputStyle} />
-        </Field>
-      </div>
-      <Field label={D.customer}>
-        <select value={customerId} onChange={e => setCustomerId(e.target.value)} className={inputCls} style={inputStyle}>
-          <option value="">{D.noCustomer}</option>
-          {customers.filter(c => c.is_active).map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}
-        </select>
-      </Field>
-      <Field label={D.note}>
-        <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} className={inputCls} style={inputStyle} />
-      </Field>
-      {error && <p className="text-xs text-red-500">{error}</p>}
-    </Modal>
   );
 }
 
