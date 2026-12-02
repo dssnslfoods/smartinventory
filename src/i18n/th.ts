@@ -808,6 +808,7 @@ export const th = {
       actConfirm:    'ยืนยันส่งมอบ',
       actFail:       'ส่งไม่สำเร็จ',
       actPrint:      'พิมพ์ใบจัดส่ง',
+      backToNote:    'กลับไปใบจัดส่ง',
       dateRequired:  'กรุณาระบุวันที่ส่ง',
       stopInvalid:   'ลำดับจุดส่งต้องเป็นจำนวนเต็มมากกว่า 0',
       receiverRequired: 'กรุณาระบุชื่อผู้รับ',

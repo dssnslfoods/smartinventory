@@ -169,12 +169,16 @@ test('golden path: auction → delivery → dashboard', async ({ browser }) => {
   await dialog(log).getByRole('button', { name: 'บันทึก' }).click();
   await log.waitForURL(/\/fish\/deliveries\/[0-9a-f-]{36}/);
   const deliveryUrl = log.url();
-  await log.goto(`${deliveryUrl}/print`);
+  // The print sheet opens in the same tab: a new tab would start the app over
+  // and lose a session the user did not ask to be remembered, landing on /login.
+  await log.getByRole('link', { name: 'พิมพ์ใบจัดส่ง' }).click();
+  await log.waitForURL(`${deliveryUrl}/print`);
   await expect(log.locator('.dn-sheet')).toHaveCount(1);
   expect(await log.locator('.dn-sheet').boundingBox()).toMatchObject({ width: 794, height: 1123 });
   await expect(log.locator('.dn-sheet')).toContainText('45.000');
   await expect(log.locator('.dn-sheet')).not.toContainText('80.00');
-  await log.goto(deliveryUrl);
+  await log.getByRole('link', { name: 'กลับไปใบจัดส่ง' }).click();
+  await log.waitForURL(deliveryUrl);
   for (const step of ['ออกจากคลัง', 'กำลังเดินทาง']) {
     await log.getByRole('button', { name: step }).click();
     await dialog(log).getByRole('button', { name: 'ยืนยัน' }).click();
