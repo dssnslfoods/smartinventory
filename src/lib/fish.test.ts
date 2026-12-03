@@ -4,7 +4,7 @@ import { bySpecies, marginPct, presetRange } from './fishReport';
 import { ERROR_CODES, ERROR_MESSAGES, errorMessage } from './errors';
 import { groupProduction, remainingToIssue, yieldPct, type ProductionRow } from '@/hooks/useFishProduction';
 import { countsForDemand, effectiveStatus } from '@/hooks/useFishAllocations';
-import { isValidProof } from '@/hooks/useFishDeliveries';
+import { defaultPlanDate, isValidProof } from '@/hooks/useFishDeliveries';
 import { parseDraft, type LotDraft } from '@/components/fish/lotDraft';
 import { fetchAllRows, PAGE_SIZE } from './fetchAllRows';
 import { caseSteps, errorFixes, flowSteps, roleGuides } from '@/i18n/fishManual';
@@ -125,5 +125,14 @@ describe('user manual', () => {
     const cost = Math.round((5200 / 98) * 1e4) / 1e4;
     const text = caseSteps.map(s => s.result).join(' ');
     for (const n of [cost.toFixed(2), (cost * 1.5).toFixed(2), fmtBaht(50 * cost), fmtBaht(4000 - Math.round(5000 * cost) / 100), fmtBaht(48 * cost)]) expect(text).toContain(n);
+  });
+});
+
+describe('defaultPlanDate', () => {
+  it("starts a new delivery on the SO's delivery date, or today once it has passed", () => {
+    expect(defaultPlanDate('2026-12-09', '2026-12-03')).toBe('2026-12-09');
+    expect(defaultPlanDate('2026-12-03', '2026-12-03')).toBe('2026-12-03');
+    expect(defaultPlanDate('2026-12-01', '2026-12-03')).toBe('2026-12-03');
+    expect(defaultPlanDate(null, '2026-12-03')).toBe('2026-12-03');
   });
 });

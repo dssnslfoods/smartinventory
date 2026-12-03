@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useSavePlan, type Delivery } from '@/hooks/useFishDeliveries';
+import { defaultPlanDate, useSavePlan, type Delivery } from '@/hooks/useFishDeliveries';
 import { errorMessage } from '@/lib/errors';
 import { todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
@@ -12,13 +12,13 @@ import { inputCls, inputStyle } from './fishUiShared';
 const D = th.fish.deliveries;
 
 export function PlanDeliveryDialog({ so, delivery, onClose, onSaved }: {
-  so: { so_id: string; so_no: string };
+  so: { so_id: string; so_no: string; delivery_date?: string | null };
   delivery?: Delivery;
   onClose: () => void;
   onSaved?: (d: Delivery) => void;
 }) {
   const save = useSavePlan();
-  const [date, setDate] = useState(delivery?.planned_date ?? todayBangkok());
+  const [date, setDate] = useState(() => delivery?.planned_date ?? defaultPlanDate(so.delivery_date, todayBangkok()));
   const [route, setRoute] = useState(delivery?.route_name ?? '');
   const [plate, setPlate] = useState(delivery?.vehicle_plate ?? '');
   const [driver, setDriver] = useState(delivery?.driver_name ?? '');

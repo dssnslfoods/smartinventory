@@ -72,6 +72,15 @@ export const PROOF_BUCKET = 'delivery-proof';
 export const PROOF_MAX_BYTES = 5 * 1024 * 1024;
 const PROOF_EXT: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' };
 
+/**
+ * Planned date a new delivery starts with: the SO's delivery date, so it lands
+ * on that day's route; today when that date has passed or is missing.
+ * Both are 'YYYY-MM-DD', which compare as strings.
+ */
+export function defaultPlanDate(dueDate: string | null | undefined, today: string): string {
+  return dueDate && dueDate >= today ? dueDate : today;
+}
+
 /** Mirrors the bucket's own limits, so a bad file is caught before upload. */
 export function isValidProof(f: Pick<File, 'type' | 'size'>): boolean {
   return f.type in PROOF_EXT && f.size <= PROOF_MAX_BYTES;
