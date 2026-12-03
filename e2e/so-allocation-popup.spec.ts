@@ -88,8 +88,17 @@ test('sales confirms an allocation from the create-SO popup and keeps the form',
   await ho.waitForURL(/\/fish\/allocations$/);
 
   await sales.goto('/fish/orders/new');
-  // The popup is per customer (v48), so the order names one first.
-  await sales.locator('select').first().selectOption({ label: 'E2E4 · ลูกค้าป๊อปอัป' });
+  // The side table lists what sales booked and has not put on an SO yet,
+  // per customer — this one still waiting for sales to confirm it.
+  const open = sales.getByRole('complementary', { name: 'การจองที่ยังไม่ออกใบสั่งขาย' });
+  const group = open.locator('div.rounded-lg', { hasText: 'ลูกค้าป๊อปอัป' });
+  await expect(group.getByRole('row', { name: new RegExp(lotNo) })).toContainText('20.000');
+  await expect(group.getByRole('row', { name: new RegExp(lotNo) })).toContainText('รอยืนยัน');
+  await sales.screenshot({ path: test.info().outputPath('open-bookings.png'), fullPage: true });
+  // The popup is per customer (v48), so the order names one first — picked
+  // here from the side table.
+  await group.getByRole('button', { name: 'เลือก', exact: true }).click();
+  await expect(sales.locator('select').first().locator('option:checked')).toHaveText('E2E4 · ลูกค้าป๊อปอัป');
   await sales.getByLabel('หมายเหตุ').fill('ร่างที่ค้างไว้');
 
   await sales.getByRole('button', { name: 'ดูสิทธิการจอง' }).click();

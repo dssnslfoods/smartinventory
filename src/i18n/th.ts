@@ -694,6 +694,16 @@ export const th = {
       flowEditPicks:  'แก้จำนวนสั่ง',
       flowSteps:      ['เลือกลูกค้า', 'ดูสิทธิการจอง', 'ติ๊กสิทธิและใส่จำนวน', 'ระบุรูปแบบการแปรรูปและ กก.', 'สร้างใบสั่งขาย'],
       flowLinesHead:  'รายการที่จะสร้าง',
+      // Side table: booked, not yet on a sales order
+      openTitle:      'การจองที่ยังไม่ออกใบสั่งขาย',
+      openHint:       'ปลาที่จองไว้และยังไม่ได้อยู่ในใบสั่งขาย แยกตามลูกค้า กดชื่อลูกค้าเพื่อเลือก',
+      openPickSales:  'เลือกฝ่ายขายเจ้าของใบก่อน เพื่อดูการจองของเขา',
+      openEmpty:      'ไม่มีการจองค้าง — จองล็อตได้ที่หน้าความต้องการปลา',
+      openNoCustomer: 'ไม่ระบุลูกค้า',
+      openWaiting:    'รอยืนยัน',
+      openTotal:      'รวม',
+      openFree:       'ว่าง (กก.)',
+      openPick:       'เลือก',
       createWithLines:(n: number) => `สร้างใบสั่งขาย + ${n} รายการ`,
       linesPartial:   (soNo: string, alloc: string, msg: string) =>
         `สร้างใบ ${soNo} เป็นร่างแล้ว แต่เพิ่มรายการ ${alloc} ไม่สำเร็จ: ${msg} — เปิดใบแล้วเพิ่มรายการที่เหลือได้`,

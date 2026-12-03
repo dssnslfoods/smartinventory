@@ -23,6 +23,7 @@ import { checkSplit, newSplitRow, type SplitRow } from '@/components/fish/proces
 import {
   pickTotals, sortOptions, syncPicks, type PickOption, type PickState,
 } from '@/components/fish/allocationPicks';
+import { openBookings, type OpenBookingGroup } from '@/components/fish/openBookings';
 
 // FR-4.1 — create the SO and, with it, the lines the user picked from the
 // owner's CONFIRMED allocations: the popup takes a tick and a quantity per
@@ -106,6 +107,10 @@ export function FishOrderNewPage() {
       && effectiveStatus(a) === 'ALLOCATED');
   }, [allocations, free, ownerId, customerId]);
 
+  const open = useMemo(() => openBookings(allocations, free, ownerId), [allocations, free, ownerId]);
+  const custName = new Map(customers.map(c => [c.id, c.name]));
+  const activeIds = new Set(active.map(c => c.id));
+
   const busy = create.isPending || addLine.isPending || setProcessing.isPending;
 
   const submit = async () => {
@@ -145,7 +150,8 @@ export function FishOrderNewPage() {
   };
 
   return (
-    <div className="max-w-2xl">
+    <div className="flex flex-col xl:flex-row xl:items-start gap-5">
+    <div className="max-w-2xl w-full min-w-0">
       <Link to="/fish/orders" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
         <ArrowLeft size={14} /> {O.back}
       </Link>
@@ -297,6 +303,107 @@ export function FishOrderNewPage() {
         />
       )}
     </div>
+    <OpenBookingsPanel
+      groups={open}
+      hasOwner={!!ownerId}
+      selected={customerId}
+      names={custName}
+      canPick={id => activeIds.has(id)}
+      onPick={setCustomerId}
+    />
+    </div>
+  );
+}
+
+/**
+ * What the owner has booked and not yet put on a sales order, per customer.
+ * Picking a customer here fills the form's customer, which is the step the
+ * order needs first (v48: an order reaches only its customer's bookings).
+ */
+function OpenBookingsPanel({ groups, hasOwner, selected, names, canPick, onPick }: {
+  groups:   OpenBookingGroup[];
+  hasOwner: boolean;
+  selected: string;
+  names:    Map<string, string>;
+  canPick:  (customerId: string) => boolean;
+  onPick:   (customerId: string) => void;
+}) {
+  const totalKg = groups.reduce((n, g) => n + g.kg, 0);
+  return (
+    <aside
+      aria-label={O.openTitle}
+      className="xl:sticky xl:top-4 xl:mt-[4.25rem] w-full xl:w-[26rem] shrink-0 rounded-xl border p-4"
+      style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+    >
+      <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{O.openTitle}</h2>
+      <p className="text-[11px] mt-0.5 mb-3" style={{ color: 'var(--text-muted)' }}>{O.openHint}</p>
+      {!hasOwner ? (
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{O.openPickSales}</p>
+      ) : groups.length === 0 ? (
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{O.openEmpty}</p>
+      ) : (
+        <div className="space-y-3 max-h-[70vh] overflow-y-auto">
+          {groups.map(g => {
+            const id = g.customerId ?? '';
+            const isSel = !!id && id === selected;
+            const pickable = !!id && !isSel && canPick(id);
+            return (
+              <div key={id || '-'} className="rounded-lg border overflow-hidden"
+                   style={{ borderColor: isSel ? '#0891b2' : 'var(--border)' }}>
+                <div className="flex items-center gap-2 px-3 py-2 text-xs"
+                     style={{ backgroundColor: isSel ? 'rgba(8,145,178,0.08)' : 'var(--bg)' }}>
+                  <span className="font-medium truncate" style={{ color: 'var(--text)' }}>
+                    {g.customerId ? (names.get(g.customerId) ?? g.customerId) : O.openNoCustomer}
+                  </span>
+                  <span className="ml-auto tabular-nums shrink-0" style={{ color: 'var(--text)' }}>
+                    {fmtKg(g.kg)} {th.fish.pool.unitKg}
+                  </span>
+                  {pickable && (
+                    <button type="button" onClick={() => onPick(id)}
+                            className="shrink-0 hover:underline" style={{ color: '#0891b2' }}>
+                      {O.openPick}
+                    </button>
+                  )}
+                </div>
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr style={{ color: 'var(--text-muted)' }}>
+                      <th className="text-left font-normal px-3 py-1">{O.allocation}</th>
+                      <th className="text-left font-normal px-2 py-1">{O.lot}</th>
+                      <th className="text-right font-normal px-2 py-1">{O.openFree}</th>
+                      <th className="text-right font-normal px-3 py-1">{O.price}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {g.rows.map(r => (
+                      <tr key={r.a.id} className="border-t" style={{ borderColor: 'var(--border)' }}>
+                        <td className="px-3 py-1.5 align-top">
+                          <span className="font-mono" style={{ color: 'var(--text)' }}>{r.a.allocation_no}</span>
+                          {r.waiting && (
+                            <span className="block text-[10px] text-amber-600 dark:text-amber-500">{O.openWaiting}</span>
+                          )}
+                        </td>
+                        <td className="px-2 py-1.5 align-top">
+                          <span className="block" style={{ color: 'var(--text)' }}>{r.a.lot_no}</span>
+                          <span className="block text-[10px]" style={{ color: 'var(--text-muted)' }}>{r.a.species}</span>
+                        </td>
+                        <td className="px-2 py-1.5 text-right tabular-nums align-top" style={{ color: 'var(--text)' }}>{fmtKg(r.free)}</td>
+                        <td className="px-3 py-1.5 text-right tabular-nums align-top" style={{ color: 'var(--text)' }}>
+                          {r.a.approved_price_per_kg !== null ? fmtBaht(r.a.approved_price_per_kg) : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })}
+          <p className="text-xs text-right tabular-nums" style={{ color: 'var(--text)' }}>
+            {O.openTotal} {fmtKg(totalKg)} {th.fish.pool.unitKg}
+          </p>
+        </div>
+      )}
+    </aside>
   );
 }
 
