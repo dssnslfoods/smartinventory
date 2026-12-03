@@ -55,11 +55,15 @@ export function todayBangkok(now: Date = new Date()): string {
   return `${p.y}-${p.m}-${p.d}`;
 }
 
-/** Whole days between a timestamp and now (never negative). */
+/**
+ * Calendar days in Asia/Bangkok from a timestamp's date to today's (never
+ * negative): received yesterday is 1, whatever the hour. Same count as
+ * rpt_pool_summary.age_days (v33), so the pool and the dashboard agree.
+ */
 export function daysSince(value: string | null | undefined, now: Date = new Date()): number | null {
   if (!value) return null;
-  const ms = now.getTime() - new Date(value).getTime();
-  return Math.max(0, Math.floor(ms / 86_400_000));
+  const day = (d: Date) => { const p = bangkokParts(d); return Date.UTC(+p.y, +p.m - 1, +p.d); };
+  return Math.max(0, Math.round((day(now) - day(new Date(value))) / 86_400_000));
 }
 
 // ── CSV (FR-1.5) ─────────────────────────────────────────────────────────────

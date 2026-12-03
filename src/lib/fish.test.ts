@@ -24,6 +24,12 @@ describe('formats', () => {
     expect(fmtDateTime('2026-11-27T18:30:00Z')).toBe('28/11/2026 01:30');
     expect(todayBangkok(new Date('2026-11-27T18:30:00Z'))).toBe('2026-11-28');
     expect(daysSince('2026-11-25T00:00:00Z', new Date('2026-11-28T01:00:00Z'))).toBe(3);
+    // Calendar days in Bangkok, not full 24 h: 14:00 yesterday → 09:50 today is 1.
+    expect(daysSince('2026-12-02T07:00:00Z', new Date('2026-12-03T02:50:00Z'))).toBe(1);
+    // Same Bangkok day is 0; 23:30 Bangkok (16:30Z) to 00:10 next day is 1.
+    expect(daysSince('2026-12-03T00:00:00Z', new Date('2026-12-03T10:00:00Z'))).toBe(0);
+    expect(daysSince('2026-12-02T16:30:00Z', new Date('2026-12-02T17:10:00Z'))).toBe(1);
+    expect(daysSince('2026-12-05T00:00:00Z', new Date('2026-12-03T00:00:00Z'))).toBe(0);
   });
   it('CSV quotes what needs quoting', () => {
     expect(toCsv(['a', 'b'], [['x,y', 'he said "hi"'], [null, 1]])).toBe('a,b\r\n"x,y","he said ""hi"""\r\n,1');
