@@ -16,7 +16,10 @@ export default defineConfig({
     {
       command: 'npx vite --host 127.0.0.1 --port 5199 --strictPort',
       url: 'http://127.0.0.1:5199',
-      env: { VITE_SUPABASE_URL: 'http://127.0.0.1:55437', VITE_SUPABASE_ANON_KEY: 'e2e-anon' },
+      // An empty Google key keeps the route panel on the v54 fallback (straight
+      // line, OpenStreetMap) that the specs exercise, and keeps a real key from
+      // calling the Google Routes API during a test run.
+      env: { VITE_SUPABASE_URL: 'http://127.0.0.1:55437', VITE_SUPABASE_ANON_KEY: 'e2e-anon', VITE_GOOGLE_MAPS_API_KEY: '' },
     },
   ],
 });
