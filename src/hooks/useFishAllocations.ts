@@ -134,6 +134,26 @@ export function useAllocations() {
   });
 }
 
+/** Allocations of one lot (same RLS as useAllocations), for the pool lot popup. */
+export function useLotAllocations(lotId: string | undefined, enabled = true) {
+  return useQuery({
+    queryKey: [...KEY, 'lot', lotId],
+    enabled: enabled && !!lotId,
+    queryFn: async () => {
+      const { data, error } = await supabase
+        .from('v_allocations')
+        .select('*')
+        .eq('lot_id', lotId!)
+        .order('created_at', { ascending: true });
+      if (error) throw error;
+      return (data ?? []).map(r => {
+        const a = r as AllocationRow;
+        return { ...a, qty_kg: num(a.qty_kg), issued_kg: num(a.issued_kg) };
+      });
+    },
+  });
+}
+
 export interface AllocationFree {
   allocation_id: string;
   free_kg:       number;

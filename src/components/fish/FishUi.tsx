@@ -1,5 +1,5 @@
 import { useId, useRef } from 'react';
-import { X, Loader2, CalendarDays, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight } from 'lucide-react';
+import { X, Loader2, CalendarDays, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight, PackageX } from 'lucide-react';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
 import type { LotStatus } from '@/hooks/useFishLots';
@@ -192,6 +192,23 @@ export function LotStatusBadge({ status }: { status: LotStatus }) {
   return (
     <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', LOT_STATUS_CLS[status])}>
       {th.fish.lotStatus[status]}
+    </span>
+  );
+}
+
+/** A lot with nothing left on hand: shown in the lot list and the pool. */
+export function DepletedBadge({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[11px] font-semibold align-middle whitespace-nowrap',
+        'bg-rose-100 text-rose-700 [.dark_&]:bg-rose-900/40 [.dark_&]:text-rose-300',
+        className,
+      )}
+      title={th.fish.lots.depleted}
+    >
+      <PackageX className="w-3.5 h-3.5" aria-hidden="true" />
+      {th.fish.lots.depleted}
     </span>
   );
 }
