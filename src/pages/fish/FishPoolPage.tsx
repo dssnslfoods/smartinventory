@@ -1,16 +1,18 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Search, Loader2, Fish } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { usePoolBalance, type PoolBalance } from '@/hooks/useFishLots';
 import { fmtKg, fmtDate, daysSince } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { SortHeader, Pager } from '@/components/fish/FishUi';
+import { SortHeader, Pager, DepletedBadge } from '@/components/fish/FishUi';
+import { PoolLotDashboard } from '@/components/fish/PoolLotDashboard';
+import { isDepletedKg } from '@/lib/lotInsights';
 import { inputCls, compareBy, type SortDir } from '@/components/fish/fishUiShared';
 import { cn } from '@/utils/format';
 
 // D2 pool balance (BR-02), read from v_pool_balance — no cost columns, so
-// production may see it. Lot links only for roles that can open a lot.
+// production may see it. A row opens the lot dashboard popup; its ledger,
+// allocations and the lot page link only for roles that can open a lot.
 
 type Col = 'lot_no' | 'species' | 'received_at' | 'age' | 'on_hand_kg' | 'held_kg' | 'available_kg';
 
@@ -20,7 +22,6 @@ const T = th.fish.terms;
 const filterStyle = { backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--text)' } as const;
 
 export function FishPoolPage() {
-  const navigate = useNavigate();
   const role = useFishRole();
   const canOpenLot = role !== null && role !== 'production';
   const { data: rows = [], isLoading } = usePoolBalance();
@@ -29,6 +30,8 @@ export function FishPoolPage() {
   const [speciesId, setSpeciesId] = useState('');
   const [sort, setSort] = useState<{ col: Col; dir: SortDir }>({ col: 'received_at', dir: 'asc' });
   const [page, setPage] = useState(1);
+  const [openLotId, setOpenLotId] = useState<string | null>(null);
+  const openLot = rows.find(r => r.lot_id === openLotId) ?? null;
 
   // Summary per species, over every lot (not just the filtered page).
   const bySpecies = useMemo(() => {
@@ -127,7 +130,10 @@ export function FishPoolPage() {
       {/* ── By lot ── */}
       <div>
         <div className="flex flex-wrap items-center gap-2.5 mb-3">
-          <h2 className="text-sm font-semibold mr-auto" style={{ color: 'var(--text)' }}>{P.byLot}</h2>
+          <div className="mr-auto">
+            <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{P.byLot}</h2>
+            <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{P.openHint}</p>
+          </div>
           <div className="relative w-full sm:w-64">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
             <input value={q} onChange={e => { setQ(e.target.value); setPage(1); }} placeholder={th.fish.lots.lotNo} className={`${inputCls} pl-9`} style={filterStyle} />
@@ -167,14 +173,17 @@ export function FishPoolPage() {
                     {pageRows.map(r => (
                       <tr
                         key={r.lot_id}
-                        onClick={canOpenLot ? () => navigate(`/fish/lots/${r.lot_id}`) : undefined}
-                        className={cn('transition-colors', canOpenLot && 'cursor-pointer hover:bg-[var(--bg-alt)]')}
+                        onClick={() => setOpenLotId(r.lot_id)}
+                        className="cursor-pointer transition-colors hover:bg-[var(--bg-alt)]"
                       >
                         <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{r.lot_no}</td>
                         <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{r.species}</td>
                         <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text)' }}>{fmtDate(r.received_at)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{daysSince(r.received_at) ?? '–'}</td>
-                        <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(r.on_hand_kg)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums whitespace-nowrap" style={{ color: isDepletedKg(r.on_hand_kg) ? 'var(--text-muted)' : 'var(--text)' }}>
+                          {isDepletedKg(r.on_hand_kg) && <DepletedBadge className="mr-2" />}
+                          {fmtKg(r.on_hand_kg)}
+                        </td>
                         <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(r.held_kg)}</td>
                         <td className="px-3 py-2.5 text-right tabular-nums font-medium" style={{ color: 'var(--text)' }}>{fmtKg(r.available_kg)}</td>
                       </tr>
@@ -187,6 +196,10 @@ export function FishPoolPage() {
           )}
         </div>
       </div>
+
+      {openLot && (
+        <PoolLotDashboard lot={openLot} all={rows} canSeeDetail={canOpenLot} onClose={() => setOpenLotId(null)} />
+      )}
     </div>
   );
 }

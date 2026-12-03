@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Search, Loader2, Boxes, Download, PackageX } from 'lucide-react';
+import { Plus, Search, Loader2, Boxes, Download } from 'lucide-react';
 import { useFishRole, useFishSpecies } from '@/hooks/useFishQuery';
 import { useAuctionLots, usePoolBalance, type AuctionLot, type LotStatus } from '@/hooks/useFishLots';
 import { fmtKg, fmtBaht, fmtDate, toCsv, downloadCsv } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { LotStatusBadge, SortHeader, Pager } from '@/components/fish/FishUi';
+import { LotStatusBadge, SortHeader, Pager, DepletedBadge } from '@/components/fish/FishUi';
+import { isDepletedKg } from '@/lib/lotInsights';
 import { ACCENT, inputCls, compareBy, type SortDir } from '@/components/fish/fishUiShared';
 
 // FR-1.5 — lot list: search, filter (date, species, status), sort, page, CSV.
@@ -42,7 +43,7 @@ export function FishLotsPage() {
   );
   const balanceOf = (l: AuctionLot) => (l.status === 'IN_POOL' ? balanceByLot.get(l.id) ?? 0 : null);
   // A lot in the pool with nothing left on hand has been used up (all booked, sold or produced).
-  const isDepleted = (l: AuctionLot) => { const b = balanceOf(l); return b !== null && b <= 0.0005; };
+  const isDepleted = (l: AuctionLot) => isDepletedKg(balanceOf(l));
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -197,15 +198,7 @@ export function FishLotsPage() {
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(l.total_cost)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(l.cost_per_kg)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums font-medium whitespace-nowrap" style={{ color: isDepleted(l) ? 'var(--text-muted)' : 'var(--text)' }}>
-                        {isDepleted(l) && (
-                          <span
-                            className="inline-flex items-center gap-1 mr-2 px-1.5 py-0.5 rounded-full text-[11px] font-semibold align-middle bg-rose-100 text-rose-700 [.dark_&]:bg-rose-900/40 [.dark_&]:text-rose-300"
-                            title={L.depleted}
-                          >
-                            <PackageX className="w-3.5 h-3.5" aria-hidden="true" />
-                            {L.depleted}
-                          </span>
-                        )}
+                        {isDepleted(l) && <DepletedBadge className="mr-2" />}
                         {fmtKg(balanceOf(l))}
                       </td>
                       <td className="px-3 py-2.5"><LotStatusBadge status={l.status} /></td>

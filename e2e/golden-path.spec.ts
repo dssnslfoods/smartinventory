@@ -101,6 +101,13 @@ test('golden path: auction → delivery → dashboard', async ({ browser }) => {
   await ho.waitForURL(/\/fish\/allocations$/);
   await ho.goto('/fish/pool');
   await expect(ho.getByText('48.000').first()).toBeVisible();
+  // The lot dashboard popup: ledger and the allocation just made.
+  await ho.getByRole('row', { name: new RegExp(lotNo) }).click();
+  await expect(dialog(ho).getByText(`แดชบอร์ดล็อต ${lotNo}`)).toBeVisible();
+  await expect(dialog(ho).getByText('การจัดสรรของล็อตนี้')).toBeVisible();
+  await expect(dialog(ho).getByText('ยังไม่มีการเบิกออกจากล็อตนี้')).toBeVisible();
+  await dialog(ho).getByText('ปิด', { exact: true }).click();
+  await expect(dialog(ho)).toBeHidden();
 
   // 4. sales confirms
   await sales.goto('/fish/allocations');
@@ -150,6 +157,18 @@ test('golden path: auction → delivery → dashboard', async ({ browser }) => {
   await prod.getByRole('button', { name: 'ปิดใบสั่งผลิต' }).click();
   await dialog(prod).getByRole('button', { name: 'ปิดใบสั่งผลิต' }).click();
   await expect(prod.getByText('ผลิตเสร็จ').first()).toBeVisible();
+  // Production opens the same popup but sees the balance only, no lot link.
+  await prod.goto('/fish/pool');
+  await prod.getByRole('row', { name: new RegExp(lotNo) }).click();
+  await expect(dialog(prod).getByText('บทบาทของคุณเห็นเฉพาะยอดคงเหลือของล็อต')).toBeVisible();
+  await expect(dialog(prod).getByRole('link', { name: 'เปิดรายละเอียดล็อต' })).toHaveCount(0);
+  await dialog(prod).getByText('ปิด', { exact: true }).click();
+  // After the issue the ho_sales popup shows what went out.
+  await ho.goto('/fish/pool');
+  await ho.getByRole('row', { name: new RegExp(lotNo) }).click();
+  await expect(dialog(ho).getByText(/^ใช้ไปแล้ว \d/)).toBeVisible();
+  await ho.screenshot({ path: 'test-results/pool-lot-dashboard.png', fullPage: false });
+  await dialog(ho).getByText('ปิด', { exact: true }).click();
 
   // 7. logistics plans, prints, dispatches, confirms with a photo
   const log = await login(browser, 'logistics');
