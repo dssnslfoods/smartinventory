@@ -300,6 +300,7 @@ export const th = {
       receivedAt:     'วันที่รับเข้า Pool',
       costPerKg:      'ต้นทุน/กก. (บาท)',
       balance:        'คงเหลือ (กก.)',
+      depleted:       'ใช้หมดแล้ว',
       status:         'สถานะ',
       note:           'หมายเหตุ',
       cancelReason:   'เหตุผลที่ยกเลิก',
