@@ -3,6 +3,8 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAllRows';
 import { useAuthStore } from '@/stores/authStore';
+import type { LatLng } from '@/lib/geo';
+import { GoogleRoutesError, hasGoogleMaps, roadMatrix, roadRoute } from '@/lib/googleRoutes';
 
 // ── Fish MRP P7: Module 6.0 deliveries (migration_v32) ───────────────────────
 //
@@ -267,13 +269,64 @@ export function useDeliveryStops(date: string, enabled = true) {
   });
 }
 
-/** Order the day's PLANNED deliveries nearest first (route_name '' = all). */
+export type RoutedStop = { delivery_id: string; stop_seq: number; leg_km: number | null };
+/** How the order was decided: by road (Google), or straight line (v54). */
+export type RouteMode = 'road' | 'straight' | 'straight-fallback';
+
+/**
+ * Order the day's PLANNED deliveries nearest first (route_name '' = all).
+ * With a Google key: by driving distance (v55), falling back to the straight
+ * line (v54) when Google does not answer or v55 is not applied yet.
+ */
 export function useRouteDeliveries() {
-  return useDeliveryMutation(async (v: { date: string; route_name: string }) => {
-    const { data, error } = await supabase.rpc('fn_route_deliveries', {
+  return useDeliveryMutation(async (v: {
+    date: string; route_name: string; depot: LatLng | null; stops: DeliveryStop[];
+  }): Promise<{ rows: RoutedStop[]; mode: RouteMode }> => {
+    const straight = async (mode: RouteMode) => {
+      const { data, error } = await supabase.rpc('fn_route_deliveries', {
+        p_date: v.date, p_route_name: v.route_name || null,
+      });
+      if (error) throw error;
+      return { rows: (data ?? []) as RoutedStop[], mode };
+    };
+    if (!hasGoogleMaps() || !v.depot) return straight('straight');
+
+    // The stops the database expects in the table: PLANNED, on this route, with a point.
+    const pts = v.stops
+      .filter(s => s.status === 'PLANNED' && (!v.route_name || s.route_name === v.route_name)
+        && s.lat !== null && s.lng !== null)
+      .sort((a, b) => (a.stop_seq ?? 1e9) - (b.stop_seq ?? 1e9) || a.delivery_no.localeCompare(b.delivery_no));
+    let meters: (number | null)[][];
+    try {
+      meters = await roadMatrix([v.depot, ...pts.map(s => ({ lat: s.lat!, lng: s.lng! }))]);
+    } catch (e) {
+      if (e instanceof GoogleRoutesError) return straight('straight-fallback');
+      throw e;
+    }
+    const { data, error } = await supabase.rpc('fn_route_deliveries_by_road', {
       p_date: v.date, p_route_name: v.route_name || null,
+      p_ids: pts.map(s => s.delivery_id), p_meters: meters,
     });
+    // PGRST202: the function is not there — migration v55 not applied yet.
+    if (error?.code === 'PGRST202') return straight('straight-fallback');
     if (error) throw error;
-    return (data ?? []) as { delivery_id: string; stop_seq: number; leg_km: number | null }[];
+    return { rows: (data ?? []) as RoutedStop[], mode: 'road' };
+  });
+}
+
+/**
+ * The road through the points in order (first = depot), for the Google map and
+ * the km/minutes beside each stop. Cached per set of points so a page view
+ * asks Google once, not on every render.
+ */
+export function useRoadRoute(points: LatLng[]) {
+  const key = points.map(p => `${p.lat.toFixed(6)},${p.lng.toFixed(6)}`).join(';');
+  return useQuery({
+    queryKey: ['fish', 'road-route', key],
+    enabled: hasGoogleMaps() && points.length >= 2,
+    staleTime: Infinity,
+    gcTime: 60 * 60 * 1000,
+    retry: false,
+    queryFn: () => roadRoute(points),
   });
 }

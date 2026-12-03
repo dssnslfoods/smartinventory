@@ -59,6 +59,9 @@ npm install
 ```env
 VITE_SUPABASE_URL=your_supabase_url
 VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
+# ไม่บังคับ (v55): จัดเส้นทางขนส่งตามถนนจริง — เปิด Maps JavaScript API + Routes API
+# และจำกัด key ด้วย HTTP referrer ของโดเมนแอป ไม่ใส่ = ใช้ระยะเส้นตรง + OpenStreetMap
+VITE_GOOGLE_MAPS_API_KEY=
 ```
 
 ### 3. รันระบบในโปรเจกต์ Development
