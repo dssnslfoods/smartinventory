@@ -1,0 +1,449 @@
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Loader2, Plus, Pencil, Trash2, CheckCircle2, XCircle } from 'lucide-react';
+import {
+  useOrderV2, useSoLines, useSoLineDetails, useSoProductionOrders, useSetSoLine, useRemoveSoLine,
+  useConfirmOrderV2, useCancelOrderV2, type SalesOrderV2, type SoLineV2, type SoSchedule,
+} from '@/hooks/useFishOrdersV2';
+import { useBookingLines, useBookingSchedules, type BookingLine, type BookingSchedule } from '@/hooks/useFishBookingsV2';
+import { useCustomerSites, useCutOptions, type CutOption } from '@/hooks/useFishMasterV2';
+import { useFishRole } from '@/hooks/useFishQuery';
+import { useAuthStore } from '@/stores/authStore';
+import { errorMessage } from '@/lib/errors';
+import { fmtBaht, fmtDate, fmtDateTime, fmtKg, todayBangkok } from '@/lib/fishFormat';
+import { parsePcs, type ScheduleDraft } from '@/lib/fishBookingDraft';
+import {
+  SPEC_TIERS, REQUIRED_TIERS, parseSoLine, specAdj, takePlan, type SpecDraft, type SpecTier,
+} from '@/lib/fishOrderDraft';
+import { th } from '@/i18n/th';
+import { Field, Modal, PrimaryButton, ProdStatusBadge, SecondaryButton, SoStatusBadge } from '@/components/fish/FishUi';
+import { BookingScheduleEditor } from '@/components/fish/BookingScheduleEditor';
+import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
+
+// Flow v2, FR2-4.1–4.7 — one sales order: lines taken from the customer's
+// bookings, each with its cut spec and delivery plan; confirm fixes the
+// prices and opens one production order per plan row; cancel gives every
+// piece back to its booking. Only the order's sales user or admin may change
+// it; the RPCs check the same.
+
+const O = th.fish.ordersV2;
+const TIERS = th.fish.cutOptionMaster.tiers;
+const fmtPcs = (n: number) => n.toLocaleString('th-TH');
+
+interface EditTarget {
+  line:      SoLineV2 | null;
+  spec:      SpecDraft;
+  schedules: SoSchedule[];
+}
+
+export function FishOrderDetailV2Page() {
+  const { id } = useParams<{ id: string }>();
+  const role = useFishRole();
+  const uid = useAuthStore(s => s.user?.id ?? null);
+  const { data: so, isLoading } = useOrderV2(id);
+  const { data: lines = [], isSuccess: linesLoaded } = useSoLines(id);
+  const { data: details, isSuccess: detailsLoaded } = useSoLineDetails(lines.map(l => l.so_line_id));
+  const { data: pos = [] } = useSoProductionOrders(so && so.status !== 'DRAFT' ? so.id : undefined);
+  const { data: cutOptions = [] } = useCutOptions();
+  const remove = useRemoveSoLine();
+  const [editing, setEditing] = useState<EditTarget | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const optionById = useMemo(() => new Map(cutOptions.map(o => [o.id, o])), [cutOptions]);
+  const specOf = useMemo(() => {
+    const m = new Map<string, SpecDraft>();
+    for (const o of details?.options ?? []) m.set(o.so_line_id, { ...(m.get(o.so_line_id) ?? {}), [o.tier]: o.option_id });
+    return m;
+  }, [details]);
+  const planOf = useMemo(() => {
+    const m = new Map<string, SoSchedule[]>();
+    for (const s of details?.schedules ?? []) m.set(s.so_line_id, [...(m.get(s.so_line_id) ?? []), s]);
+    return m;
+  }, [details]);
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center py-24"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>;
+  }
+  if (!so) {
+    return (
+      <div>
+        <Link to="/fish/orders" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}><ArrowLeft size={14} /> {O.back}</Link>
+        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.notFound}</p>
+      </div>
+    );
+  }
+
+  const mine = role === 'admin' || (role === 'sales' && so.sales_user_id === uid);
+  const isDraft = so.status === 'DRAFT';
+  // Edits start from the lines' spec and plan: wait for them (an order with
+  // no line has none to wait for, and that query never runs).
+  const ready = linesLoaded && (lines.length === 0 || detailsLoaded);
+  const canEdit = mine && isDraft && ready;
+  const canCancel = mine && (isDraft || (so.status === 'CONFIRMED' && pos.every(p => p.status === 'PLANNED')));
+  const totalEst = lines.reduce<number | null>((s, l) => (s === null || l.est_amount === null ? null : s + l.est_amount), 0);
+
+  const removeLine = async (lineId: string) => {
+    setError(null);
+    try {
+      await remove.mutateAsync({ lineId });
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  return (
+    <div className="max-w-5xl space-y-5">
+      <Link to="/fish/orders" className="inline-flex items-center gap-1 text-sm hover:underline" style={{ color: 'var(--text-muted)' }}>
+        <ArrowLeft size={14} /> {O.back}
+      </Link>
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-bold font-mono" style={{ color: 'var(--text)' }}>{so.so_no}</h1>
+            <SoStatusBadge status={so.status} />
+          </div>
+          <p className="text-sm mt-1" style={{ color: 'var(--text)' }}>
+            {so.customer?.name}
+            {so.customer?.sap_code && <span className="ml-2 text-xs font-mono" style={{ color: 'var(--text-muted)' }}>{th.fish.bookings.sapCode} {so.customer.sap_code}</span>}
+          </p>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+            {O.orderDate} {fmtDate(so.order_date)} · {O.deliveryDate} {fmtDate(so.delivery_date)}
+            {so.confirmed_at && <> · {th.fish.soStatus.CONFIRMED} {fmtDateTime(so.confirmed_at)}</>}
+          </p>
+          {so.cancel_reason && <p className="text-sm mt-1 text-red-600">{O.cancelReason}: {so.cancel_reason}</p>}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {canEdit && lines.length > 0 && (
+            <PrimaryButton onClick={() => setConfirming(true)}><CheckCircle2 size={15} />{O.actConfirm}</PrimaryButton>
+          )}
+          {canCancel && (
+            <PrimaryButton tone="danger" onClick={() => setCancelling(true)}><XCircle size={15} />{O.actCancel}</PrimaryButton>
+          )}
+        </div>
+      </div>
+
+      {error && <p className="text-sm text-red-500" role="alert">{error}</p>}
+
+      {lines.length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.noLines}</p>}
+
+      {lines.map(l => {
+        const spec = specOf.get(l.so_line_id) ?? {};
+        const plan = planOf.get(l.so_line_id) ?? [];
+        return (
+          <section key={l.so_line_id} className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }} aria-label={`${l.lot_no} ${l.weight_class}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-3.5 border-b" style={{ borderColor: 'var(--border)' }}>
+              <div>
+                <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                  <span className="font-mono">{l.lot_no}</span> · {l.species} {l.weight_class}
+                </p>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {O.booking}{' '}
+                  <Link to={`/fish/bookings/${l.booking_id}`} className="font-mono hover:underline" style={{ color: ACCENT }}>{l.booking_no}</Link>
+                  {l.avg_kg !== null && <> · {th.fish.pricingV2.avgKg} {fmtKg(l.avg_kg)}</>}
+                </p>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {O.linePrice(fmtBaht(l.base_price_per_kg), fmtBaht(l.adj_per_kg), fmtBaht(l.price_per_kg))}
+                  {!isDraft && so.status !== 'CANCELLED' && <> · {O.priceFixed}</>}
+                </p>
+              </div>
+              {canEdit && (
+                <div className="flex gap-2">
+                  <SecondaryButton onClick={() => setEditing({ line: l, spec, schedules: plan })}><Pencil size={14} />{O.editLine}</SecondaryButton>
+                  <SecondaryButton onClick={() => removeLine(l.so_line_id)} disabled={remove.isPending}><Trash2 size={14} />{O.removeLine}</SecondaryButton>
+                </div>
+              )}
+            </div>
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-5 py-3 text-sm">
+              <Stat label={O.pcs}       value={fmtPcs(l.pcs)} />
+              <Stat label={O.price}     value={fmtBaht(l.price_per_kg)} />
+              <Stat label={O.estAmount} value={l.est_amount === null ? '–' : fmtBaht(l.est_amount)} />
+            </dl>
+            <div className="px-5 pb-3 flex flex-wrap gap-1.5">
+              {SPEC_TIERS.filter(t => spec[t]).map(t => (
+                <span key={t} className="text-xs rounded-full px-2.5 py-0.5 border" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
+                  <span style={{ color: 'var(--text-muted)' }}>{TIERS[t]}:</span> {optionById.get(spec[t] as string)?.name ?? '–'}
+                </span>
+              ))}
+            </div>
+            {plan.length > 0 && <PlanTable rows={plan} />}
+          </section>
+        );
+      })}
+
+      {canEdit && (
+        <button type="button" onClick={() => setEditing({ line: null, spec: {}, schedules: [] })} className="inline-flex items-center gap-1 text-sm font-medium hover:underline" style={{ color: ACCENT }}>
+          <Plus size={15} /> {O.addLine}
+        </button>
+      )}
+
+      <div className="flex items-baseline justify-end gap-3">
+        <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.total}</span>
+        <span className="text-lg font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{totalEst === null ? '–' : fmtBaht(totalEst)}</span>
+      </div>
+      <p className="text-[11px] text-right" style={{ color: 'var(--text-muted)' }}>{O.estNote}</p>
+
+      {pos.length > 0 && (
+        <section className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }} aria-label={O.production}>
+          <h2 className="px-5 py-3 text-sm font-semibold border-b" style={{ color: 'var(--text)', borderColor: 'var(--border)' }}>{O.production}</h2>
+          <table className="w-full text-sm">
+            <thead>
+              <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
+                <th className="px-5 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{O.poNo}</th>
+                <th className="px-3 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{th.fish.bookings.deliveryDate}</th>
+                <th className="px-3 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{O.site}</th>
+                <th className="px-3 py-2 text-right text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{O.pcs}</th>
+                <th className="px-5 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{O.prodStatus}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              {pos.map(p => (
+                <tr key={p.id}>
+                  <td className="px-5 py-2 font-mono text-xs" style={{ color: 'var(--text)' }}>{p.po_no}</td>
+                  <td className="px-3 py-2 whitespace-nowrap" style={{ color: 'var(--text)' }}>{fmtDate(p.schedule?.delivery_date)}</td>
+                  <td className="px-3 py-2" style={{ color: 'var(--text)' }}>{p.schedule?.site?.name ?? '–'}</td>
+                  <td className="px-3 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(p.pcs)}</td>
+                  <td className="px-5 py-2"><ProdStatusBadge status={p.status} /></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+      )}
+
+      {editing && (
+        <LineDialog so={so} target={editing} taken={new Set(lines.map(l => l.booking_line_id))} cutOptions={cutOptions} onClose={() => setEditing(null)} />
+      )}
+      {confirming && <ConfirmDialog soId={so.id} onClose={() => setConfirming(false)} />}
+      {cancelling && <CancelDialog soId={so.id} onClose={() => setCancelling(false)} />}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs" style={{ color: 'var(--text-muted)' }}>{label}</dt>
+      <dd className="tabular-nums font-medium" style={{ color: 'var(--text)' }}>{value}</dd>
+    </div>
+  );
+}
+
+function PlanTable({ rows }: { rows: { id: string; delivery_date: string; site: { name: string } | null; pcs: number }[] }) {
+  return (
+    <table className="w-full text-sm border-t" style={{ borderColor: 'var(--border)' }}>
+      <thead>
+        <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
+          <th className="px-5 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{th.fish.bookings.deliveryDate}</th>
+          <th className="px-3 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{O.site}</th>
+          <th className="px-5 py-2 text-right text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{O.pcs}</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+        {rows.map(s => (
+          <tr key={s.id}>
+            <td className="px-5 py-2 whitespace-nowrap" style={{ color: 'var(--text)' }}>{fmtDate(s.delivery_date)}</td>
+            <td className="px-3 py-2" style={{ color: 'var(--text)' }}>{s.site?.name ?? '–'}</td>
+            <td className="px-5 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(s.pcs)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** Add a line from one of the customer's booking lines, or change one. */
+function LineDialog({
+  so, target, taken, cutOptions, onClose,
+}: { so: SalesOrderV2; target: EditTarget; taken: Set<string>; cutOptions: CutOption[]; onClose: () => void }) {
+  const today = todayBangkok();
+  const save = useSetSoLine();
+  const editing = target.line;
+  const { data: allBookingLines = [], isSuccess: linesLoaded } = useBookingLines();
+  // BR2-07: the same customer and sales user, an open booking, pieces free.
+  const candidates = useMemo(() => allBookingLines.filter(l =>
+    editing
+      ? l.line_id === editing.booking_line_id
+      : l.customer_id === so.customer_id && l.sales_user_id === so.sales_user_id
+        && l.booking_status === 'OPEN' && l.free_pcs > 0 && !taken.has(l.line_id)),
+  [allBookingLines, editing, so.customer_id, so.sales_user_id, taken]);
+  const { data: bookingPlan = [], isSuccess: planLoaded } = useBookingSchedules(candidates.map(l => l.line_id));
+  const { data: allSites = [] } = useCustomerSites(so.customer_id);
+  const sites = useMemo(() => allSites.filter(s => s.is_active), [allSites]);
+
+  const [lineId, setLineId] = useState(editing?.booking_line_id ?? '');
+  const [pcs, setPcs] = useState(editing ? String(editing.pcs) : '');
+  const [spec, setSpec] = useState<SpecDraft>(target.spec);
+  const [rows, setRows] = useState<ScheduleDraft[]>(() =>
+    target.schedules.map(s => ({ date: s.delivery_date, siteId: s.site_id, pcs: String(s.pcs) })));
+  const [touched, setTouched] = useState(!!editing);
+  const [error, setError] = useState<string | null>(null);
+
+  const bl: BookingLine | undefined = candidates.find(l => l.line_id === lineId);
+  // Editing: the line's own pieces count as free again.
+  const free = bl ? bl.free_pcs + (editing?.pcs ?? 0) : 0;
+  const planFor = (id: string): BookingSchedule[] => bookingPlan.filter(s => s.booking_line_id === id);
+  const adjOf = useMemo(() => new Map(cutOptions.map(o => [o.id, o.price_adj_per_kg])), [cutOptions]);
+  const adj = specAdj(spec, adjOf);
+  const want = parsePcs(pcs);
+
+  const pickLine = (id: string) => {
+    setLineId(id);
+    const l = candidates.find(x => x.line_id === id);
+    if (!l) return;
+    setPcs(String(l.free_pcs));
+    setRows(takePlan(planFor(id), l.free_pcs));
+    setTouched(false);
+  };
+  const changePcs = (raw: string) => {
+    setPcs(raw);
+    const n = parsePcs(raw);
+    // Until the plan is edited by hand it follows the pieces.
+    if (!touched && n !== null && lineId) setRows(takePlan(planFor(lineId), n));
+  };
+
+  const submit = async () => {
+    if (!bl) { setError(O.needBookingLine); return; }
+    const parsed = parseSoLine(pcs, free, spec, rows, today);
+    if ('error' in parsed) { setError(parsed.error); return; }
+    setError(null);
+    try {
+      await save.mutateAsync({ soId: so.id, bookingLineId: bl.line_id, ...parsed });
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const ready = linesLoaded && planLoaded;
+  return (
+    <Modal
+      title={editing ? `${O.editLine} · ${editing.lot_no} ${editing.weight_class}` : O.addLine}
+      onClose={onClose}
+      width="max-w-2xl"
+      footer={<>
+        <SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton>
+        <PrimaryButton onClick={submit} busy={save.isPending} disabled={!ready}>{th.common.save}</PrimaryButton>
+      </>}
+    >
+      {!editing && (
+        <Field label={O.lineTitle}>
+          <select value={lineId} onChange={e => pickLine(e.target.value)} className={inputCls} style={inputStyle} aria-label={O.lineTitle} disabled={!ready}>
+            <option value="">{candidates.length === 0 && ready ? O.noBookingLines : O.pickBookingLine}</option>
+            {candidates.map(l => (
+              <option key={l.line_id} value={l.line_id}>{O.bookingLineOption(l.booking_no, l.lot_no, l.species, l.weight_class, l.free_pcs)}</option>
+            ))}
+          </select>
+        </Field>
+      )}
+      {bl && (
+        <>
+          <Field label={O.pcs} hint={th.fish.bookings.avail(free)}>
+            <input inputMode="numeric" value={pcs} onChange={e => changePcs(e.target.value)} className={`${inputCls} text-right`} style={inputStyle} aria-label={O.pcs} />
+          </Field>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {SPEC_TIERS.map(t => (
+              <TierSelect key={t} tier={t} value={spec[t] ?? ''} options={cutOptions}
+                onChange={v => setSpec(s => ({ ...s, [t]: v }))} />
+            ))}
+          </div>
+          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+            {O.linePrice(fmtBaht(bl.price_per_kg), fmtBaht(adj), fmtBaht(bl.price_per_kg + adj))}
+            {want !== null && bl.avg_kg !== null && (
+              <> · {O.estAmount} {fmtBaht(Math.round(want * bl.avg_kg * (bl.price_per_kg + adj) * 100) / 100)}</>
+            )}
+          </p>
+          <BookingScheduleEditor
+            rows={rows} onChange={r => { setRows(r); setTouched(true); }}
+            sites={sites} today={today} want={want}
+          />
+          <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{O.planHint}</p>
+        </>
+      )}
+      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+    </Modal>
+  );
+}
+
+function TierSelect({
+  tier, value, options, onChange,
+}: { tier: SpecTier; value: string; options: CutOption[]; onChange: (v: string) => void }) {
+  const required = REQUIRED_TIERS.includes(tier);
+  // Active options, plus the one already picked if it was switched off since.
+  const list = options.filter(o => o.tier === tier && (o.is_active || o.id === value));
+  return (
+    <Field label={required ? `${TIERS[tier]} *` : TIERS[tier]}>
+      <select value={value} onChange={e => onChange(e.target.value)} className={inputCls} style={inputStyle} aria-label={TIERS[tier]}>
+        <option value="">{required ? O.pickOption : O.noTier}</option>
+        {list.map(o => (
+          <option key={o.id} value={o.id}>
+            {o.name}{o.price_adj_per_kg ? ` (+${fmtBaht(o.price_adj_per_kg)}/กก.)` : ''}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
+function ConfirmDialog({ soId, onClose }: { soId: string; onClose: () => void }) {
+  const confirm = useConfirmOrderV2();
+  const [error, setError] = useState<string | null>(null);
+  const submit = async () => {
+    setError(null);
+    try {
+      await confirm.mutateAsync({ id: soId });
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  return (
+    <Modal
+      title={O.confirmTitle}
+      onClose={onClose}
+      footer={<>
+        <SecondaryButton onClick={onClose}>{th.common.close}</SecondaryButton>
+        <PrimaryButton onClick={submit} busy={confirm.isPending}>{O.actConfirm}</PrimaryButton>
+      </>}
+    >
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.confirmBody}</p>
+      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+    </Modal>
+  );
+}
+
+function CancelDialog({ soId, onClose }: { soId: string; onClose: () => void }) {
+  const cancel = useCancelOrderV2();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const submit = async () => {
+    if (!reason.trim()) { setError(O.needReason); return; }
+    setError(null);
+    try {
+      await cancel.mutateAsync({ id: soId, reason: reason.trim() });
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  return (
+    <Modal
+      title={O.cancelTitle}
+      onClose={onClose}
+      footer={<>
+        <SecondaryButton onClick={onClose}>{th.common.close}</SecondaryButton>
+        <PrimaryButton tone="danger" onClick={submit} busy={cancel.isPending}>{O.actCancel}</PrimaryButton>
+      </>}
+    >
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.cancelBody}</p>
+      <Field label={O.cancelReason}>
+        <input value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus />
+      </Field>
+      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+    </Modal>
+  );
+}
+
+export default FishOrderDetailV2Page;

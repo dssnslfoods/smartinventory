@@ -71,6 +71,10 @@ const FishSellableV2Page     = lazy(() => import('@/pages/fish/FishSellableV2Pag
 const FishBookingsV2Page     = lazy(() => import('@/pages/fish/FishBookingsV2Page'));
 const FishBookingNewV2Page   = lazy(() => import('@/pages/fish/FishBookingNewV2Page'));
 const FishBookingDetailV2Page = lazy(() => import('@/pages/fish/FishBookingDetailV2Page'));
+// Flow v2, R5 (migration_v60)
+const FishOrdersV2Page       = lazy(() => import('@/pages/fish/FishOrdersV2Page'));
+const FishOrderNewV2Page     = lazy(() => import('@/pages/fish/FishOrderNewV2Page'));
+const FishOrderDetailV2Page  = lazy(() => import('@/pages/fish/FishOrderDetailV2Page'));
 const FishPricingPage        = lazy(() => import('@/pages/fish/FishPricingPage'));
 const FishPriceRulesPage     = lazy(() => import('@/pages/fish/FishPriceRulesPage'));
 const FishSellablePage       = lazy(() => import('@/pages/fish/FishSellablePage'));
@@ -401,15 +405,15 @@ function App() {
                               {/* P5 — Module 4.0 (SRS section 7) */}
                               <Route
                                 path="/orders"
-                                element={<RequireFishRole roles={['sales', 'ho_sales', 'executive', 'admin']}><FishOrdersPage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['sales', 'ho_sales', 'executive', 'admin']}><FlowSwitch v1={<FishOrdersPage />} v2={<FishOrdersV2Page />} /></RequireFishRole>}
                               />
                               <Route
                                 path="/orders/new"
-                                element={<RequireFishRole roles={['sales', 'admin']}><FishOrderNewPage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['sales', 'admin']}><FlowSwitch v1={<FishOrderNewPage />} v2={<FishOrderNewV2Page />} /></RequireFishRole>}
                               />
                               <Route
                                 path="/orders/:id"
-                                element={<RequireFishRole roles={['sales', 'ho_sales', 'executive', 'admin']}><FishOrderDetailPage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['sales', 'ho_sales', 'executive', 'admin']}><FlowSwitch v1={<FishOrderDetailPage />} v2={<FishOrderDetailV2Page />} /></RequireFishRole>}
                               />
                               {/* P6 — Module 5.0 (SRS section 7) */}
                               <Route

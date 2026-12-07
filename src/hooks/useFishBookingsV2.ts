@@ -48,6 +48,10 @@ export interface BookingLine {
   est_amount:     number | null;
   release_note:   string | null;
   created_at:     string;
+  /** pieces in sales orders that are not cancelled (v60) */
+  in_so_pcs:      number;
+  /** open pieces no order holds: what may be re-planned, given back or ordered */
+  free_pcs:       number;
 }
 
 export interface BookingSchedule {
@@ -70,6 +74,7 @@ function normaliseLine(raw: Record<string, unknown>): BookingLine {
     min_kg: num(raw.min_kg), pcs: num(raw.pcs), released_pcs: num(raw.released_pcs),
     open_pcs: num(raw.open_pcs), price_per_kg: num(raw.price_per_kg), round_no: num(raw.round_no),
     avg_kg: numOrNull(raw.avg_kg), est_amount: numOrNull(raw.est_amount),
+    in_so_pcs: num(raw.in_so_pcs), free_pcs: num(raw.free_pcs),
   };
 }
 
@@ -153,6 +158,7 @@ function useBookingMutation<TVars, TOut>(fn: (vars: TVars) => Promise<TOut>) {
       qc.invalidateQueries({ queryKey: ['fish', 'pricing'] });
       qc.invalidateQueries({ queryKey: ['fish', 'lots'] });
       qc.invalidateQueries({ queryKey: ['fish', 'workflow'] });
+      qc.invalidateQueries({ queryKey: ['fish', 'orders-v2'] });
     },
   });
 }
@@ -168,7 +174,7 @@ export function useBook() {
   });
 }
 
-/** FR2-3.5 — re-plan a line; a plan short of the open pieces gives the rest back. */
+/** FR2-3.5 — re-plan a line; a plan short of the free pieces gives the rest back. */
 export function useSetBookingSchedules() {
   return useBookingMutation(async (v: { lineId: string; schedules: SchedulePayload[]; reason: string }) => {
     const { error } = await supabase.rpc('fn2_set_booking_schedules', {
@@ -178,7 +184,7 @@ export function useSetBookingSchedules() {
   });
 }
 
-/** FR2-3.5 / BR2-16 — cancel the booking; every open piece goes back. */
+/** FR2-3.5 / BR2-16 — cancel the booking; every free piece goes back, what orders hold stays. */
 export function useCancelBooking() {
   return useBookingMutation(async (v: { id: string; reason: string }) => {
     const { error } = await supabase.rpc('fn2_cancel_booking', { p_booking_id: v.id, p_reason: v.reason });

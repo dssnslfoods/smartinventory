@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, CalendarClock, XCircle } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Loader2, CalendarClock, XCircle, ShoppingCart } from 'lucide-react';
 import {
   useBooking, useBookingLines, useBookingSchedules, useSetBookingSchedules, useCancelBooking,
   type BookingLine, type BookingSchedule,
 } from '@/hooks/useFishBookingsV2';
+import { useCreateOrderV2 } from '@/hooks/useFishOrdersV2';
 import { useCustomerSites } from '@/hooks/useFishMasterV2';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { useAuthStore } from '@/stores/authStore';
@@ -18,8 +19,10 @@ import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-3.5 — one booking: its lines with the locked price, the
 // delivery plan per line, re-planning (a shorter plan gives pieces back) and
-// cancelling. Only the owning sales user or admin may change it; the RPCs
-// check the same.
+// cancelling. Since v60 pieces taken into a sales order leave the booking's
+// plan; re-planning and cancelling reach only the free pieces, and the
+// booking opens a sales order (FR2-4.1). Only the owning sales user or admin
+// may change it; the RPCs check the same.
 
 const B = th.fish.bookings;
 const fmtPcs = (n: number) => n.toLocaleString('th-TH');
@@ -33,6 +36,9 @@ export function FishBookingDetailV2Page() {
   const { data: schedules = [], isSuccess: schedulesLoaded } = useBookingSchedules(lines.map(l => l.line_id));
   const [replan, setReplan] = useState<BookingLine | null>(null);
   const [cancelling, setCancelling] = useState(false);
+  const navigate = useNavigate();
+  const createOrder = useCreateOrderV2();
+  const [orderError, setOrderError] = useState<string | null>(null);
 
   const byLine = useMemo(() => {
     const m = new Map<string, BookingSchedule[]>();
@@ -54,6 +60,16 @@ export function FishBookingDetailV2Page() {
 
   const canChange = booking.status === 'OPEN'
     && (role === 'admin' || (role === 'sales' && booking.sales_user_id === uid));
+  const anyFree = lines.some(l => l.free_pcs > 0);
+  const openOrder = async () => {
+    setOrderError(null);
+    try {
+      const soId = await createOrder.mutateAsync({ bookingId: booking.id });
+      navigate(`/fish/orders/${soId}`);
+    } catch (e) {
+      setOrderError(errorMessage(e));
+    }
+  };
   const totalEst = lines.reduce<number | null>((s, l) => (s === null || l.est_amount === null ? null : s + l.est_amount), 0);
 
   return (
@@ -77,9 +93,17 @@ export function FishBookingDetailV2Page() {
           {booking.cancel_reason && <p className="text-sm mt-1 text-red-600">{B.cancelReason}: {booking.cancel_reason}</p>}
         </div>
         {canChange && (
-          <PrimaryButton tone="danger" onClick={() => setCancelling(true)}><XCircle size={15} />{B.actCancel}</PrimaryButton>
+          <div className="flex flex-wrap gap-2">
+            {anyFree && (
+              <PrimaryButton onClick={openOrder} busy={createOrder.isPending}><ShoppingCart size={15} />{B.actOrder}</PrimaryButton>
+            )}
+            {anyFree && (
+              <PrimaryButton tone="danger" onClick={() => setCancelling(true)}><XCircle size={15} />{B.actCancel}</PrimaryButton>
+            )}
+          </div>
         )}
       </div>
+      {orderError && <p className="text-sm text-red-500" role="alert">{orderError}</p>}
 
       {lines.map(l => {
         const plan = byLine.get(l.line_id) ?? [];
@@ -98,14 +122,15 @@ export function FishBookingDetailV2Page() {
               </div>
               {/* Only once the plan is loaded: the dialog starts from it, and an
                   empty start would release the pieces left out on save. */}
-              {canChange && l.open_pcs > 0 && schedulesLoaded && (
+              {canChange && l.free_pcs > 0 && schedulesLoaded && (
                 <SecondaryButton onClick={() => setReplan(l)}><CalendarClock size={15} />{B.actReplan}</SecondaryButton>
               )}
             </div>
-            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-5 py-3 text-sm">
+            <dl className="grid grid-cols-2 sm:grid-cols-5 gap-3 px-5 py-3 text-sm">
               <Stat label={B.bookedPcs}   value={fmtPcs(l.pcs)} />
               <Stat label={B.releasedPcs} value={fmtPcs(l.released_pcs)} />
-              <Stat label={B.openPcs}     value={fmtPcs(l.open_pcs)} />
+              <Stat label={B.inSoPcs}     value={fmtPcs(l.in_so_pcs)} />
+              <Stat label={B.freePcs}     value={fmtPcs(l.free_pcs)} />
               <Stat label={B.estAmount}   value={l.est_amount === null ? '–' : fmtBaht(l.est_amount)} />
             </dl>
             {l.release_note && <p className="px-5 pb-2 text-xs" style={{ color: 'var(--text-muted)' }}>{B.releaseNote}: {l.release_note}</p>}
@@ -171,13 +196,13 @@ function ReplanDialog({
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const got = plannedPcs(rows);
-  const release = line.open_pcs - got;
+  const release = line.free_pcs - got;
 
   const submit = async () => {
     const parsed = parseSchedules(rows, today);
     if ('error' in parsed) { setError(parsed.error); return; }
-    if (parsed.sum > line.open_pcs) { setError(B.replanOver(line.open_pcs)); return; }
-    if (parsed.sum < line.open_pcs && !reason.trim()) { setError(B.needReason); return; }
+    if (parsed.sum > line.free_pcs) { setError(B.replanOver(line.free_pcs)); return; }
+    if (parsed.sum < line.free_pcs && !reason.trim()) { setError(B.needReason); return; }
     setError(null);
     try {
       await save.mutateAsync({ lineId: line.line_id, schedules: parsed.schedules, reason });
@@ -197,8 +222,8 @@ function ReplanDialog({
         <PrimaryButton onClick={submit} busy={save.isPending}>{th.common.save}</PrimaryButton>
       </>}
     >
-      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{B.replanBody(line.open_pcs)}</p>
-      <BookingScheduleEditor rows={rows} onChange={setRows} sites={sites} today={today} want={line.open_pcs} />
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{B.replanBody(line.free_pcs)}</p>
+      <BookingScheduleEditor rows={rows} onChange={setRows} sites={sites} today={today} want={line.free_pcs} />
       {release > 0 && (
         <>
           <p className="text-sm text-amber-600">{B.releaseCount(release)}</p>

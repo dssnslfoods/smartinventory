@@ -280,7 +280,7 @@ Role ตาม v1 1.4: `purchase`, `ho_sales`, `sales`, `production`, `logistics
 | D3 | ราคาขายรายรอบ | `fish_price_rounds` (ใหม่, แยกจาก `price_requests` ของ v1 — ภาคผนวก B ข้อ 14), view `v2_group_current_price`, `v2_sellable_groups` |
 | D4 | การจอง | `fish_bookings`, `fish_booking_lines` |
 | D5 | ใบสั่งขาย + สเปก | `sales_orders` (เดิม, เพิ่ม `flow_version`), `fish_so_lines`, `fish_so_line_options` |
-| D6 | ใบสั่งผลิต / น้ำหนัก / ผลผลิต | `production_orders` (เดิม, เพิ่ม `schedule_id`), `fish_po_lines`, `fish_piece_weights` |
+| D6 | ใบสั่งผลิต / น้ำหนัก / ผลผลิต | `fish_production_orders` (ใหม่ หนึ่งใบต่อแผนส่ง ภาคผนวก B ข้อ 16), `fish_po_lines`, `fish_piece_weights` |
 | D7 | การขนส่ง | `deliveries` (เดิม, เพิ่ม `schedule_id`, `box_count`), `delivery_events` (เดิม) |
 | D8 | ลูกค้า | `customers` (เดิม, เพิ่ม `sap_code`), `fish_customer_sites` |
 | D9 | แผนส่ง | `fish_schedules` |
@@ -335,7 +335,7 @@ fish_so_lines(so_id fk, booking_line_id fk, pcs int, base_price_per_kg numeric(1
 fish_so_line_options(so_line_id fk, option_id fk)          -- one per tier at most
 
 -- D6 (R6)
-production_orders + schedule_id fk null                   -- v2: one PO per schedule
+fish_production_orders (so_id, so_line_id, schedule_id unique, pcs, status)  -- v2 (R5, v60): one PO per schedule, B #16
 fish_po_lines(po_id fk, so_line_id fk, pcs int, output_kg numeric(12,3) null,
   byproduct_kg numeric(12,3) null, output_note text)
 fish_piece_weights(po_line_id fk, seq int, weight_kg numeric(12,3), issued_at timestamptz null)
@@ -362,7 +362,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | R2 | `fn2_create_lot`, `fn2_set_lot_groups`, `fn2_receive_lot`, `fn2_cancel_lot` |
 | R3 | `fn2_request_price(lot_group_id, price)`, `fn2_decide_price(round_id, approve, price, reason)`, `fn2_set_group_price(lot_group_id, price, reason)` |
 | R4 | `fn2_book(customer_id, lines jsonb, note)`, `fn2_set_booking_schedules(line_id, schedules jsonb, reason)`, `fn2_cancel_booking(id, reason)` (ภาคผนวก B ข้อ 15) |
-| R5 | `fn2_create_so(booking_id)`, `fn2_set_so_line(so_id, booking_line_id, pcs, options, schedules)`, `fn2_remove_so_line`, `fn2_confirm_so(so_id)`, `fn2_cancel_so(so_id, reason)` |
+| R5 | `fn2_create_so(booking_id)`, `fn2_set_so_line(so_id, booking_line_id, pcs, options jsonb, schedules jsonb)`, `fn2_remove_so_line(so_line_id)`, `fn2_confirm_so(so_id)`, `fn2_cancel_so(so_id, reason)` (ภาคผนวก B ข้อ 16) |
 | R6 | `fn2_weigh(po_line_id, kg)`, `fn2_update_weight(weight_id, kg)`, `fn2_issue(po_id)`, `fn2_record_output(po_line_id, output_kg, byproduct_kg, note)`, `fn2_complete_production(po_id)` |
 | R7 | `fn2_plan_delivery(schedule_id, …)`, `fn2_route_deliveries(date, route)`, `fn2_route_deliveries_by_road(…)`, `fn2_label_rows(delivery_id)`; tracking ใช้ `fn_update_delivery_status`, `fn_confirm_delivery`, `fn_fail_delivery` เดิมได้ถ้าไม่ต้องแก้ตัวฟังก์ชัน มิฉะนั้นสร้าง `fn2_` |
 | R8 | `rpt2_pool_summary`, `rpt2_price_rounds`, `rpt2_margin`, `rpt2_fulfilment` |
@@ -393,7 +393,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | `/fish/pool` (v2: ตัว/กก. ต่อกลุ่ม) | purchase, ho_sales, production, executive, admin | FR2-1.5 |
 | `/fish/pricing` (v2: รอบต่อกลุ่ม) | purchase, ho_sales, executive, admin | FR2-2.x |
 | `/fish/bookings`, `/fish/bookings/new`, `/fish/bookings/:id` | sales, purchase, ho_sales, executive, admin (จองได้: sales, admin) | FR2-3.x |
-| `/fish/orders`, `/fish/orders/:id` (v2: จากการจอง + สเปก) | sales, ho_sales, executive, admin | FR2-4.x |
+| `/fish/orders`, `/fish/orders/new`, `/fish/orders/:id` (v2: จากการจอง + สเปก) | sales, ho_sales, executive, admin (เปิดใบ: sales, admin) | FR2-4.x |
 | `/fish/production`, `/fish/production/:id` (v2: ชั่งรายตัว) | production, ho_sales, executive, admin | FR2-5.x |
 | `/fish/deliveries`, `/fish/deliveries/:id`, `/print`, `/labels` | logistics, ho_sales, executive, admin; sales (ดูของตน) | FR2-6.x |
 | `/fish/dashboard` (v2) | executive, ho_sales, admin | FR2-7.x |
@@ -465,8 +465,8 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | 2.1–2.4 | FR2-2.1–2.5 | `fish_price_rounds` | `fn2_request_price`, `fn2_decide_price`, `fn2_set_group_price` |
 | 3.1 | FR2-3.1, FR2-0.4 | `customers` | `fn2_search_customers` |
 | 3.2–3.4 | FR2-3.2–3.5 | `fish_bookings`, `fish_booking_lines`, `fish_schedules` | `fn2_book`, `fn2_set_booking_schedules`, `fn2_cancel_booking` |
-| 4.1–4.5 | FR2-4.1–4.7 | `sales_orders`, `fish_so_lines`, `fish_so_line_options`, `fish_schedules` | `fn2_create_so`, `fn2_set_so_line`, `fn2_confirm_so` |
-| 5.1–5.6 | FR2-5.1–5.5 | `production_orders`, `fish_po_lines`, `fish_piece_weights`, `pool_ledger` | `fn2_weigh`, `fn2_issue`, `fn2_record_output`, `fn2_complete_production` |
+| 4.1–4.5 | FR2-4.1–4.7 | `sales_orders` (`flow_version = 'v2'`), `fish_so_lines`, `fish_so_line_options`, `fish_schedules`, `fish_production_orders` | `fn2_create_so`, `fn2_set_so_line`, `fn2_remove_so_line`, `fn2_confirm_so`, `fn2_cancel_so` |
+| 5.1–5.6 | FR2-5.1–5.5 | `fish_production_orders`, `fish_po_lines`, `fish_piece_weights`, `pool_ledger` | `fn2_weigh`, `fn2_issue`, `fn2_record_output`, `fn2_complete_production` |
 | 6.1–6.5 | FR2-6.1–6.5 | `deliveries`, `delivery_events`, `fish_schedules`, `fish_label_formats` | `fn2_plan_delivery`, `fn2_route_deliveries`, `fn2_label_rows` |
 | 7.1–7.4 | FR2-7.1–7.4 | อ่าน D1–D9 | `rpt2_*` |
 
@@ -491,6 +491,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | 13 | Tier 3 กับราคา | เปิดกว้าง: ทุกตัวเลือกใส่หรือไม่ใส่ส่วนปรับราคาก็ได้ |
 | 14 | ตารางราคารอบ (R3) | เก็บใน `fish_price_rounds` ตารางใหม่ ไม่เพิ่มคอลัมน์ใน `price_requests` ของ v1 เพราะ v1 บังคับราคาอนุมัติ 1 รายการต่อ Lot และฟังก์ชัน v1 อ่าน/ทับราคาตาม Lot (ตกลง 7 ธ.ค. 2569) |
 | 15 | ยกเลิกบางตัว (R4) | คืนบางตัวผ่าน `fn2_set_booking_schedules`: วางแผนส่งใหม่ให้รวมน้อยกว่าที่จองอยู่ ส่วนต่างคืน Pool ทันทีและต้องมีเหตุผล (`released_pcs`, `release_note`) แทนพารามิเตอร์ `pcs` ของ `fn2_cancel_booking` เพราะการคืนตัวต้องบอกด้วยว่าแผนส่งวันไหนลดลง; `fn2_cancel_booking` ยกเลิกทั้งการจอง และการจองที่คืนครบทุกรายการเป็น `CANCELLED`; purchase เปิดหน้าการจองได้ (อ่านอย่างเดียว) ตามตารางสิทธิ D4 |
+| 16 | ใบสั่งขายและใบสั่งผลิต v2 (R5) | SO ของ v2 อยู่ใน `sales_orders` เดิมโดยมี `flow_version = 'v2'` (คอลัมน์ nullable ใหม่) ส่วนใบสั่งผลิตอยู่ในตารางใหม่ `fish_production_orders` หนึ่งใบต่อแผนส่งหนึ่งแถว ไม่เพิ่ม `schedule_id` ใน `production_orders` ของ v1 เพราะ v1 บังคับใบสั่งผลิต 1 ใบต่อ SO (`UNIQUE so_id`) และ dashboard/ฟังก์ชันผลิตของ v1 อาศัยข้อนั้น (เจ้าของเลือก 7 ธ.ค. 2569); trigger `trg_v2_so_guard` กันฟังก์ชัน v1 แก้ SO ของ v2; ตัวที่อยู่ใน SO ถูกหักออกจากแผนส่งของการจอง (วันที่และสาขาเดียวกันก่อน แล้วจากวันท้ายสุด) และกลับเมื่อลบรายการหรือยกเลิก SO แผนส่งของการจองจึงครอบคลุมเฉพาะตัวที่ยังว่าง; แผนส่งตั้งต้นของรายการ SO หยิบจากวันส่งแรกของการจองก่อน แทนการแบ่งตามสัดส่วนใน FR2-4.4 (ตรงกับแผนเดิมของการจองเมื่อเลือกครบทุกตัว และไม่ต้องปัดเศษ); การแก้แผนส่ง/ยกเลิกการจองทำได้เฉพาะตัวที่ไม่อยู่ใน SO; การจองเป็น `CLOSED` เมื่อตัวที่เหลือทั้งหมดอยู่ใน SO ที่ยืนยันแล้ว และกลับเป็น `OPEN` เมื่อ SO นั้นถูกยกเลิก; Tier 1 และการบรรจุตรวจตอนยืนยัน (`E_INVALID_STATE`) ส่วนหน้าจอบังคับตั้งแต่บันทึกรายการ; `total_amount` ของ SO เป็น 0 จนกว่าจะชั่ง (R6, BR2-09) หน้าจอแสดงยอดประมาณจาก `v2_so_lines` |
 
 ## ภาคผนวก C — ค่าเริ่มที่ใช้พัฒนา (ยังไม่ได้ยืนยันแยก แต่ปรับได้)
 
