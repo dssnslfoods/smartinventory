@@ -1,5 +1,34 @@
 # Changelog
 
+## SmartFishFlow v2 R5: ใบสั่งขายจากการจอง สเปก และใบสั่งผลิตต่อแผนส่ง — 2026-12-07
+
+`supabase/migration_v60.sql` (เจ้าของรันเองใน Supabase SQL Editor) บริษัทที่ยัง
+เป็น `v1` ไม่เห็นความเปลี่ยนแปลง ไม่แก้ฟังก์ชันของ v1
+
+- **เปิดใบสั่งขายจากการจอง** (FR2-4.1, BR2-07): `fn2_create_so` สร้าง SO สถานะ
+  `DRAFT` ใน `sales_orders` (`flow_version = 'v2'`) ให้ลูกค้าและฝ่ายขายของการจอง
+  เพิ่มรายการได้จากทุกการจองของลูกค้ารายนั้น (ฝ่ายขายเดียวกัน) ไม่เกินตัวที่ว่าง
+- **สเปกต่อรายการ** (FR2-4.2–4.3): Tier 1 และการบรรจุบังคับ, Tier 2 / 3 ไม่บังคับ
+  เลือกจากตัวเลือกที่เปิดใช้ของบริษัท (`fish_so_line_options`)
+- **แผนส่งต่อรายการ** (FR2-4.4): ตั้งต้นจากแผนส่งของการจอง แก้ได้ ตัวที่อยู่ใน SO
+  ถูกหักออกจากแผนส่งของการจอง และกลับคืนเมื่อลบรายการหรือยกเลิก SO
+- **ยืนยัน** (FR2-4.5, BR2-08, BR2-10): ราคา/กก. ล็อกเป็นราคาจอง + ส่วนปรับของสเปก
+  ออกใบสั่งผลิตหนึ่งใบต่อแผนส่งหนึ่งแถวในตารางใหม่ `fish_production_orders`
+  (SRS v2 ภาคผนวก B ข้อ 16) และแจ้ง production การจองที่ตัวทั้งหมดอยู่ใน SO
+  ที่ยืนยันแล้วเป็น `CLOSED`
+- **ยกเลิก** (FR2-4.6, BR2-16): ก่อนเริ่มผลิต ต้องมีเหตุผล ใบสั่งผลิตถูกยกเลิก
+  ตัวและแผนส่งกลับไปที่การจอง
+- **การจอง**: แก้แผนส่ง / คืนตัว / ยกเลิก ทำได้เฉพาะตัวที่ไม่อยู่ใน SO
+  (`fn2_set_booking_schedules`, `fn2_cancel_booking` นิยามใหม่) `v2_booking_lines`
+  เพิ่ม `in_so_pcs` และ `free_pcs` หน้าการจองมีปุ่มเปิดใบสั่งขาย
+- **กันฟังก์ชัน v1**: trigger `trg_v2_so_guard` บน `sales_orders`,
+  `sales_order_lines`, `sales_order_processing`, `production_orders`, `deliveries`
+  ปฏิเสธการแก้ SO ของ v2 นอก RPC ของ v2 (`E_FLOW_VERSION`)
+- **หน้าจอ**: `/fish/orders`, `/fish/orders/new`, `/fish/orders/:id` สลับตาม
+  `fish_flow_version` ยอดประมาณจาก view `v2_so_lines` (ยอดจริงมาพร้อมการชั่งใน R6)
+- ทดสอบ: `supabase/tests/fish/p20_v2_orders.sql`, Vitest `fishOrderDraft.test.ts`,
+  e2e `fish-v2-orders.spec.ts` (ขั้นตอนร่วมของ v2 ย้ายไป `e2e/fishV2.ts`)
+
 ## SmartFishFlow v2 R4: จองปลาเป็นตัวพร้อมแผนส่ง — 2026-12-07
 
 `supabase/migration_v59.sql` (เจ้าของรันเองใน Supabase SQL Editor) บริษัทที่ยัง
