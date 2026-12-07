@@ -1,5 +1,32 @@
 # Changelog
 
+## SmartFishFlow v2 R7: ใบจัดส่งต่อแผนส่ง label หน้ากล่อง และ tracking — 2026-12-07
+
+`supabase/migration_v62.sql` (เจ้าของรันเองใน Supabase SQL Editor) บริษัทที่ยัง
+เป็น `v1` ไม่เห็นความเปลี่ยนแปลง ไม่แตะตาราง `deliveries` และฟังก์ชันของ v1
+
+- **งานพร้อมส่ง** (FR2-6.1): view `v2_ship_schedules` แผนส่งที่ใบสั่งผลิตปิดแล้ว
+  จัดกลุ่มตามวันที่ ไม่มีราคา
+- **ใบจัดส่งต่อแผนส่ง** (FR2-6.3, BR2-14): ตารางใหม่ `fish_deliveries`,
+  `fish_delivery_events` (SRS v2 ภาคผนวก B ข้อ 18) `fn2_plan_delivery` ออก
+  `DL-…` พร้อมจำนวนกล่อง สาย ทะเบียน คนขับ ลำดับจุด ได้ใบเดียวที่ยังไม่ FAILED
+  ต่อแผนส่ง แก้ได้ขณะวางแผน (`fn2_update_delivery_plan`) ใบจัดส่ง A4 ไม่มีราคา
+- **จัดเส้นทาง** (FR2-6.2): `fn2_delivery_stops`, `fn2_route_deliveries`,
+  `fn2_route_deliveries_by_road` ใช้พิกัดสาขาลูกค้า (ไม่มีใช้พิกัดลูกค้า)
+  แผงเส้นทางเดิมใช้ร่วมกันโดยเลือก flow
+- **label หน้ากล่อง** (FR2-6.4): `fn2_label_rows` หนึ่งแถวต่อกล่อง รหัสต้นทาง
+  ของต้นทางหลัก ลูกค้า · สาขา วันที่ส่ง กล่อง n/N ขนาดตาม `fish_label_formats`
+  (ไม่มีใช้ 100 × 75 มม.) หน้า `/fish/deliveries/:id/labels` ตั้ง `@page size`
+- **Tracking และยืนยันส่งมอบ** (FR2-6.5, BR2-15): `fn2_update_delivery_status`,
+  `fn2_confirm_delivery` (ผู้รับ + รูปหลักฐาน), `fn2_fail_delivery` แจ้ง sales
+  สถานะ SO เป็น `IN_DELIVERY` / `DELIVERED` / กลับ `READY_TO_SHIP` ตามใบจัดส่ง
+  ทุกใบ หน้า SO แสดงสถานะจัดส่งต่อใบสั่งผลิต
+- **หน้าจอ**: `/fish/deliveries`, `/fish/deliveries/:id`, `/print` สลับตาม
+  `fish_flow_version` เมนูขั้นที่ 6 มีคิวงานของ v2
+- ทดสอบ: `supabase/tests/fish/p22_v2_deliveries.sql`, Vitest
+  `fishDeliveryV2.test.ts`, e2e `fish-v2-deliveries.spec.ts` (ผู้ใช้ทดสอบ
+  `logistics2`)
+
 ## SmartFishFlow v2 R6: ชั่งรายตัว เบิก ผลผลิต และปิดใบสั่งผลิต — 2026-12-07
 
 `supabase/migration_v61.sql` (เจ้าของรันเองใน Supabase SQL Editor) บริษัทที่ยัง

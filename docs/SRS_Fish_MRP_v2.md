@@ -281,7 +281,7 @@ Role ตาม v1 1.4: `purchase`, `ho_sales`, `sales`, `production`, `logistics
 | D4 | การจอง | `fish_bookings`, `fish_booking_lines` |
 | D5 | ใบสั่งขาย + สเปก | `sales_orders` (เดิม, เพิ่ม `flow_version`), `fish_so_lines`, `fish_so_line_options` |
 | D6 | ใบสั่งผลิต / น้ำหนัก / ผลผลิต | `fish_production_orders` (ใหม่ หนึ่งใบต่อแผนส่ง ภาคผนวก B ข้อ 16 พร้อมผลผลิตและเศษ ข้อ 17), `fish_piece_weights` |
-| D7 | การขนส่ง | `deliveries` (เดิม, เพิ่ม `schedule_id`, `box_count`), `delivery_events` (เดิม) |
+| D7 | การขนส่ง | `fish_deliveries`, `fish_delivery_events` (ใหม่, v62; ภาคผนวก B ข้อ 18) |
 | D8 | ลูกค้า | `customers` (เดิม, เพิ่ม `sap_code`), `fish_customer_sites` |
 | D9 | แผนส่ง | `fish_schedules` |
 | D10 | สเปก & บรรจุ | `fish_cut_options` |
@@ -340,7 +340,10 @@ fish_production_orders (so_id, so_line_id, schedule_id unique, pcs, status)  -- 
 fish_piece_weights(po_id fk, seq int, weight_kg numeric(12,3), issued_at timestamptz null)  -- v61, B #17
 
 -- D7 (R7)
-deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per schedule_id
+fish_deliveries(delivery_no, so_id, po_id, schedule_id, route_name, vehicle_plate, driver_name,
+  stop_seq, box_count 1..999, planned_date, status delivery_status, dispatched_at, delivered_at,
+  received_by, fail_reason, proof_path)        -- v62, B #18: one non-FAILED per schedule_id
+fish_delivery_events(delivery_id fk, status, note, event_at)   -- v62
 ```
 
 ### 6.3 Views (ทุกตัว `security_invoker = on`)
@@ -363,7 +366,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | R4 | `fn2_book(customer_id, lines jsonb, note)`, `fn2_set_booking_schedules(line_id, schedules jsonb, reason)`, `fn2_cancel_booking(id, reason)` (ภาคผนวก B ข้อ 15) |
 | R5 | `fn2_create_so(booking_id)`, `fn2_set_so_line(so_id, booking_line_id, pcs, options jsonb, schedules jsonb)`, `fn2_remove_so_line(so_line_id)`, `fn2_confirm_so(so_id)`, `fn2_cancel_so(so_id, reason)` (ภาคผนวก B ข้อ 16) |
 | R6 | `fn2_weigh(po_id, kg)`, `fn2_update_weight(weight_id, kg)`, `fn2_issue(po_id)`, `fn2_record_output(po_id, output_kg, byproduct_kg, note)`, `fn2_complete_production(po_id)` |
-| R7 | `fn2_plan_delivery(schedule_id, …)`, `fn2_route_deliveries(date, route)`, `fn2_route_deliveries_by_road(…)`, `fn2_label_rows(delivery_id)`; tracking ใช้ `fn_update_delivery_status`, `fn_confirm_delivery`, `fn_fail_delivery` เดิมได้ถ้าไม่ต้องแก้ตัวฟังก์ชัน มิฉะนั้นสร้าง `fn2_` |
+| R7 | `fn2_plan_delivery(po_id, date, boxes, route, plate, driver, stop)`, `fn2_update_delivery_plan`, `fn2_update_delivery_status`, `fn2_confirm_delivery`, `fn2_fail_delivery`, `fn2_delivery_stops(date)`, `fn2_route_deliveries(date, route)`, `fn2_route_deliveries_by_road(…)`, `fn2_label_rows(delivery_id)` (v62, ภาคผนวก B ข้อ 18) |
 | R8 | `rpt2_pool_summary`, `rpt2_price_rounds`, `rpt2_margin`, `rpt2_fulfilment` |
 
 ทุกฟังก์ชัน: `SECURITY DEFINER`, `SET search_path = public, pg_temp`, REVOKE จาก `PUBLIC, anon`, GRANT `authenticated` เฉพาะที่ client เรียก, ตรวจ role/เจ้าของ/สถานะ/`fish_flow_version` ภายใน
@@ -466,7 +469,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | 3.2–3.4 | FR2-3.2–3.5 | `fish_bookings`, `fish_booking_lines`, `fish_schedules` | `fn2_book`, `fn2_set_booking_schedules`, `fn2_cancel_booking` |
 | 4.1–4.5 | FR2-4.1–4.7 | `sales_orders` (`flow_version = 'v2'`), `fish_so_lines`, `fish_so_line_options`, `fish_schedules`, `fish_production_orders` | `fn2_create_so`, `fn2_set_so_line`, `fn2_remove_so_line`, `fn2_confirm_so`, `fn2_cancel_so` |
 | 5.1–5.6 | FR2-5.1–5.5 | `fish_production_orders`, `fish_piece_weights`, `pool_ledger` | `fn2_weigh`, `fn2_issue`, `fn2_record_output`, `fn2_complete_production` |
-| 6.1–6.5 | FR2-6.1–6.5 | `deliveries`, `delivery_events`, `fish_schedules`, `fish_label_formats` | `fn2_plan_delivery`, `fn2_route_deliveries`, `fn2_label_rows` |
+| 6.1–6.5 | FR2-6.1–6.5 | `fish_deliveries`, `fish_delivery_events`, `fish_production_orders`, `fish_schedules`, `fish_depots`, `fish_label_formats` | `fn2_plan_delivery`, `fn2_update_delivery_status`, `fn2_confirm_delivery`, `fn2_fail_delivery`, `fn2_route_deliveries`, `fn2_label_rows`; views `v2_ship_schedules`, `v2_deliveries` |
 | 7.1–7.4 | FR2-7.1–7.4 | อ่าน D1–D9 | `rpt2_*` |
 
 ---
@@ -492,6 +495,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | 15 | ยกเลิกบางตัว (R4) | คืนบางตัวผ่าน `fn2_set_booking_schedules`: วางแผนส่งใหม่ให้รวมน้อยกว่าที่จองอยู่ ส่วนต่างคืน Pool ทันทีและต้องมีเหตุผล (`released_pcs`, `release_note`) แทนพารามิเตอร์ `pcs` ของ `fn2_cancel_booking` เพราะการคืนตัวต้องบอกด้วยว่าแผนส่งวันไหนลดลง; `fn2_cancel_booking` ยกเลิกทั้งการจอง และการจองที่คืนครบทุกรายการเป็น `CANCELLED`; purchase เปิดหน้าการจองได้ (อ่านอย่างเดียว) ตามตารางสิทธิ D4 |
 | 16 | ใบสั่งขายและใบสั่งผลิต v2 (R5) | SO ของ v2 อยู่ใน `sales_orders` เดิมโดยมี `flow_version = 'v2'` (คอลัมน์ nullable ใหม่) ส่วนใบสั่งผลิตอยู่ในตารางใหม่ `fish_production_orders` หนึ่งใบต่อแผนส่งหนึ่งแถว ไม่เพิ่ม `schedule_id` ใน `production_orders` ของ v1 เพราะ v1 บังคับใบสั่งผลิต 1 ใบต่อ SO (`UNIQUE so_id`) และ dashboard/ฟังก์ชันผลิตของ v1 อาศัยข้อนั้น (เจ้าของเลือก 7 ธ.ค. 2569); trigger `trg_v2_so_guard` กันฟังก์ชัน v1 แก้ SO ของ v2; ตัวที่อยู่ใน SO ถูกหักออกจากแผนส่งของการจอง (วันที่และสาขาเดียวกันก่อน แล้วจากวันท้ายสุด) และกลับเมื่อลบรายการหรือยกเลิก SO แผนส่งของการจองจึงครอบคลุมเฉพาะตัวที่ยังว่าง; แผนส่งตั้งต้นของรายการ SO หยิบจากวันส่งแรกของการจองก่อน แทนการแบ่งตามสัดส่วนใน FR2-4.4 (ตรงกับแผนเดิมของการจองเมื่อเลือกครบทุกตัว และไม่ต้องปัดเศษ); การแก้แผนส่ง/ยกเลิกการจองทำได้เฉพาะตัวที่ไม่อยู่ใน SO; การจองเป็น `CLOSED` เมื่อตัวที่เหลือทั้งหมดอยู่ใน SO ที่ยืนยันแล้ว และกลับเป็น `OPEN` เมื่อ SO นั้นถูกยกเลิก; Tier 1 และการบรรจุตรวจตอนยืนยัน (`E_INVALID_STATE`) ส่วนหน้าจอบังคับตั้งแต่บันทึกรายการ; `total_amount` ของ SO เป็น 0 จนกว่าจะชั่ง (R6, BR2-09) หน้าจอแสดงยอดประมาณจาก `v2_so_lines` |
 | 17 | ใบสั่งผลิต น้ำหนัก และผลผลิต (R6) | ไม่มีตาราง `fish_po_lines`: ใบสั่งผลิตหนึ่งใบมาจากแผนส่งแถวเดียวของรายการ SO เดียว (ข้อ 16) จึงเก็บผลผลิต เศษ และหมายเหตุเป็นคอลัมน์ของ `fish_production_orders` และ `fish_piece_weights` ผูกกับ `po_id`; RPC รับ `po_id` แทน `po_line_id`; การเบิกบันทึก `CONSUME` หนึ่งแถวต่อครั้ง (ตัวและน้ำหนักจริงของตัวที่เบิก) ตัวที่เบิกแล้วไม่นับเป็นตัวที่จองอยู่; แก้น้ำหนักตัวที่เบิกแล้วได้เฉพาะ admin และบันทึก `ADJUST` (0 ตัว, ส่วนต่างกก.); ยอดจริงคิดจากใบสั่งผลิตที่ไม่ถูกยกเลิก และแจ้ง sales ครั้งเดียวเมื่อชั่งครบทุกตัวของ SO; ปิดใบสั่งผลิตต้องเบิกครบทุกตัวและมีผลผลิต SO เป็น `READY_TO_SHIP` เมื่อปิดใบแรก (ขนส่งรายแผนส่งใน R7) |
+| 18 | ใบจัดส่ง v2 (R7) | ใบจัดส่งอยู่ในตารางใหม่ `fish_deliveries` / `fish_delivery_events` แทนการเพิ่ม `schedule_id`, `box_count` ใน `deliveries` ของ v1 เพราะ v1 มี unique index `deliveries_one_live_per_so` (ใบจัดส่งที่ยังไม่ FAILED ได้ใบเดียวต่อ SO) ซึ่งขัดกับใบจัดส่งต่อแผนส่ง (เจ้าของเลือก 7 ธ.ค. 2569); ออกใบจากใบสั่งผลิตที่ `COMPLETED` (`fn2_plan_delivery(po_id, …)`) เพราะใบสั่งผลิตหนึ่งใบคือแผนส่งหนึ่งแถว (ข้อ 16); รายการพร้อมส่งอยู่ใน view `v2_ship_schedules` พร้อม `ship_state` (`READY` หรือสถานะของใบจัดส่งที่ยังไม่ FAILED); วันที่ส่งบน label = `planned_date` ของใบจัดส่ง; รหัสต้นทางมาจากต้นทางหลัก (`fish_depots.is_default`) ไม่มีค่าแล้วพิมพ์ไม่ได้ (`E_NOT_FOUND`); ขนาด label จาก `fish_label_formats` ค่าหลัก ไม่มีใช้ 100 × 75 มม.; จัดเส้นทางด้วยพิกัดของสถานที่ส่ง ไม่มีใช้พิกัดลูกค้า; ส่งไม่สำเร็จแผนส่งนั้นกลับไปรอออกใบใหม่; สถานะ SO ตาม BR2-15 คำนวณใหม่ทุกครั้งที่สถานะใบจัดส่งเปลี่ยน |
 
 ## ภาคผนวก C — ค่าเริ่มที่ใช้พัฒนา (ยังไม่ได้ยืนยันแยก แต่ปรับได้)
 
