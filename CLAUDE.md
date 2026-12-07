@@ -125,7 +125,8 @@ agreed with the project owner; everything else follows the SRS exactly.
 | P7 | Module 6.0 — deliveries | done (`migration_v32.sql`, applied) |
 | P8 | Module 7.0 — executive dashboard, close-out | done (`migration_v33.sql`, applied) |
 | R0 | Flow v2: SRS v2, DFD v2.1, plan | done (docs only) |
-| R1–R8 | Flow v2 phases, see `docs/PLAN_Fish_MRP_v2.md` | not started |
+| R1 | Flow v2 master data: weight classes, SAP codes + Excel import, customer sites, cut options, origin code, label sizes, `fish_flow_version` | done (`migration_v56.sql`) |
+| R2–R8 | Flow v2 phases, see `docs/PLAN_Fish_MRP_v2.md` | not started |
 
 Locked sidebar entries in `src/pages/fish/FishLayout.tsx` are tagged with the
 phase that unlocks them. Unlock an entry in the same PR as its phase.

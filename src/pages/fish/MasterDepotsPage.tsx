@@ -15,7 +15,7 @@ import { PointPicker } from '@/components/fish/FishMap';
 const M = th.fish.depotMaster;
 
 type Draft = {
-  id?: string; code: string; name: string; address: string;
+  id?: string; code: string; name: string; address: string; origin_code: string;
   point: LatLng | null | undefined; is_default: boolean; is_active: boolean;
 };
 
@@ -26,12 +26,12 @@ export function MasterDepotsPage() {
   const [error, setError] = useState<string | null>(null);
 
   const openNew = () => {
-    setDraft({ code: '', name: '', address: '', point: null, is_default: rows.length === 0, is_active: true });
+    setDraft({ code: '', name: '', address: '', origin_code: '', point: null, is_default: rows.length === 0, is_active: true });
     setError(null);
   };
   const openEdit = (r: FishDepot) => {
     setDraft({
-      id: r.id, code: r.code, name: r.name, address: r.address ?? '',
+      id: r.id, code: r.code, name: r.name, address: r.address ?? '', origin_code: r.origin_code ?? '',
       point: { lat: r.lat, lng: r.lng }, is_default: r.is_default, is_active: r.is_active,
     });
     setError(null);
@@ -48,11 +48,15 @@ export function MasterDepotsPage() {
     try {
       await save.mutateAsync({
         id: draft.id, code, name, address: draft.address.trim() || null,
+        origin_code: draft.origin_code.trim().toUpperCase() || null,
         lat: draft.point.lat, lng: draft.point.lng, is_default: draft.is_default, is_active: draft.is_active,
       });
       setDraft(null);
     } catch (e) {
-      setError((e as { code?: string })?.code === '23505' ? th.common.duplicateCode : errorMessage(e));
+      const dup = e as { code?: string; message?: string };
+      setError(dup?.code === '23505'
+        ? (String(dup.message ?? '').includes('origin_code') ? th.fish.originDuplicate : th.common.duplicateCode)
+        : errorMessage(e));
     }
   };
 
@@ -78,11 +82,11 @@ export function MasterDepotsPage() {
           </div>
         ) : (
           <div className="table-wrap">
-            <table className="w-full text-sm min-w-[640px]">
+            <table className="w-full text-sm min-w-[720px]">
               <thead>
                 <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                  {[M.code, M.name, M.point, M.active, ''].map((h, i) => (
-                    <th key={i} className={cn('px-4 py-2.5 text-xs font-semibold uppercase tracking-wider', i === 4 ? 'text-right' : 'text-left')} style={{ color: 'var(--text-muted)' }}>{h}</th>
+                  {[M.code, th.fish.originCode, M.name, M.point, M.active, ''].map((h, i) => (
+                    <th key={i} className={cn('px-4 py-2.5 text-xs font-semibold uppercase tracking-wider', i === 5 ? 'text-right' : 'text-left')} style={{ color: 'var(--text-muted)' }}>{h}</th>
                   ))}
                 </tr>
               </thead>
@@ -90,6 +94,7 @@ export function MasterDepotsPage() {
                 {rows.map(r => (
                   <tr key={r.id} className="hover:bg-[var(--bg-alt)] transition-colors">
                     <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--text)' }}>{r.code}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs" style={{ color: r.origin_code ? 'var(--text)' : 'var(--text-muted)' }}>{r.origin_code ?? '—'}</td>
                     <td className="px-4 py-2.5" style={{ color: 'var(--text)' }}>
                       {r.name}
                       {r.is_default && (
@@ -140,6 +145,9 @@ export function MasterDepotsPage() {
               </Field>
             </div>
           </div>
+          <Field label={th.fish.originCode} hint={th.fish.originCodeHint}>
+            <input value={draft.origin_code} onChange={e => setDraft({ ...draft, origin_code: e.target.value })} placeholder="เช่น NSL-BKK" className={cn(inputCls, 'font-mono')} style={inputStyle} />
+          </Field>
           <Field label={M.address}>
             <input value={draft.address} onChange={e => setDraft({ ...draft, address: e.target.value })} className={inputCls} style={inputStyle} />
           </Field>
