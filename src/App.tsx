@@ -67,6 +67,10 @@ const FishPoolV2Page         = lazy(() => import('@/pages/fish/FishPoolV2Page'))
 // Flow v2, R3 (migration_v58)
 const FishPricingV2Page      = lazy(() => import('@/pages/fish/FishPricingV2Page'));
 const FishSellableV2Page     = lazy(() => import('@/pages/fish/FishSellableV2Page'));
+// Flow v2, R4 (migration_v59) — bookings exist under v2 only
+const FishBookingsV2Page     = lazy(() => import('@/pages/fish/FishBookingsV2Page'));
+const FishBookingNewV2Page   = lazy(() => import('@/pages/fish/FishBookingNewV2Page'));
+const FishBookingDetailV2Page = lazy(() => import('@/pages/fish/FishBookingDetailV2Page'));
 const FishPricingPage        = lazy(() => import('@/pages/fish/FishPricingPage'));
 const FishPriceRulesPage     = lazy(() => import('@/pages/fish/FishPriceRulesPage'));
 const FishSellablePage       = lazy(() => import('@/pages/fish/FishSellablePage'));
@@ -367,6 +371,19 @@ function App() {
                               <Route
                                 path="/sellable"
                                 element={<RequireFishRole roles={['purchase', 'ho_sales', 'sales', 'executive', 'admin']}><FlowSwitch v1={<FishSellablePage />} v2={<FishSellableV2Page />} /></RequireFishRole>}
+                              />
+                              {/* Flow v2, R4 — Module 3.0 v2 (SRS v2 5.3); a v1 company goes back to the overview */}
+                              <Route
+                                path="/bookings"
+                                element={<RequireFishRole roles={['sales', 'purchase', 'ho_sales', 'executive', 'admin']}><FlowSwitch v1={<Navigate to="/fish" replace />} v2={<FishBookingsV2Page />} /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/bookings/new"
+                                element={<RequireFishRole roles={['sales', 'admin']}><FlowSwitch v1={<Navigate to="/fish" replace />} v2={<FishBookingNewV2Page />} /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/bookings/:id"
+                                element={<RequireFishRole roles={['sales', 'purchase', 'ho_sales', 'executive', 'admin']}><FlowSwitch v1={<Navigate to="/fish" replace />} v2={<FishBookingDetailV2Page />} /></RequireFishRole>}
                               />
                               {/* P4 — Module 3.0 (SRS section 7). /allocations/new checks allocator_roles itself. */}
                               <Route

@@ -180,6 +180,8 @@ export function usePriceBroadcast() {
           qc.invalidateQueries({ queryKey: KEY });
           qc.invalidateQueries({ queryKey: ['fish', 'lots'] });
           qc.invalidateQueries({ queryKey: ['fish', 'allocations'] });
+          // v59: a flow v2 booking changed held pieces (booked-per-round totals).
+          qc.invalidateQueries({ queryKey: ['fish', 'bookings'] });
         })
         .subscribe();
     });

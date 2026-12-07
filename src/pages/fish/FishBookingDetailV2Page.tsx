@@ -1,0 +1,249 @@
+import { useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { ArrowLeft, Loader2, CalendarClock, XCircle } from 'lucide-react';
+import {
+  useBooking, useBookingLines, useBookingSchedules, useSetBookingSchedules, useCancelBooking,
+  type BookingLine, type BookingSchedule,
+} from '@/hooks/useFishBookingsV2';
+import { useCustomerSites } from '@/hooks/useFishMasterV2';
+import { useFishRole } from '@/hooks/useFishQuery';
+import { useAuthStore } from '@/stores/authStore';
+import { errorMessage } from '@/lib/errors';
+import { fmtBaht, fmtDate, fmtDateTime, fmtKg, todayBangkok } from '@/lib/fishFormat';
+import { parseSchedules, plannedPcs, type ScheduleDraft } from '@/lib/fishBookingDraft';
+import { th } from '@/i18n/th';
+import { BookingStatusBadge, Field, Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { BookingScheduleEditor } from '@/components/fish/BookingScheduleEditor';
+import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
+
+// Flow v2, FR2-3.5 — one booking: its lines with the locked price, the
+// delivery plan per line, re-planning (a shorter plan gives pieces back) and
+// cancelling. Only the owning sales user or admin may change it; the RPCs
+// check the same.
+
+const B = th.fish.bookings;
+const fmtPcs = (n: number) => n.toLocaleString('th-TH');
+
+export function FishBookingDetailV2Page() {
+  const { id } = useParams<{ id: string }>();
+  const role = useFishRole();
+  const uid = useAuthStore(s => s.user?.id ?? null);
+  const { data: booking, isLoading } = useBooking(id);
+  const { data: lines = [] } = useBookingLines(id);
+  const { data: schedules = [], isSuccess: schedulesLoaded } = useBookingSchedules(lines.map(l => l.line_id));
+  const [replan, setReplan] = useState<BookingLine | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+
+  const byLine = useMemo(() => {
+    const m = new Map<string, BookingSchedule[]>();
+    for (const s of schedules) m.set(s.booking_line_id, [...(m.get(s.booking_line_id) ?? []), s]);
+    return m;
+  }, [schedules]);
+
+  if (isLoading) {
+    return <div className="flex items-center justify-center py-24"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>;
+  }
+  if (!booking) {
+    return (
+      <div>
+        <Link to="/fish/bookings" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}><ArrowLeft size={14} /> {B.back}</Link>
+        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{B.notFound}</p>
+      </div>
+    );
+  }
+
+  const canChange = booking.status === 'OPEN'
+    && (role === 'admin' || (role === 'sales' && booking.sales_user_id === uid));
+  const totalEst = lines.reduce<number | null>((s, l) => (s === null || l.est_amount === null ? null : s + l.est_amount), 0);
+
+  return (
+    <div className="max-w-5xl space-y-5">
+      <Link to="/fish/bookings" className="inline-flex items-center gap-1 text-sm hover:underline" style={{ color: 'var(--text-muted)' }}>
+        <ArrowLeft size={14} /> {B.back}
+      </Link>
+
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-xl font-bold font-mono" style={{ color: 'var(--text)' }}>{booking.booking_no}</h1>
+            <BookingStatusBadge status={booking.status} />
+          </div>
+          <p className="text-sm mt-1" style={{ color: 'var(--text)' }}>
+            {booking.customer?.name}
+            {booking.customer?.sap_code && <span className="ml-2 text-xs font-mono" style={{ color: 'var(--text-muted)' }}>{B.sapCode} {booking.customer.sap_code}</span>}
+          </p>
+          <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{B.createdAt} {fmtDateTime(booking.created_at)}</p>
+          {booking.note && <p className="text-sm mt-1" style={{ color: 'var(--text-muted)' }}>{B.note}: {booking.note}</p>}
+          {booking.cancel_reason && <p className="text-sm mt-1 text-red-600">{B.cancelReason}: {booking.cancel_reason}</p>}
+        </div>
+        {canChange && (
+          <PrimaryButton tone="danger" onClick={() => setCancelling(true)}><XCircle size={15} />{B.actCancel}</PrimaryButton>
+        )}
+      </div>
+
+      {lines.map(l => {
+        const plan = byLine.get(l.line_id) ?? [];
+        return (
+          <section key={l.line_id} className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }} aria-label={`${l.lot_no} ${l.weight_class}`}>
+            <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-3.5 border-b" style={{ borderColor: 'var(--border)' }}>
+              <div>
+                <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
+                  <span className="font-mono">{l.lot_no}</span> · {l.species} {l.weight_class}
+                </p>
+                <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
+                  {B.lockedPrice} <span className="font-semibold" style={{ color: ACCENT }}>{fmtBaht(l.price_per_kg)}</span>
+                  {' · '}{th.fish.pricingV2.roundNo(l.round_no)}
+                  {l.avg_kg !== null && <> · {th.fish.pricingV2.avgKg} {fmtKg(l.avg_kg)}</>}
+                </p>
+              </div>
+              {/* Only once the plan is loaded: the dialog starts from it, and an
+                  empty start would release the pieces left out on save. */}
+              {canChange && l.open_pcs > 0 && schedulesLoaded && (
+                <SecondaryButton onClick={() => setReplan(l)}><CalendarClock size={15} />{B.actReplan}</SecondaryButton>
+              )}
+            </div>
+            <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-5 py-3 text-sm">
+              <Stat label={B.bookedPcs}   value={fmtPcs(l.pcs)} />
+              <Stat label={B.releasedPcs} value={fmtPcs(l.released_pcs)} />
+              <Stat label={B.openPcs}     value={fmtPcs(l.open_pcs)} />
+              <Stat label={B.estAmount}   value={l.est_amount === null ? '–' : fmtBaht(l.est_amount)} />
+            </dl>
+            {l.release_note && <p className="px-5 pb-2 text-xs" style={{ color: 'var(--text-muted)' }}>{B.releaseNote}: {l.release_note}</p>}
+            {plan.length > 0 && (
+              <table className="w-full text-sm border-t" style={{ borderColor: 'var(--border)' }}>
+                <thead>
+                  <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
+                    <th className="px-5 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{B.deliveryDate}</th>
+                    <th className="px-3 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{B.site}</th>
+                    <th className="px-5 py-2 text-right text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{B.pcs}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+                  {plan.map(s => (
+                    <tr key={s.id}>
+                      <td className="px-5 py-2 whitespace-nowrap" style={{ color: 'var(--text)' }}>{fmtDate(s.delivery_date)}</td>
+                      <td className="px-3 py-2" style={{ color: 'var(--text)' }}>{s.site?.name ?? '–'}</td>
+                      <td className="px-5 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(s.pcs)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        );
+      })}
+
+      <div className="flex items-baseline justify-end gap-3">
+        <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{B.total}</span>
+        <span className="text-lg font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{totalEst === null ? '–' : fmtBaht(totalEst)}</span>
+      </div>
+      <p className="text-[11px] text-right" style={{ color: 'var(--text-muted)' }}>{B.estNote}</p>
+
+      {replan && (
+        <ReplanDialog
+          line={replan} customerId={booking.customer_id} current={byLine.get(replan.line_id) ?? []}
+          onClose={() => setReplan(null)}
+        />
+      )}
+      {cancelling && <CancelDialog bookingId={booking.id} onClose={() => setCancelling(false)} />}
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs" style={{ color: 'var(--text-muted)' }}>{label}</dt>
+      <dd className="tabular-nums font-medium" style={{ color: 'var(--text)' }}>{value}</dd>
+    </div>
+  );
+}
+
+function ReplanDialog({
+  line, customerId, current, onClose,
+}: { line: BookingLine; customerId: string; current: BookingSchedule[]; onClose: () => void }) {
+  const today = todayBangkok();
+  const save = useSetBookingSchedules();
+  const { data: allSites = [] } = useCustomerSites(customerId);
+  const sites = useMemo(() => allSites.filter(s => s.is_active), [allSites]);
+  const [rows, setRows] = useState<ScheduleDraft[]>(() =>
+    current.map(s => ({ date: s.delivery_date, siteId: s.site_id, pcs: String(s.pcs) })));
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const got = plannedPcs(rows);
+  const release = line.open_pcs - got;
+
+  const submit = async () => {
+    const parsed = parseSchedules(rows, today);
+    if ('error' in parsed) { setError(parsed.error); return; }
+    if (parsed.sum > line.open_pcs) { setError(B.replanOver(line.open_pcs)); return; }
+    if (parsed.sum < line.open_pcs && !reason.trim()) { setError(B.needReason); return; }
+    setError(null);
+    try {
+      await save.mutateAsync({ lineId: line.line_id, schedules: parsed.schedules, reason });
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  return (
+    <Modal
+      title={`${B.replanTitle} · ${line.lot_no} ${line.weight_class}`}
+      onClose={onClose}
+      width="max-w-2xl"
+      footer={<>
+        <SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton>
+        <PrimaryButton onClick={submit} busy={save.isPending}>{th.common.save}</PrimaryButton>
+      </>}
+    >
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{B.replanBody(line.open_pcs)}</p>
+      <BookingScheduleEditor rows={rows} onChange={setRows} sites={sites} today={today} want={line.open_pcs} />
+      {release > 0 && (
+        <>
+          <p className="text-sm text-amber-600">{B.releaseCount(release)}</p>
+          <Field label={B.releaseNote}>
+            <input value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} />
+          </Field>
+        </>
+      )}
+      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+    </Modal>
+  );
+}
+
+function CancelDialog({ bookingId, onClose }: { bookingId: string; onClose: () => void }) {
+  const cancel = useCancelBooking();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+
+  const submit = async () => {
+    if (!reason.trim()) { setError(B.needReason); return; }
+    setError(null);
+    try {
+      await cancel.mutateAsync({ id: bookingId, reason: reason.trim() });
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  return (
+    <Modal
+      title={B.cancelTitle}
+      onClose={onClose}
+      footer={<>
+        <SecondaryButton onClick={onClose}>{th.common.close}</SecondaryButton>
+        <PrimaryButton tone="danger" onClick={submit} busy={cancel.isPending}>{B.actCancel}</PrimaryButton>
+      </>}
+    >
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{B.cancelBody}</p>
+      <Field label={B.cancelReason}>
+        <input value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus />
+      </Field>
+      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+    </Modal>
+  );
+}
+
+export default FishBookingDetailV2Page;

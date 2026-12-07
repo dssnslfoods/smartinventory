@@ -8,6 +8,7 @@ import type { AllocStatus, DemandStatus } from '@/hooks/useFishAllocations';
 import type { SoStatus } from '@/hooks/useFishOrders';
 import type { ProdStatus } from '@/hooks/useFishProduction';
 import type { DeliveryStatus } from '@/hooks/useFishDeliveries';
+import type { BookingStatus } from '@/hooks/useFishBookingsV2';
 import { ACCENT, inputCls, inputStyle, type SortDir } from './fishUiShared';
 
 // ── Shared building blocks for Fish MRP pages ────────────────────────────────
@@ -272,6 +273,20 @@ export function SoStatusBadge({ status }: { status: SoStatus }) {
   return (
     <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', SO_STATUS_CLS[status])}>
       {th.fish.soStatus[status]}
+    </span>
+  );
+}
+
+const BOOKING_STATUS_CLS: Record<BookingStatus, string> = {
+  OPEN:      'bg-sky-100 text-sky-700 [.dark_&]:bg-sky-900/40 [.dark_&]:text-sky-300',
+  CLOSED:    'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-900/40 [.dark_&]:text-emerald-300',
+  CANCELLED: 'bg-gray-100 text-gray-600 [.dark_&]:bg-gray-800 [.dark_&]:text-gray-400',
+};
+
+export function BookingStatusBadge({ status }: { status: BookingStatus }) {
+  return (
+    <span className={cn('px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap', BOOKING_STATUS_CLS[status])}>
+      {th.fish.bookingStatus[status]}
     </span>
   );
 }

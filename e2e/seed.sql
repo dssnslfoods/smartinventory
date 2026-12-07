@@ -56,3 +56,11 @@ INSERT INTO user_profiles (id, company_id, role, is_active, full_name, email) VA
 INSERT INTO user_module_roles (company_id, user_id, module_key, module_role) VALUES
   ('00000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000031', 'fish_mrp', 'ho_sales'),
   ('00000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000032', 'fish_mrp', 'sales');
+-- v59 (flow v2, R4): a customer of the OTHER company with an SAP code and two
+-- sites, so salesv2 can book pieces and plan deliveries.
+INSERT INTO customers (company_id, code, name, address, sap_code) VALUES
+  ('00000000-0000-0000-0000-000000000002', 'V2C1', 'ร้านจองตัว', '59 ถนนจอง', '590001');
+INSERT INTO fish_customer_sites (company_id, customer_id, name, is_primary)
+  SELECT company_id, id, 'หน้าร้าน', true FROM customers WHERE code = 'V2C1';
+INSERT INTO fish_customer_sites (company_id, customer_id, name)
+  SELECT company_id, id, 'โกดังลาดพร้าว' FROM customers WHERE code = 'V2C1';

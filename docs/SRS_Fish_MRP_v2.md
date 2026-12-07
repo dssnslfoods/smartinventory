@@ -361,7 +361,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | R1 | `fn2_import_customers(rows jsonb)`, `fn2_search_customers(q)`, `fn_set_fish_flow_version(version)` |
 | R2 | `fn2_create_lot`, `fn2_set_lot_groups`, `fn2_receive_lot`, `fn2_cancel_lot` |
 | R3 | `fn2_request_price(lot_group_id, price)`, `fn2_decide_price(round_id, approve, price, reason)`, `fn2_set_group_price(lot_group_id, price, reason)` |
-| R4 | `fn2_book(customer_id, lines jsonb)`, `fn2_set_booking_schedules(line_id, schedules jsonb)`, `fn2_cancel_booking(id, reason, pcs?)` |
+| R4 | `fn2_book(customer_id, lines jsonb, note)`, `fn2_set_booking_schedules(line_id, schedules jsonb, reason)`, `fn2_cancel_booking(id, reason)` (ภาคผนวก B ข้อ 15) |
 | R5 | `fn2_create_so(booking_id)`, `fn2_set_so_line(so_id, booking_line_id, pcs, options, schedules)`, `fn2_remove_so_line`, `fn2_confirm_so(so_id)`, `fn2_cancel_so(so_id, reason)` |
 | R6 | `fn2_weigh(po_line_id, kg)`, `fn2_update_weight(weight_id, kg)`, `fn2_issue(po_id)`, `fn2_record_output(po_line_id, output_kg, byproduct_kg, note)`, `fn2_complete_production(po_id)` |
 | R7 | `fn2_plan_delivery(schedule_id, …)`, `fn2_route_deliveries(date, route)`, `fn2_route_deliveries_by_road(…)`, `fn2_label_rows(delivery_id)`; tracking ใช้ `fn_update_delivery_status`, `fn_confirm_delivery`, `fn_fail_delivery` เดิมได้ถ้าไม่ต้องแก้ตัวฟังก์ชัน มิฉะนั้นสร้าง `fn2_` |
@@ -392,7 +392,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | `/fish/lots`, `/fish/lots/new`, `/fish/lots/:id` (v2: แบ่งกลุ่ม) | purchase, ho_sales, executive, admin | FR2-1.x |
 | `/fish/pool` (v2: ตัว/กก. ต่อกลุ่ม) | purchase, ho_sales, production, executive, admin | FR2-1.5 |
 | `/fish/pricing` (v2: รอบต่อกลุ่ม) | purchase, ho_sales, executive, admin | FR2-2.x |
-| `/fish/bookings`, `/fish/bookings/new` | sales, ho_sales, executive, admin | FR2-3.x |
+| `/fish/bookings`, `/fish/bookings/new`, `/fish/bookings/:id` | sales, purchase, ho_sales, executive, admin (จองได้: sales, admin) | FR2-3.x |
 | `/fish/orders`, `/fish/orders/:id` (v2: จากการจอง + สเปก) | sales, ho_sales, executive, admin | FR2-4.x |
 | `/fish/production`, `/fish/production/:id` (v2: ชั่งรายตัว) | production, ho_sales, executive, admin | FR2-5.x |
 | `/fish/deliveries`, `/fish/deliveries/:id`, `/print`, `/labels` | logistics, ho_sales, executive, admin; sales (ดูของตน) | FR2-6.x |
@@ -490,6 +490,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | 12 | แนวทาง | flow v2 คู่ขนาน ไม่แปลงข้อมูลเก่า เลิก Allocate โดย HO Sales |
 | 13 | Tier 3 กับราคา | เปิดกว้าง: ทุกตัวเลือกใส่หรือไม่ใส่ส่วนปรับราคาก็ได้ |
 | 14 | ตารางราคารอบ (R3) | เก็บใน `fish_price_rounds` ตารางใหม่ ไม่เพิ่มคอลัมน์ใน `price_requests` ของ v1 เพราะ v1 บังคับราคาอนุมัติ 1 รายการต่อ Lot และฟังก์ชัน v1 อ่าน/ทับราคาตาม Lot (ตกลง 7 ธ.ค. 2569) |
+| 15 | ยกเลิกบางตัว (R4) | คืนบางตัวผ่าน `fn2_set_booking_schedules`: วางแผนส่งใหม่ให้รวมน้อยกว่าที่จองอยู่ ส่วนต่างคืน Pool ทันทีและต้องมีเหตุผล (`released_pcs`, `release_note`) แทนพารามิเตอร์ `pcs` ของ `fn2_cancel_booking` เพราะการคืนตัวต้องบอกด้วยว่าแผนส่งวันไหนลดลง; `fn2_cancel_booking` ยกเลิกทั้งการจอง และการจองที่คืนครบทุกรายการเป็น `CANCELLED`; purchase เปิดหน้าการจองได้ (อ่านอย่างเดียว) ตามตารางสิทธิ D4 |
 
 ## ภาคผนวก C — ค่าเริ่มที่ใช้พัฒนา (ยังไม่ได้ยืนยันแยก แต่ปรับได้)
 
