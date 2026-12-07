@@ -1,0 +1,25 @@
+digraph G {
+graph [rankdir=TB, fontname="Sarabun", fontsize=20, labelloc=t, label="DFD โมดูล 1.0 — รับปลาประมูลเข้า Pool", pad=0.3, nodesep=0.35, ranksep=0.55, dpi=170];
+node [fontname="Sarabun", fontsize=13, margin="0.14,0.07"];
+edge [fontname="Sarabun", fontsize=11, color="#555555", fontcolor="#333333", arrowsize=0.7];
+"1.1" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="1.1 บันทึกผลประมูล\n(ชนิด, จำนวนตัว, น้ำหนักรวม)"];
+"1.2" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="1.2 จัดกลุ่มตามน้ำหนัก\n(จำนวนตัวต่อกลุ่ม)"];
+"1.3" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="1.3 คำนวณต้นทุน\n(บาท/กก. ต่อ Lot)"];
+"1.4" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="1.4 รับเข้า Pool\n(สต๊อกรายตัว)"];
+"ADMIN" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ผู้ดูแลระบบ"];
+"AUC" [shape=box, style="filled,dashed", fillcolor="#EEF3FB", color="#3D6CB3", label="ตลาดประมูล /\nผู้ขายปลา"];
+"D1" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D1|Lot ประมูล & ต้นทุน}"];
+"D11" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D11|Master ชนิดปลา & กลุ่มน้ำหนัก}"];
+"D2" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D2|Pool ปลารายตัว (สต๊อก)}"];
+"PUR" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายจัดซื้อ"];
+"AUC" -> "PUR" [label="ใบประมูล"];
+"PUR" -> "1.1" [label="ผลประมูล + ค่าใช้จ่าย"];
+"1.1" -> "1.2" [label="Lot ใหม่"];
+"D11" -> "1.2" [label="ช่วงน้ำหนักของชนิด"];
+"1.2" -> "1.3" [label="กลุ่ม + จำนวนตัว"];
+"1.3" -> "1.4" [label="ต้นทุน/กก."];
+"1.1" -> "D1" [label="Lot"];
+"1.3" -> "D1" [label="ต้นทุน"];
+"1.4" -> "D2" [label="ปลารายตัว (ชนิด, กลุ่ม)"];
+"ADMIN" -> "D11" [label="ชนิด & ช่วงน้ำหนัก"];
+}

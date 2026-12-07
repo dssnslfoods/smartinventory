@@ -1,0 +1,32 @@
+digraph G {
+graph [rankdir=TB, fontname="Sarabun", fontsize=20, labelloc=t, label="DFD โมดูล 7.0 — Executive Dashboard", pad=0.3, nodesep=0.35, ranksep=0.55, dpi=170];
+node [fontname="Sarabun", fontsize=13, margin="0.14,0.07"];
+edge [fontname="Sarabun", fontsize=11, color="#555555", fontcolor="#333333", arrowsize=0.7];
+"7.1" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="7.1 สต๊อกรายกลุ่ม\n(ตัว / กก. / อายุใน Pool)"];
+"7.2" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="7.2 ผลการขายตามรอบราคา\n(ขายหมด Pool เร็วแค่ไหน)"];
+"7.3" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="7.3 ยอดขาย vs ต้นทุน\n(กำไรขั้นต้น ตามสเปก/ลูกค้า)"];
+"7.4" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="7.4 สถานะผลิต & ขนส่ง\n(แผนส่งคงค้าง / ล่าช้า)"];
+"D1" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D1|Lot ประมูล & ต้นทุน}"];
+"D2" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D2|Pool ปลารายตัว (สต๊อก)}"];
+"D3" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D3|ราคาขายรายรอบ (บาท/กก.)}"];
+"D4" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D4|การจองปลา (รายตัว + ราคา/กก.)}"];
+"D5" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D5|ใบสั่งขาย (SO) + สเปก + ยอดเงิน}"];
+"D6" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D6|ใบสั่งผลิต / น้ำหนัก / ผลผลิต}"];
+"D7" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D7|การขนส่ง / Tracking}"];
+"D9" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D9|แผนส่ง (วันที่ × สถานที่ × จำนวนตัว)}"];
+"EXEC" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ผู้บริหาร"];
+"D2" -> "7.1" [label="คงเหลือ"];
+"D1" -> "7.1" [label="ต้นทุน"];
+"7.1" -> "7.2" [label="กลุ่มที่ค้าง"];
+"D3" -> "7.2" [label="ราคารายรอบ"];
+"D4" -> "7.2" [label="การจองต่อรอบ"];
+"7.2" -> "7.3" [label="ยอดตามรอบ"];
+"D5" -> "7.3" [label="ยอดเงินหลังชั่ง"];
+"D6" -> "7.3" [label="ผลผลิต"];
+"7.3" -> "7.4" [label="SO ที่ขายแล้ว"];
+"D7" -> "7.4" [label="สถานะส่ง"];
+"D9" -> "7.4" [label="แผนส่งคงค้าง"];
+"7.1" -> "EXEC" [label="ภาพรวมสต๊อก"];
+"7.3" -> "EXEC" [label="กำไรขั้นต้น"];
+"7.4" -> "EXEC" [label="รายการล่าช้า"];
+}

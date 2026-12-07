@@ -53,6 +53,21 @@ validates the role against `module_role_vocabulary(module_key)`.
 Source of truth: `docs/SRS_Fish_MRP.md`. Follow the phases in section 9; do not
 skip a phase.
 
+**Flow v2 (agreed 2026-12-07).** The owner revised the requirement: stock is
+counted in pieces per weight class, prices come in approved rounds per group,
+sales book pieces with a delivery schedule (pieces × date × site), sales orders
+carry a three-tier cut spec plus packing priced in baht/kg, production weighs
+each piece to set the real amount, and logistics prints box labels. Source of
+truth for this work: `docs/SRS_Fish_MRP_v2.md`; plan: `docs/PLAN_Fish_MRP_v2.md`
+(phases R0–R8, one migration each from v56); DFD:
+`docs/diagrams/fish-dfd-v2/`. v2 runs beside v1 and is switched per company by
+`app_settings.fish_flow_version` (`v1` default, read failure = `v1`). Do not
+change v1 tables beyond additive nullable columns, and never change a v1
+function body for v2 work — add `fn2_*` functions instead, so a company can go
+back to v1. v2 drops the HO Sales allocation step. The current v1 Fish data on
+production is test data and is not converted. The deviation table below is for
+v1; v2 deviations are recorded in the SRS v2 appendix B.
+
 ### Hard rules
 
 - Stack: React + TypeScript + Tailwind (Vite), Supabase (Auth, Postgres, RLS,
@@ -109,6 +124,8 @@ agreed with the project owner; everything else follows the SRS exactly.
 | P6 | Module 5.0 — production | done (`migration_v31.sql`, applied) |
 | P7 | Module 6.0 — deliveries | done (`migration_v32.sql`, applied) |
 | P8 | Module 7.0 — executive dashboard, close-out | done (`migration_v33.sql`, applied) |
+| R0 | Flow v2: SRS v2, DFD v2.1, plan | done (docs only) |
+| R1–R8 | Flow v2 phases, see `docs/PLAN_Fish_MRP_v2.md` | not started |
 
 Locked sidebar entries in `src/pages/fish/FishLayout.tsx` are tagged with the
 phase that unlocks them. Unlock an entry in the same PR as its phase.

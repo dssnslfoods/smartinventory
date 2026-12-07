@@ -1,0 +1,31 @@
+digraph G {
+graph [rankdir=TB, fontname="Sarabun", fontsize=20, labelloc=t, label="DFD โมดูล 3.0 — จองปลา (Sales)", pad=0.3, nodesep=0.35, ranksep=0.55, dpi=170];
+node [fontname="Sarabun", fontsize=13, margin="0.14,0.07"];
+edge [fontname="Sarabun", fontsize=11, color="#555555", fontcolor="#333333", arrowsize=0.7];
+"3.1" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="3.1 ค้นหาลูกค้า\n(พิมพ์ชื่อ/รหัส SAP → text clue)"];
+"3.2" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="3.2 เลือกกลุ่มปลา & จำนวนตัว\n(ล็อกราคา/กก. รอบปัจจุบัน)"];
+"3.3" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="3.3 แบ่งแผนส่ง\n(จำนวนตัว × วันที่ × สถานที่, ≥ 1 วัน)"];
+"3.4" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="3.4 บันทึกการจอง\n(กันสต๊อกรายตัว)"];
+"ADMIN" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ผู้ดูแลระบบ"];
+"D2" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D2|Pool ปลารายตัว (สต๊อก)}"];
+"D3" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D3|ราคาขายรายรอบ (บาท/กก.)}"];
+"D4" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D4|การจองปลา (รายตัว + ราคา/กก.)}"];
+"D8" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D8|ลูกค้า (รหัส SAP)}"];
+"D9" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D9|แผนส่ง (วันที่ × สถานที่ × จำนวนตัว)}"];
+"SALES" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายขาย (Sales)"];
+"SAP" [shape=box, style="filled,dashed", fillcolor="#EEF3FB", color="#3D6CB3", label="SAP\n(ไฟล์ Excel ลูกค้า)"];
+"SAP" -> "ADMIN" [label="ไฟล์ Excel ลูกค้า"];
+"ADMIN" -> "D8" [label="นำเข้าลูกค้า"];
+"SALES" -> "3.1" [label="คำค้นลูกค้า"];
+"D8" -> "3.1" [label="รายชื่อที่ตรง"];
+"3.1" -> "3.2" [label="ลูกค้าที่เลือก"];
+"D2" -> "3.2" [label="ตัวที่ว่าง"];
+"D3" -> "3.2" [label="บาท/กก."];
+"SALES" -> "3.2" [label="จำนวนตัว"];
+"3.2" -> "3.3" [label="รายการจอง"];
+"SALES" -> "3.3" [label="วันที่ + สถานที่\n+ จำนวนตัว"];
+"3.3" -> "D9" [label="แผนส่ง"];
+"3.3" -> "3.4" [label="การจองครบแผนส่ง"];
+"3.4" -> "D4" [label="ตัวที่จอง + ราคา/กก."];
+"3.4" -> "D2" [label="กันตัวที่จอง"];
+}
