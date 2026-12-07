@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { Plus, Search, Loader2, Boxes, Download } from 'lucide-react';
 import { useFishRole, useFishSpecies } from '@/hooks/useFishQuery';
+import { useFishFlowVersion } from '@/hooks/useFishMasterV2';
 import { useAuctionLots, usePoolBalance, type AuctionLot, type LotStatus } from '@/hooks/useFishLots';
 import { fmtKg, fmtBaht, fmtDate, toCsv, downloadCsv } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
@@ -12,7 +13,7 @@ import { ACCENT, inputCls, compareBy, type SortDir } from '@/components/fish/fis
 // FR-1.5 — lot list: search, filter (date, species, status), sort, page, CSV.
 // Readable by purchase, ho_sales, executive, admin (auction_lots RLS).
 
-type Col = 'lot_no' | 'auction_date' | 'species' | 'auctioned_qty_kg' | 'received_qty_kg'
+type Col = 'lot_no' | 'auction_date' | 'species' | 'total_pcs' | 'auctioned_qty_kg' | 'received_qty_kg'
          | 'total_cost' | 'cost_per_kg' | 'balance' | 'status';
 
 const PAGE_SIZE = 25;
@@ -24,6 +25,9 @@ export function FishLotsPage() {
   const navigate = useNavigate();
   const role = useFishRole();
   const canCreate = role === 'purchase' || role === 'admin';
+  // Flow v2 (R2): lots also count whole fish.
+  const { data: flow = 'v1' } = useFishFlowVersion();
+  const showPcs = flow === 'v2';
 
   const { data: lots = [], isLoading } = useAuctionLots();
   const { data: balances = [] } = usePoolBalance();
@@ -58,6 +62,7 @@ export function FishLotsPage() {
       lot_no:           l => l.lot_no,
       auction_date:     l => l.auction_date,
       species:          l => l.species?.name_th ?? '',
+      total_pcs:        l => l.total_pcs ?? null,
       auctioned_qty_kg: l => l.auctioned_qty_kg,
       received_qty_kg:  l => l.received_qty_kg,
       total_cost:       l => l.total_cost,
@@ -170,6 +175,7 @@ export function FishLotsPage() {
                     <SortHeader label={L.lotNo}        col="lot_no"           sort={sort} onSort={onSort} />
                     <SortHeader label={L.auctionDate}  col="auction_date"     sort={sort} onSort={onSort} />
                     <SortHeader label={L.species}      col="species"          sort={sort} onSort={onSort} />
+                    {showPcs && <SortHeader label={th.fish.lotsV2.totalPcs} col="total_pcs" sort={sort} onSort={onSort} align="right" />}
                     <SortHeader label={L.auctionedQty} col="auctioned_qty_kg" sort={sort} onSort={onSort} align="right" />
                     <SortHeader label={L.receivedQty}  col="received_qty_kg"  sort={sort} onSort={onSort} align="right" />
                     <SortHeader label={L.totalCost}    col="total_cost"       sort={sort} onSort={onSort} align="right" />
@@ -193,6 +199,9 @@ export function FishLotsPage() {
                           <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{l.source_name}</span>
                         )}
                       </td>
+                      {showPcs && (
+                        <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{l.total_pcs?.toLocaleString('th-TH') ?? '–'}</td>
+                      )}
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(l.auctioned_qty_kg)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(l.received_qty_kg)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(l.total_cost)}</td>

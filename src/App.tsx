@@ -60,6 +60,10 @@ const FishLotsPage           = lazy(() => import('@/pages/fish/FishLotsPage'));
 const FishLotNewPage         = lazy(() => import('@/pages/fish/FishLotNewPage'));
 const FishLotDetailPage      = lazy(() => import('@/pages/fish/FishLotDetailPage'));
 const FishPoolPage           = lazy(() => import('@/pages/fish/FishPoolPage'));
+// Flow v2, R2 (migration_v57) — picked per company by FlowSwitch
+const FishLotNewV2Page       = lazy(() => import('@/pages/fish/FishLotNewV2Page'));
+const FishLotDetailV2Page    = lazy(() => import('@/pages/fish/FishLotDetailV2Page'));
+const FishPoolV2Page         = lazy(() => import('@/pages/fish/FishPoolV2Page'));
 const FishPricingPage        = lazy(() => import('@/pages/fish/FishPricingPage'));
 const FishPriceRulesPage     = lazy(() => import('@/pages/fish/FishPriceRulesPage'));
 const FishSellablePage       = lazy(() => import('@/pages/fish/FishSellablePage'));
@@ -78,6 +82,7 @@ const FishDeliveryPrintPage  = lazy(() => import('@/pages/fish/FishDeliveryPrint
 
 import type { PermissionKey } from '@/types/auth';
 import { ModuleLanding, RequireModule } from '@/components/ModuleGate';
+import { FlowSwitch } from '@/components/fish/FlowSwitch';
 import type { FishRole } from '@/types/modules';
 
 // ─── Suspense fallback ──────────────────────────────────────────────────────
@@ -337,15 +342,15 @@ function App() {
                               />
                               <Route
                                 path="/lots/new"
-                                element={<RequireFishRole roles={['purchase', 'admin']}><FishLotNewPage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['purchase', 'admin']}><FlowSwitch v1={<FishLotNewPage />} v2={<FishLotNewV2Page />} /></RequireFishRole>}
                               />
                               <Route
                                 path="/lots/:id"
-                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishLotDetailPage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FlowSwitch v1={<FishLotDetailPage />} v2={<FishLotDetailV2Page />} /></RequireFishRole>}
                               />
                               <Route
                                 path="/pool"
-                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'production', 'executive', 'admin']}><FishPoolPage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'production', 'executive', 'admin']}><FlowSwitch v1={<FishPoolPage />} v2={<FishPoolV2Page />} /></RequireFishRole>}
                               />
                               {/* P3 — Module 2.0 (SRS section 7; /sellable added, migration_v28 decision 2) */}
                               <Route

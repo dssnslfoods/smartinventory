@@ -25,6 +25,8 @@ export interface AuctionLot {
   received_qty_kg:  number | null;
   received_at:      string | null;
   cost_per_kg:      number | null;
+  /** Flow v2 (v57): whole fish in the lot; set only on a v2 lot. */
+  total_pcs?:       number | null;
   status:           LotStatus;
   note:             string | null;
   cancel_reason:    string | null;
