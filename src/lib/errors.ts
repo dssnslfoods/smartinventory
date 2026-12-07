@@ -16,6 +16,12 @@ export const ERROR_CODES = [
   'E_ALREADY_PROCESSED',
   'E_DUPLICATE_OPEN_REQUEST',
   'E_CUSTOMER_REQUIRED',
+  // SmartFishFlow v2 (SRS v2 section 7.3)
+  'E_FLOW_VERSION',
+  'E_NOT_WEIGHED',
+  'E_INVALID_DATE',
+  'E_DUPLICATE',
+  'E_IMPORT_INVALID',
 ] as const;
 
 export type ErrorCode = typeof ERROR_CODES[number];
@@ -32,6 +38,11 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   E_ALREADY_PROCESSED:      'รายการนี้ถูกดำเนินการไปแล้ว',
   E_DUPLICATE_OPEN_REQUEST: 'มีคำขอที่รออนุมัติอยู่แล้วสำหรับล็อตนี้',
   E_CUSTOMER_REQUIRED:      'ต้องระบุลูกค้าก่อนจองปลา',
+  E_FLOW_VERSION:           'รายการนี้ใช้กับ flow การทำงานที่บริษัทยังไม่ได้เปิดใช้',
+  E_NOT_WEIGHED:            'ยังชั่งน้ำหนักปลาไม่ครบ',
+  E_INVALID_DATE:           'วันที่ไม่ถูกต้อง',
+  E_DUPLICATE:              'มีรหัสหรือข้อมูลนี้อยู่แล้ว',
+  E_IMPORT_INVALID:         'ไฟล์นำเข้ามีแถวที่ไม่ถูกต้อง จึงไม่ได้บันทึกข้อมูลใดเลย',
 };
 
 const DUPLICATE = 'มีรหัสหรือข้อมูลนี้อยู่แล้ว';

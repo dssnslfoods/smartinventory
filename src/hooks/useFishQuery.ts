@@ -31,6 +31,8 @@ export interface FishCustomer {
   /** v54 — a point on the map, both or neither. */
   lat:          number | null;
   lng:          number | null;
+  /** v56 — SAP customer code; flow v2 books only customers that have one. */
+  sap_code:     string | null;
   is_active:    boolean;
   created_at:   string;
   updated_at:   string;
@@ -168,6 +170,8 @@ export interface FishDepot {
   address:    string | null;
   lat:        number;
   lng:        number;
+  /** v56 — printed on box labels. */
+  origin_code: string | null;
   is_default: boolean;
   is_active:  boolean;
 }
@@ -178,7 +182,7 @@ export function useFishDepots() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('fish_depots')
-        .select('id, company_id, code, name, address, lat, lng, is_default, is_active')
+        .select('id, company_id, code, name, address, lat, lng, origin_code, is_default, is_active')
         .order('is_default', { ascending: false })
         .order('code');
       if (error) throw error;
@@ -193,7 +197,7 @@ export function useSaveDepot() {
     mutationFn: async (input: Omit<FishDepot, 'id' | 'company_id'> & { id?: string }) => {
       const row = {
         code: input.code, name: input.name, address: input.address, lat: input.lat, lng: input.lng,
-        is_default: input.is_default, is_active: input.is_active,
+        origin_code: input.origin_code, is_default: input.is_default, is_active: input.is_active,
       };
       // Only one default per company (a unique index): clear the old one first.
       if (input.is_default) {
@@ -248,6 +252,7 @@ export function useSaveCustomer() {
         phone:        input.phone ?? null,
         lat:          input.lat ?? null,
         lng:          input.lng ?? null,
+        sap_code:     input.sap_code ?? null,
         is_active:    input.is_active ?? true,
       };
       if (input.id) {

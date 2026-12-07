@@ -23,7 +23,7 @@ test('admin adds a depot by clicking the map and puts a customer on it', async (
   await admin.goto('/fish/master/depots');
   await admin.getByRole('button', { name: 'เพิ่มต้นทาง' }).click();
   const d = dialog(admin);
-  await d.getByLabel('รหัส').fill('e2e-dc');
+  await d.getByLabel('รหัส', { exact: true }).fill('e2e-dc');
   await d.getByLabel('ชื่อต้นทาง').fill('คลัง E2E');
   // No point yet: saving is refused with a reason.
   await d.getByRole('button', { name: 'บันทึก' }).click();

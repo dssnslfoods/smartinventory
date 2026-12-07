@@ -50,6 +50,9 @@ const MasterSpeciesPage      = lazy(() => import('@/pages/fish/MasterSpeciesPage
 const MasterProcessingPage   = lazy(() => import('@/pages/fish/MasterProcessingPage'));
 const MasterDepotsPage       = lazy(() => import('@/pages/fish/MasterDepotsPage'));
 const MasterCustomersPage    = lazy(() => import('@/pages/fish/MasterCustomersPage'));
+const MasterWeightClassesPage = lazy(() => import('@/pages/fish/MasterWeightClassesPage'));
+const MasterCutOptionsPage   = lazy(() => import('@/pages/fish/MasterCutOptionsPage'));
+const MasterLabelFormatsPage = lazy(() => import('@/pages/fish/MasterLabelFormatsPage'));
 const FishSettingsPage       = lazy(() => import('@/pages/fish/FishSettingsPage'));
 const FishNotificationsPage  = lazy(() => import('@/pages/fish/FishNotificationsPage'));
 const FishAuditLogPage       = lazy(() => import('@/pages/fish/FishAuditLogPage'));
@@ -302,6 +305,18 @@ function App() {
                               <Route
                                 path="/master/depots"
                                 element={<RequireFishRole roles={['admin']}><MasterDepotsPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/master/weight-classes"
+                                element={<RequireFishRole roles={['admin']}><MasterWeightClassesPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/master/cut-options"
+                                element={<RequireFishRole roles={['admin']}><MasterCutOptionsPage /></RequireFishRole>}
+                              />
+                              <Route
+                                path="/master/labels"
+                                element={<RequireFishRole roles={['admin']}><MasterLabelFormatsPage /></RequireFishRole>}
                               />
                               <Route
                                 path="/master/customers"

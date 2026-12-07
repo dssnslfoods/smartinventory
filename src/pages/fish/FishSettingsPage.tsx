@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Loader2, Save, Info } from 'lucide-react';
+import { Loader2, Save, Info, GitBranch } from 'lucide-react';
 import { useFishSettings, useSaveSetting } from '@/hooks/useFishQuery';
+import { useFishFlowVersion } from '@/hooks/useFishMasterV2';
 import { ALLOCATOR_CANDIDATES } from '@/hooks/useFishAllocations';
 import { errorMessage } from '@/lib/errors';
 import { holdHoursError } from '@/lib/formRules';
@@ -14,6 +15,8 @@ import { th } from '@/i18n/th';
 export function FishSettingsPage() {
   const { data: settings = [], isLoading } = useFishSettings();
   const saveSetting = useSaveSetting();
+  const { data: flow = 'v1' } = useFishFlowVersion();
+  const F = th.fish.flowVersion;
 
   // Both fields are "uncontrolled until touched": null means the user has not
   // edited it, so the server value shows through. This avoids seeding state
@@ -102,6 +105,24 @@ export function FishSettingsPage() {
       )}
 
       <div className="space-y-4">
+
+        {/* ── fish_flow_version (v56, FR2-0.9) — shown only; the switch opens in R8 ── */}
+        <section
+          className="rounded-xl border p-5"
+          style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+        >
+          <h2 className="flex items-center gap-1.5 font-semibold text-sm" style={{ color: 'var(--text)' }}>
+            <GitBranch size={15} />{F.title}
+          </h2>
+          <p className="text-xs mt-1 mb-3 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{F.intro}</p>
+          <p className="text-sm" style={{ color: 'var(--text)' }} data-testid="flow-version">
+            {F.current} <span className="font-semibold">{flow === 'v2' ? F.v2 : F.v1}</span>
+          </p>
+          <p className="flex items-start gap-1.5 text-xs mt-3" style={{ color: 'var(--text-muted)' }}>
+            <Info size={13} className="shrink-0 mt-0.5" />
+            {F.pending}
+          </p>
+        </section>
 
         {/* ── allocation_hold_hours (A-03) ── */}
         <section

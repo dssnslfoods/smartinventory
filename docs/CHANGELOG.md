@@ -1,5 +1,30 @@
 # Changelog
 
+## SmartFishFlow v2 R1: master data และค่าตั้ง flow — 2026-12-07
+
+`supabase/migration_v56.sql` (เจ้าของรันเองใน Supabase SQL Editor) ไม่เปลี่ยน
+พฤติกรรมของ flow เดิม: ตารางใหม่ทั้งหมด เพิ่มคอลัมน์ nullable 2 คอลัมน์
+(`customers.sap_code`, `fish_depots.origin_code`) และไม่แก้ฟังก์ชันเดิม
+
+- **กลุ่มน้ำหนัก** (`fish_weight_classes`, `/fish/master/weight-classes`): ช่วง
+  น้ำหนักต่อตัวต่อชนิดปลา นับรวมค่าต่ำสุด ไม่รวมค่าสูงสุด ช่วงที่เปิดใช้ของชนิด
+  เดียวกันห้ามซ้อนกัน (`E_QTY_INVALID`)
+- **ลูกค้า**: รหัส SAP ไม่ซ้ำในบริษัท, **นำเข้า Excel** (admin) แสดงตัวอย่างและ
+  แถวที่ผิดก่อนยืนยัน บันทึกทั้งไฟล์หรือไม่บันทึกเลย (`fn2_import_customers`,
+  `E_IMPORT_INVALID`), ที่อยู่ในไฟล์เป็นสถานที่ส่งหลัก; **สถานที่ส่ง**
+  (`fish_customer_sites`) sales และ admin เพิ่ม/แก้ได้; ค้นหาแบบ text clue
+  `fn2_search_customers` (ใช้ใน R4)
+- **สเปกการแล่และบรรจุ** (`fish_cut_options`, `/fish/master/cut-options`): Tier 1–3
+  และบรรจุ ส่วนปรับราคา บาท/กก. ว่างได้ทุกตัวเลือก พร้อมค่าตัวอย่างของเจ้าของ
+- **รหัสต้นทาง** บนหน้าต้นทางจัดส่ง และ **ขนาดสติกเกอร์** (`fish_label_formats`,
+  `/fish/master/labels`) ค่าเริ่มต้น 100 × 75 มม.
+- **ค่าตั้ง `fish_flow_version`**: ทุกบริษัทเริ่ม `v1`; หน้าตั้งค่าระบบแสดงค่า
+  ปัจจุบัน ปุ่มสลับเปิดใน R8 พร้อมการตรวจงานค้าง (`fn_set_fish_flow_version` มีแล้ว)
+- รหัส error ใหม่ `E_FLOW_VERSION`, `E_NOT_WEIGHED`, `E_INVALID_DATE`,
+  `E_DUPLICATE`, `E_IMPORT_INVALID` พร้อมข้อความไทยและวิธีแก้ในคู่มือ
+- ทดสอบ: `supabase/tests/fish/p16_v2_masters.sql`, Vitest
+  `fishCustomerImport.test.ts`, e2e `fish-v2-masters.spec.ts`
+
 ## SmartFishFlow v2: SRS, DFD และแผน (R0) — 2026-12-07
 
 เอกสารอย่างเดียว ไม่มี migration ไม่มีโค้ด

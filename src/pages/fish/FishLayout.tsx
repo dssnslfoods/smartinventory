@@ -14,6 +14,9 @@ import {
   Dot,
   Scissors,
   Warehouse,
+  Scale,
+  Layers,
+  Tag,
 } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useFishNotifications, useFishRole } from '@/hooks/useFishQuery';
@@ -44,6 +47,10 @@ const masterNav: FishNavItem[] = [
   { path: '/fish/master/customers', label: th.fish.customers, icon: Users,    viewers: ['sales', 'admin'] },
   { path: '/fish/master/processing', label: th.fish.processingMethods, icon: Scissors, viewers: ['admin'] },
   { path: '/fish/master/depots',    label: th.fish.depots,    icon: Warehouse, viewers: ['admin'] },
+  // v56 (flow v2, R1) — master data the v2 flow reads; harmless under v1.
+  { path: '/fish/master/weight-classes', label: th.fish.weightClasses, icon: Scale,  viewers: ['admin'] },
+  { path: '/fish/master/cut-options',    label: th.fish.cutOptions,    icon: Layers, viewers: ['admin'] },
+  { path: '/fish/master/labels',         label: th.fish.labelFormats,  icon: Tag,    viewers: ['admin'] },
   { path: '/fish/settings',         label: th.fish.settings,  icon: Settings, viewers: ['admin'] },
   { path: '/fish/audit',            label: 'Audit Log',       icon: Shield,   viewers: ['admin'] },
 ];

@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
-import { Plus, Pencil, Search, Loader2, Users, X, MapPin } from 'lucide-react';
-import { useFishCustomers, useSaveCustomer, type FishCustomer } from '@/hooks/useFishQuery';
+import { Plus, Pencil, Search, Loader2, Users, X, MapPin, FileSpreadsheet, MapPinned } from 'lucide-react';
+import { useFishCustomers, useFishRole, useSaveCustomer, type FishCustomer } from '@/hooks/useFishQuery';
+import { CustomerImportModal } from '@/components/fish/CustomerImportModal';
+import { CustomerSitesModal } from '@/components/fish/CustomerSitesModal';
 import { errorMessage } from '@/lib/errors';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
@@ -10,6 +12,8 @@ import type { LatLng } from '@/lib/geo';
 type Draft = {
   id?:          string;
   code:         string;
+  /** v56 — SAP customer code, blank for none. */
+  sap_code:     string;
   name:         string;
   address:      string;
   contact_name: string;
@@ -19,21 +23,28 @@ type Draft = {
   is_active:    boolean;
 };
 
-const EMPTY: Draft = { code: '', name: '', address: '', contact_name: '', phone: '', point: null, is_active: true };
+const C2 = th.fish.customerV2;
+
+const EMPTY: Draft = { code: '', sap_code: '', name: '', address: '', contact_name: '', phone: '', point: null, is_active: true };
 
 export function MasterCustomersPage() {
   const { data: rows = [], isLoading } = useFishCustomers();
   const save = useSaveCustomer();
+  const isAdmin = useFishRole() === 'admin';
 
   const [search, setSearch] = useState('');
   const [draft, setDraft]   = useState<Draft | null>(null);
   const [error, setError]   = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [sitesOf, setSitesOf]     = useState<FishCustomer | null>(null);
+  const [notice, setNotice]       = useState<string | null>(null);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return rows;
     return rows.filter(r =>
       r.code.toLowerCase().includes(q) ||
+      (r.sap_code ?? '').toLowerCase().includes(q) ||
       r.name.toLowerCase().includes(q) ||
       (r.phone ?? '').includes(q)
     );
@@ -43,8 +54,13 @@ export function MasterCustomersPage() {
     if (!draft) return;
     const code = draft.code.trim().toUpperCase();
     const name = draft.name.trim();
+    const sap_code = draft.sap_code.trim();
     if (!code || !name) {
       setError('กรอกรหัสและชื่อลูกค้าให้ครบ');
+      return;
+    }
+    if (sap_code.length > 50) {
+      setError(C2.sapInvalid);
       return;
     }
     if (draft.point === undefined) {
@@ -63,16 +79,20 @@ export function MasterCustomersPage() {
         address:      draft.address.trim()      || null,
         contact_name: draft.contact_name.trim() || null,
         phone:        draft.phone.trim()        || null,
+        sap_code:     sap_code                  || null,
       });
       setDraft(null);
     } catch (e) {
-      setError((e as { code?: string })?.code === '23505' ? th.common.duplicateCode : errorMessage(e));
+      const dup = (e as { code?: string; message?: string });
+      setError(dup?.code === '23505'
+        ? (String(dup.message ?? '').includes('sap_code') ? C2.sapDuplicate : th.common.duplicateCode)
+        : errorMessage(e));
     }
   };
 
   const field = (
     label: string,
-    key: 'code' | 'name' | 'address' | 'contact_name' | 'phone',
+    key: 'code' | 'sap_code' | 'name' | 'address' | 'contact_name' | 'phone',
     placeholder?: string,
     mono = false,
   ) => (
@@ -101,15 +121,33 @@ export function MasterCustomersPage() {
             ลูกค้าที่ใช้อ้างอิงในความต้องการปลา ใบสั่งขาย และใบจัดส่ง
           </p>
         </div>
-        <button
-          onClick={() => { setDraft({ ...EMPTY }); setError(null); }}
-          className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90"
-          style={{ backgroundColor: '#0891b2' }}
-        >
-          <Plus size={16} />
-          เพิ่มลูกค้า
-        </button>
+        <div className="shrink-0 flex items-center gap-2">
+          {isAdmin && (
+            <button
+              onClick={() => { setImporting(true); setNotice(null); }}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm border transition-colors hover:bg-[var(--bg-alt)]"
+              style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+            >
+              <FileSpreadsheet size={16} />
+              {C2.importBtn}
+            </button>
+          )}
+          <button
+            onClick={() => { setDraft({ ...EMPTY }); setError(null); }}
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90"
+            style={{ backgroundColor: '#0891b2' }}
+          >
+            <Plus size={16} />
+            เพิ่มลูกค้า
+          </button>
+        </div>
       </div>
+
+      {notice && (
+        <div className="mb-4 px-4 py-2.5 rounded-lg text-sm bg-emerald-50 text-emerald-800 [.dark_&]:bg-emerald-900/30 [.dark_&]:text-emerald-200" role="status">
+          {notice}
+        </div>
+      )}
 
       {/* ── Search ── */}
       <div className="relative mb-4 max-w-sm">
@@ -117,7 +155,7 @@ export function MasterCustomersPage() {
         <input
           value={search}
           onChange={e => setSearch(e.target.value)}
-          placeholder={`${th.common.search} รหัส ชื่อ หรือเบอร์โทร`}
+          placeholder={`${th.common.search} รหัส รหัส SAP ชื่อ หรือเบอร์โทร`}
           className="w-full pl-9 pr-3 py-2 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-cyan-500/30"
           style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--text)' }}
         />
@@ -141,10 +179,10 @@ export function MasterCustomersPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                  {['รหัส', 'ชื่อลูกค้า', 'ผู้ติดต่อ', 'เบอร์โทร', 'สถานะ', ''].map((h, i) => (
+                  {['รหัส', C2.sapCode, 'ชื่อลูกค้า', 'ผู้ติดต่อ', 'เบอร์โทร', 'สถานะ', ''].map((h, i) => (
                     <th
                       key={i}
-                      className={cn('px-4 py-2.5 text-xs font-semibold uppercase tracking-wider whitespace-nowrap', i === 5 ? 'text-right' : 'text-left')}
+                      className={cn('px-4 py-2.5 text-xs font-semibold uppercase tracking-wider whitespace-nowrap', i === 6 ? 'text-right' : 'text-left')}
                       style={{ color: 'var(--text-muted)' }}
                     >
                       {h}
@@ -156,6 +194,7 @@ export function MasterCustomersPage() {
                 {filtered.map((r: FishCustomer) => (
                   <tr key={r.id} className="hover:bg-[var(--bg-alt)] transition-colors">
                     <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{r.code}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: r.sap_code ? 'var(--text)' : 'var(--text-muted)' }}>{r.sap_code ?? '—'}</td>
                     <td className="px-4 py-2.5" style={{ color: 'var(--text)' }}>
                       {r.name}
                       {r.lat !== null && (
@@ -181,11 +220,20 @@ export function MasterCustomersPage() {
                         {r.is_active ? 'ใช้งาน' : 'ปิดใช้งาน'}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-right">
+                    <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                      <button
+                        onClick={() => setSitesOf(r)}
+                        className="p-1.5 rounded-md transition-colors hover:bg-[var(--bg-alt)]"
+                        style={{ color: 'var(--text-muted)' }}
+                        title={C2.sitesBtn}
+                        aria-label={`${C2.sitesBtn} ${r.name}`}
+                      >
+                        <MapPinned size={14} />
+                      </button>
                       <button
                         onClick={() => {
                           setDraft({
-                            id: r.id, code: r.code, name: r.name,
+                            id: r.id, code: r.code, sap_code: r.sap_code ?? '', name: r.name,
                             address: r.address ?? '', contact_name: r.contact_name ?? '',
                             phone: r.phone ?? '', is_active: r.is_active,
                             point: r.lat !== null && r.lng !== null ? { lat: r.lat, lng: r.lng } : null,
@@ -195,6 +243,7 @@ export function MasterCustomersPage() {
                         className="p-1.5 rounded-md transition-colors hover:bg-[var(--bg-alt)]"
                         style={{ color: 'var(--text-muted)' }}
                         title="แก้ไข"
+                        aria-label={`แก้ไข ${r.name}`}
                       >
                         <Pencil size={14} />
                       </button>
@@ -206,6 +255,15 @@ export function MasterCustomersPage() {
           </div>
         )}
       </div>
+
+      {importing && (
+        <CustomerImportModal
+          customers={rows}
+          onClose={() => setImporting(false)}
+          onDone={msg => { setImporting(false); setNotice(msg); }}
+        />
+      )}
+      {sitesOf && <CustomerSitesModal customer={sitesOf} onClose={() => setSitesOf(null)} />}
 
       {/* ── Editor ── */}
       {draft && (
@@ -225,6 +283,8 @@ export function MasterCustomersPage() {
 
             <div className="px-5 py-4 space-y-3.5">
               {field('รหัสลูกค้า', 'code', 'เช่น C001', true)}
+              {field(C2.sapCode, 'sap_code', 'เช่น 100001', true)}
+              <p className="text-[11px] -mt-2" style={{ color: 'var(--text-muted)' }}>{C2.sapHint}</p>
               {field('ชื่อลูกค้า', 'name', 'เช่น ร้านอาหารทะเลสด')}
               {field('ที่อยู่จัดส่ง', 'address')}
               <div>
