@@ -3,10 +3,12 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/lib/supabase';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { useIsAllocator } from '@/hooks/useFishAllocations';
+import { useFishFlowVersion } from '@/hooks/useFishMasterV2';
 import {
   FISH_STAGES,
   FISH_OVERSIGHT_ROLES,
   canSeeStage,
+  stageForFlow,
   type FishStage,
   type FishStagePending,
 } from '@/config/fishWorkflow';
@@ -63,14 +65,16 @@ async function countQueue(q: FishStagePending): Promise<number> {
 export function useFishWorkflow() {
   const role = useFishRole();
   const isAllocator = useIsAllocator();
+  // Until the flow is known the chain is drawn as v1, the fallback everywhere.
+  const flow = useFishFlowVersion().data ?? 'v1';
 
   const visible = useMemo(
-    () => FISH_STAGES.filter(s => canSeeStage(s, role)),
-    [role],
+    () => FISH_STAGES.map(s => stageForFlow(s, flow)).filter(s => canSeeStage(s, role)),
+    [role, flow],
   );
 
   const query = useQuery({
-    queryKey: ['fish', 'workflow', 'queues', role],
+    queryKey: ['fish', 'workflow', 'queues', role, flow],
     enabled: !!role,
     staleTime: 30_000,
     refetchInterval: 60_000,

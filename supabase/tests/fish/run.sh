@@ -130,6 +130,7 @@ P -f "$HERE/p15_road_routing.sql" >/dev/null
 P -f "$HERE/p16_v2_masters.sql" >/dev/null
 P -f "$HERE/p17_v2_lots.sql" >/dev/null
 P -f "$HERE/p18_v2_pricing.sql" >/dev/null
+P -f "$HERE/p19_v2_bookings.sql" >/dev/null
 
 # Lock order (v34), on a third copy: one order with output recorded, then a
 # further issue and a close at once. A separate session holds the allocation so
@@ -239,6 +240,51 @@ if grep -qi "deadlock\|ERROR" "$WORK/b1.txt" "$WORK/b2.txt"; then K_OK=false; el
 P -c "SELECT t_ok('CONCURRENCY two bookings of the same lots: no deadlock, no error', $K_OK)" >/dev/null
 K_OUT=$(R -c "SELECT string_agg(qty_kg::TEXT, ',' ORDER BY qty_kg) || ' / ' || sum(qty_kg) FROM allocations WHERE lot_id = '$K1'")
 P -c "SELECT t_ok('CONCURRENCY the lot is booked exactly once over: 40 + 60', '$K_OUT' = '40.000,60.000 / 100.000', '$K_OUT')" >/dev/null
+
+# v59: two sales users book pieces of the same two groups in opposite order
+# while a third session holds the first group for 2 s. Groups lock in id
+# order, so neither deadlocks; 6 + 6 of 10 pieces cannot both fit, so exactly
+# one is refused with E_INSUFFICIENT_STOCK and 6 pieces are held.
+for m in v55 v56 v57 v58 v59; do
+  PGOPTIONS='-c client_min_messages=warning' R -f "$ROOT/supabase/migration_$m.sql" >/dev/null
+done
+R >/dev/null <<SQL
+SET ROLE authenticated;
+SELECT t_as('admin');
+SELECT fn_set_fish_flow_version('v2');
+INSERT INTO fish_weight_classes (company_id, species_id, name, min_kg, max_kg) VALUES
+  ('00000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'race-a', 0, 1),
+  ('00000000-0000-0000-0000-000000000001', '20000000-0000-0000-0000-000000000001', 'race-b', 1, 2);
+RESET ROLE;
+UPDATE customers SET sap_code = 'R-SAP' WHERE code = 'R1';
+INSERT INTO fish_customer_sites (company_id, customer_id, name)
+  SELECT company_id, id, 'race-site' FROM customers WHERE code = 'R1';
+SET ROLE authenticated;
+SELECT t_as('purchase');
+CREATE TEMP TABLE v AS SELECT * FROM fn2_create_lot(current_date, '20000000-0000-0000-0000-000000000001', 'v2-race', 20, 30, 100, 0, NULL,
+  (SELECT jsonb_agg(jsonb_build_object('weight_class_id', id, 'pcs', 10, 'kg', 15)) FROM fish_weight_classes WHERE name LIKE 'race-_'));
+SELECT fn2_receive_lot((SELECT id FROM v),
+  (SELECT jsonb_agg(jsonb_build_object('lot_group_id', id, 'pcs', 10, 'kg', 15)) FROM fish_lot_groups WHERE lot_id = (SELECT id FROM v)));
+SELECT t_as('executive');
+SELECT fn2_set_group_price(g.id, 100, NULL) FROM fish_lot_groups g WHERE g.lot_id = (SELECT id FROM v);
+SQL
+VA=$(R -c "SELECT g.id FROM fish_lot_groups g JOIN fish_weight_classes w ON w.id = g.weight_class_id WHERE w.name = 'race-a'")
+VB=$(R -c "SELECT g.id FROM fish_lot_groups g JOIN fish_weight_classes w ON w.id = g.weight_class_id WHERE w.name = 'race-b'")
+VSITE=$(R -c "SELECT id FROM fish_customer_sites WHERE name = 'race-site'")
+VDATE=$(R -c "SELECT current_date + 1")
+vline() { echo "{\"lot_group_id\":\"$1\",\"pcs\":$2,\"schedules\":[{\"delivery_date\":\"$VDATE\",\"site_id\":\"$VSITE\",\"pcs\":$2}]}"; }
+R -c "BEGIN; SELECT 1 FROM fish_lot_groups WHERE id = '$VA' FOR UPDATE; SELECT pg_sleep(2); COMMIT;" >/dev/null &
+sleep 0.5
+R -c "SET ROLE authenticated" -c "SELECT t_as('sales')" \
+  -c "SELECT fn2_book('$RCUST', '[$(vline "$VA" 6),$(vline "$VB" 1)]')" >"$WORK/v1.txt" 2>&1 &
+R -c "SET ROLE authenticated" -c "SELECT t_as('sales2')" \
+  -c "SELECT fn2_book('$RCUST', '[$(vline "$VB" 1),$(vline "$VA" 6)]')" >"$WORK/v2.txt" 2>&1 &
+wait || true
+if grep -qi deadlock "$WORK/v1.txt" "$WORK/v2.txt"; then V_OK=false; else V_OK=true; fi
+V_REF=$(cat "$WORK/v1.txt" "$WORK/v2.txt" | grep -c E_INSUFFICIENT_STOCK || true)
+P -c "SELECT t_ok('CONCURRENCY v2 bookings of the same groups do not deadlock', $V_OK)" >/dev/null
+V_OUT=$(R -c "SELECT sum(pcs - released_pcs) FROM fish_booking_lines WHERE lot_group_id = '$VA'")
+P -c "SELECT t_ok('CONCURRENCY v2 one booking refused, 6 pieces held', '$V_REF' = '1' AND '$V_OUT' = '6', '$V_REF / $V_OUT')" >/dev/null
 
 # v54: the Bangkok demo seed (scripts/demo-bkk-routes.sql) runs through the
 # real RPCs on a copy of its own, and routing then visits the stops nearest

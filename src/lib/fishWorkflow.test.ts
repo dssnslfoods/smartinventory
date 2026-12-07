@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import appSource from '../App.tsx?raw';
-import { FISH_STAGES, FISH_OVERSIGHT_ROLES, canSeeItem, stagesOfRole } from '@/config/fishWorkflow';
+import { FISH_STAGES, FISH_OVERSIGHT_ROLES, canSeeItem, stagesOfRole, stageForFlow } from '@/config/fishWorkflow';
 import { ALLOCATOR_CANDIDATES } from '@/hooks/useFishAllocations';
 import { FISH_ROLES, type FishRole } from '@/types/modules';
 
@@ -117,5 +117,42 @@ describe('fish workflow map', () => {
     for (const role of ALLOCATOR_CANDIDATES) {
       expect(q.readers ?? []).toContain(role);
     }
+  });
+
+  describe('per flow version (v59)', () => {
+    const demand = FISH_STAGES.find(s => s.key === 'demand')!;
+
+    it('v1 keeps demands and allocations and hides bookings', () => {
+      const v1 = stageForFlow(demand, 'v1');
+      expect(v1.items.map(i => i.path)).toEqual(['/fish/demands', '/fish/allocations']);
+      expect(v1.pending).toHaveLength(2);
+      expect(v1.label).toBe(demand.label);
+    });
+
+    it('v2 shows bookings only, with no allocation queue and its own label', () => {
+      const v2 = stageForFlow(demand, 'v2');
+      expect(v2.items.map(i => i.path)).toEqual(['/fish/bookings']);
+      expect(v2.pending).toHaveLength(0);
+      expect(v2.label).toBe(demand.v2!.label);
+    });
+
+    it('every step keeps at least one page under each flow', () => {
+      for (const flow of ['v1', 'v2'] as const) {
+        for (const stage of FISH_STAGES) {
+          expect(stageForFlow(stage, flow).items.length, `${stage.key} empty under ${flow}`).toBeGreaterThan(0);
+        }
+      }
+    });
+
+    it('under each flow a role sees a step only when a page of it is open to them', () => {
+      for (const flow of ['v1', 'v2'] as const) {
+        for (const stage of FISH_STAGES.map(s => stageForFlow(s, flow))) {
+          const fromItems = new Set(stage.items.flatMap(i => [...i.viewers]));
+          for (const role of stage.viewers) {
+            expect(fromItems.has(role), `${role} sees ${stage.key} under ${flow} with no page`).toBe(true);
+          }
+        }
+      }
+    });
   });
 });

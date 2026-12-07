@@ -4,6 +4,7 @@ import { Loader2, Tag, Search, Send, Check, X as XIcon, Gavel, History } from 'l
 import { useFishRole } from '@/hooks/useFishQuery';
 import { usePoolGroupBalance, type PoolGroupBalance } from '@/hooks/useFishLotsV2';
 import { usePriceBroadcast } from '@/hooks/useFishPricing';
+import { useBookingLines } from '@/hooks/useFishBookingsV2';
 import { useUserDirectory } from '@/hooks/useFishAllocations';
 import {
   usePriceRounds, useV2LotCosts, useRequestPriceV2, useDecidePriceV2, useSetGroupPrice,
@@ -101,6 +102,13 @@ export function FishPricingV2Page() {
 
   const byGroup = useMemo(() => roundsByGroup(rounds), [rounds]);
   const names = useMemo(() => new Map(users.map(u => [u.id, u.full_name ?? '–'])), [users]);
+  // FR2-2.1: pieces still booked at each round's price (released ones excluded).
+  const { data: bookingLines = [] } = useBookingLines();
+  const booked = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const l of bookingLines) m.set(l.price_round_id, (m.get(l.price_round_id) ?? 0) + l.open_pcs);
+    return m;
+  }, [bookingLines]);
   const poolById = useMemo(() => new Map(pool.map(g => [g.lot_group_id, g])), [pool]);
   const costOf = (lotId: string | null) => (lotId ? costs?.get(lotId) ?? null : null);
 
@@ -283,7 +291,7 @@ export function FishPricingV2Page() {
           )
         ) : history.length === 0 ? <Empty text={P.emptyHistory} /> : (
           <>
-            <RoundTable rows={history.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)} names={names} withGroup />
+            <RoundTable rows={history.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)} names={names} booked={booked} withGroup />
             <Pager page={current} pages={pages} total={history.length} onPage={setPage} />
           </>
         )}
@@ -298,7 +306,7 @@ export function FishPricingV2Page() {
         <Modal title={`${P2.historyTitle} · ${dialog.label}`} onClose={() => setDialog(null)} width="max-w-5xl">
           {(byGroup.get(dialog.groupId)?.rounds.length ?? 0) === 0
             ? <p className="text-sm py-4" style={{ color: 'var(--text-muted)' }}>{P.emptyHistory}</p>
-            : <RoundTable rows={byGroup.get(dialog.groupId)!.rounds} names={names} />}
+            : <RoundTable rows={byGroup.get(dialog.groupId)!.rounds} names={names} booked={booked} />}
         </Modal>
       )}
     </div>
@@ -306,7 +314,9 @@ export function FishPricingV2Page() {
 }
 
 /** FR2-2.5 — rounds with where each price came from, who asked and who decided. */
-function RoundTable({ rows, names, withGroup }: { rows: PriceRoundRow[]; names: Map<string, string>; withGroup?: boolean }) {
+function RoundTable({ rows, names, booked, withGroup }: {
+  rows: PriceRoundRow[]; names: Map<string, string>; booked: Map<string, number>; withGroup?: boolean;
+}) {
   const who = (id: string | null) => (id ? names.get(id) ?? '–' : '–');
   return (
     <div className="overflow-x-auto">
@@ -315,7 +325,7 @@ function RoundTable({ rows, names, withGroup }: { rows: PriceRoundRow[]; names: 
           <Th>{P.requestedAt}</Th>
           {withGroup && <><Th>{P.lot}</Th><Th>{P2.weightClass}</Th></>}
           <Th>{P2.round}</Th><Th>{P.source}</Th><Th right>{P.costSnapshot}</Th><Th right>{P2.proposed}</Th>
-          <Th right>{P.price}</Th><Th>{P.status}</Th><Th>{P2.requestedBy}</Th><Th>{P2.decidedBy}</Th><Th>{P.note}</Th>
+          <Th right>{P.price}</Th><Th right>{P2.bookedPcs}</Th><Th>{P.status}</Th><Th>{P2.requestedBy}</Th><Th>{P2.decidedBy}</Th><Th>{P.note}</Th>
         </tr></thead>
         <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
           {rows.map(r => (
@@ -327,6 +337,7 @@ function RoundTable({ rows, names, withGroup }: { rows: PriceRoundRow[]; names: 
               <Td right>{fmtBaht(r.cost_per_kg_snapshot)}</Td>
               <Td right>{fmtBaht(r.requested_price_per_kg)}</Td>
               <Td right><span className="font-medium">{fmtBaht(r.approved_price_per_kg)}</span></Td>
+              <Td right>{r.round_no === null ? '–' : (booked.get(r.id) ?? 0).toLocaleString('th-TH')}</Td>
               <Td>
                 <PriceStatusBadge status={r.status} />
                 {r.decided_at && <span className="block text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>{fmtDateTime(r.decided_at)}</span>}

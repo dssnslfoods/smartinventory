@@ -17,6 +17,7 @@ import {
   Store,
   ClipboardList,
   Handshake,
+  CalendarCheck,
   ShoppingCart,
   Factory,
   Truck,
@@ -24,6 +25,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { FishRole } from '@/types/modules';
+import type { FishFlowVersion } from '@/hooks/useFishMasterV2';
 import { th } from '@/i18n/th';
 
 export type FishStageKey =
@@ -36,6 +38,8 @@ export interface FishNavItem {
   viewers: readonly FishRole[];
   /** marks a page that is a sub-tool of the step, not a milestone of its own */
   minor?:  boolean;
+  /** shown only under this flow version (app_settings.fish_flow_version) */
+  flow?:   FishFlowVersion;
 }
 
 /** What "work waiting in this step" means — counted by useFishWorkflow. */
@@ -71,6 +75,8 @@ export interface FishStagePending {
    * setting keeps the count, as a reader, but is not told to clear it.
    */
   allocatorGated?: boolean;
+  /** counted only under this flow version */
+  flow?: FishFlowVersion;
 }
 
 export interface FishStage {
@@ -85,6 +91,8 @@ export interface FishStage {
   viewers: readonly FishRole[];
   items:   readonly FishNavItem[];
   pending: readonly FishStagePending[];
+  /** label and summary under flow v2, when the step works differently there */
+  v2?:     { label: string; summary: string };
 }
 
 const t = th.fish;
@@ -143,21 +151,24 @@ export const FISH_STAGES: readonly FishStage[] = [
     icon:    ClipboardList,
     actors:  ['sales', 'ho_sales', 'purchase'],
     viewers: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'],
+    // Flow v2 drops the allocation step: sales book pieces straight away.
+    v2: { label: t.workflow.demand.labelV2, summary: t.workflow.demand.summaryV2 },
     items: [
-      { path: '/fish/demands',     label: t.demands.title,     icon: ClipboardList, viewers: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'] },
-      { path: '/fish/allocations', label: t.allocations.title, icon: Handshake,     viewers: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'] },
+      { path: '/fish/demands',     label: t.demands.title,     icon: ClipboardList, viewers: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'], flow: 'v1' },
+      { path: '/fish/allocations', label: t.allocations.title, icon: Handshake,     viewers: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'], flow: 'v1' },
+      { path: '/fish/bookings',    label: t.bookings.title,    icon: CalendarCheck, viewers: ['sales', 'ho_sales', 'purchase', 'executive', 'admin'], flow: 'v2' },
     ],
     pending: [
       {
         from: 'fish_demands', column: 'status', values: ['OPEN'],
         label: t.workflow.demand.queue, link: '/fish/demands',
         actors: ['ho_sales', 'purchase', 'admin'], readers: ['sales', 'ho_sales', 'purchase'],
-        allocatorGated: true,
+        allocatorGated: true, flow: 'v1',
       },
       {
         from: 'v_allocations', column: 'status', values: ['ALLOCATED'], notFlag: 'is_expired',
         label: t.workflow.demand.queueConfirm, link: '/fish/allocations',
-        actors: ['sales', 'admin'], readers: ['purchase'],
+        actors: ['sales', 'admin'], readers: ['purchase'], flow: 'v1',
       },
     ],
   },
@@ -238,6 +249,21 @@ export function canSeeStage(stage: FishStage, role: FishRole | null): boolean {
 
 export function canSeeItem(item: FishNavItem, role: FishRole | null): boolean {
   return !!role && item.viewers.includes(role);
+}
+
+/**
+ * The step as it works under one flow version: pages and queues of the other
+ * flow left out, and the v2 label when it has one. A step left with no page
+ * is still returned; the menu skips a step with nothing the role may open.
+ */
+export function stageForFlow(stage: FishStage, flow: FishFlowVersion): FishStage {
+  const keep = (x: { flow?: FishFlowVersion }) => !x.flow || x.flow === flow;
+  return {
+    ...stage,
+    ...(flow === 'v2' && stage.v2 ? stage.v2 : {}),
+    items:   stage.items.filter(keep),
+    pending: stage.pending.filter(keep),
+  };
 }
 
 /** The steps this role works in — empty for a role that only watches. */
