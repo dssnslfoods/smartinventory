@@ -127,6 +127,13 @@ export const FISH_STAGES: readonly FishStage[] = [
         label: t.workflow.pricing.queue, link: '/fish/pricing',
         actors: ['ho_sales', 'admin'], readers: ['purchase'],
       },
+      {
+        // Flow v2 (v58): rounds per weight-class group. Only one of the two
+        // queues has rows in a company, so they never count the same request.
+        from: 'fish_price_rounds', column: 'status', values: ['PENDING'],
+        label: t.workflow.pricing.queueV2, link: '/fish/pricing',
+        actors: ['ho_sales', 'admin'], readers: ['purchase'],
+      },
     ],
   },
   {

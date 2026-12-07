@@ -47,3 +47,12 @@ INSERT INTO app_settings (company_id, key, value)
 INSERT INTO fish_weight_classes (company_id, species_id, name, min_kg, max_kg, sort_order) VALUES
   ('00000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', 'ทูน่า 1–3 กก.', 1, 3, 10),
   ('00000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', 'ทูน่า 3–6 กก.', 3, 6, 20);
+-- v58 (flow v2, R3): ho_sales and sales of the OTHER company, so a v2 price
+-- can be requested, approved and seen by sales in that company.
+INSERT INTO auth.users (id) VALUES ('10000000-0000-0000-0000-000000000031'), ('10000000-0000-0000-0000-000000000032');
+INSERT INTO user_profiles (id, company_id, role, is_active, full_name, email) VALUES
+  ('10000000-0000-0000-0000-000000000031', '00000000-0000-0000-0000-000000000002', 'staff', true, 'hosales2', 'hosales2@e2e.test'),
+  ('10000000-0000-0000-0000-000000000032', '00000000-0000-0000-0000-000000000002', 'staff', true, 'salesv2',  'salesv2@e2e.test');
+INSERT INTO user_module_roles (company_id, user_id, module_key, module_role) VALUES
+  ('00000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000031', 'fish_mrp', 'ho_sales'),
+  ('00000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000032', 'fish_mrp', 'sales');

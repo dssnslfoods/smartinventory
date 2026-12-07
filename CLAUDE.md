@@ -127,7 +127,8 @@ agreed with the project owner; everything else follows the SRS exactly.
 | R0 | Flow v2: SRS v2, DFD v2.1, plan | done (docs only) |
 | R1 | Flow v2 master data: weight classes, SAP codes + Excel import, customer sites, cut options, origin code, label sizes, `fish_flow_version` | done (`migration_v56.sql`) |
 | R2 | Flow v2 module 1.0: lots in pieces split by weight class (`fish_lot_groups`), receipt per group, pool in pieces/kg per group (`v2_pool_balance`); `/fish/lots*` and `/fish/pool` switch on `fish_flow_version` | done (`migration_v57.sql`) |
-| R3–R8 | Flow v2 phases, see `docs/PLAN_Fish_MRP_v2.md` | not started |
+| R3 | Flow v2 module 2.0: price rounds per group in `fish_price_rounds` (not v1's `price_requests`, SRS v2 appendix B #14), request → approve every round, new round supersedes, `v2_sellable_groups` for sales; `/fish/pricing` and `/fish/sellable` switch on `fish_flow_version` | done (`migration_v58.sql`) |
+| R4–R8 | Flow v2 phases, see `docs/PLAN_Fish_MRP_v2.md` | not started |
 
 Locked sidebar entries in `src/pages/fish/FishLayout.tsx` are tagged with the
 phase that unlocks them. Unlock an entry in the same PR as its phase.
@@ -201,7 +202,7 @@ defaults must match `DEFAULT_ROLE_PERMISSIONS` (a Vitest checks).
 Never re-run v9 or v25 after it. A new `SECURITY DEFINER` function that writes
 `user_profiles` bypasses both, so it must check its caller itself.
 Applied on the `inventory` project (`abhrghwszegwgkparkgb`): through v57.
-Never re-run v10, v15, v17 or v24 after v37. Re-run v39 after any re-run of v37. Never re-run v3, v5 or v16 after v40. Re-run v38 after any re-run of v12, v13, v33, v35 or v36. Re-run v45 after any re-run of v30, v31 or v34. Re-run v47 after any re-run of v46. Re-run v48 after any re-run of v29, v45, v46 or v47. Re-run v49 after any re-run of v29, v46, v47 or v48. Re-run v53 after any re-run of v52. Re-run v50 after any re-run of v28. v51 seeds the processing methods of the companies that have Fish MRP when it runs; a company granted Fish MRP later starts with an empty list (admin adds, or re-run v51).
+Never re-run v10, v15, v17 or v24 after v37. Re-run v39 after any re-run of v37. Never re-run v3, v5 or v16 after v40. Re-run v38 after any re-run of v12, v13, v33, v35 or v36. Re-run v45 after any re-run of v30, v31 or v34. Re-run v47 after any re-run of v46. Re-run v48 after any re-run of v29, v45, v46 or v47. Re-run v49 after any re-run of v29, v46, v47 or v48. Re-run v53 after any re-run of v52. Re-run v50 after any re-run of v28. Re-run v58 after any re-run of v57. v51 seeds the processing methods of the companies that have Fish MRP when it runs; a company granted Fish MRP later starts with an empty list (admin adds, or re-run v51).
 Never re-run v8 or v20 after v43 (they restore the old `fn_auto_expire_date`), nor v15, v37 or v39 after v44 (their `clear_all_data` needs the old `system_config` key). If one is re-run anyway, re-run v43 or v44 after it. `system_config` is keyed by `(company_id, key)` since v44: every upsert on it uses that conflict target.
 `supabase/tests/fish/run.sh` builds that throwaway cluster and runs the
 Fish MRP database tests; extend it in each phase. `npm test` runs Vitest;

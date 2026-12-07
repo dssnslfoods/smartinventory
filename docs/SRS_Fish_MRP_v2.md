@@ -123,7 +123,7 @@ Role ตาม v1 1.4: `purchase`, `ho_sales`, `sales`, `production`, `logistics
   - ห้ามเก็บยอดคงเหลือเป็นคอลัมน์ ห้าม `on_hand_pcs` ติดลบ
 - **BR2-02 ต้นทุน/กก.** ของ Lot = `total_cost ÷ Σ received_kg ของทุกกลุ่ม` (เหมือน v1 BR-13 แต่รวมทุกกลุ่ม) ทุกกลุ่มใน Lot ใช้ต้นทุน/กก. เดียวกัน
 - **BR2-03 ราคารอบ** คำขอราคาเป็นต่อกลุ่มใน Lot, เปิด `PENDING` ได้ครั้งละ 1 รายการต่อกลุ่ม; อนุมัติแล้วรายการ `APPROVED` เดิมของกลุ่มเป็น `SUPERSEDED` (รอบใหม่แทนรอบเก่า) และทุกรอบเก็บเป็นประวัติ; `round_no` เพิ่มทีละ 1 ต่อกลุ่มเมื่ออนุมัติ
-- **BR2-04 ราคาที่จองแล้วไม่เปลี่ยน** รายการจองเก็บ `price_per_kg` และ `price_request_id` ของรอบที่มีผลขณะจอง ราคารอบใหม่ไม่กระทบการจองเดิม
+- **BR2-04 ราคาที่จองแล้วไม่เปลี่ยน** รายการจองเก็บ `price_per_kg` และ `price_round_id` ของรอบที่มีผลขณะจอง ราคารอบใหม่ไม่กระทบการจองเดิม
 - **BR2-05 การจอง** จองได้เฉพาะกลุ่มที่มีราคาอนุมัติ (`E_NO_APPROVED_PRICE`) และไม่เกิน `available_pcs` ตรวจภายใต้ row lock ของกลุ่ม (`E_INSUFFICIENT_STOCK`); ทุกการจองต้องมีลูกค้า (`E_CUSTOMER_REQUIRED`) และแผนส่งอย่างน้อย 1 รายการ
 - **BR2-06 แผนส่ง** แต่ละรายการแผนส่ง = (รายการจองหรือรายการ SO, วันที่, สถานที่ส่ง, จำนวนตัว > 0); ผลรวมจำนวนตัวในแผนส่งต้องเท่ากับจำนวนตัวของรายการพอดีก่อนบันทึกการจองและก่อนยืนยัน SO (`E_QTY_INVALID`); วันที่ส่งต้องไม่ก่อนวันนี้ (`E_INVALID_DATE`)
 - **BR2-07 SO จากการจอง** รายการ SO อ้างรายการจองของ sales คนเดียวกันและลูกค้าเดียวกับ SO; จำนวนตัวไม่เกินส่วนที่ยังไม่อยู่ใน SO ที่เปิดอยู่; ส่วนที่เหลือของรายการจองคงเป็นการจอง (ใช้ใน SO ใบอื่นได้ หรือ sales ยกเลิกคืน Pool)
@@ -277,7 +277,7 @@ Role ตาม v1 1.4: `purchase`, `ho_sales`, `sales`, `production`, `logistics
 |---|---|---|
 | D1 | Lot ประมูล & ต้นทุน | `auction_lots` (เดิม, เพิ่ม `total_pcs`), `fish_lot_groups` |
 | D2 | Pool ปลารายตัว | `pool_ledger` (เดิม, เพิ่ม `lot_group_id`, `qty_pcs`), view `v2_pool_balance` |
-| D3 | ราคาขายรายรอบ | `price_requests` (เดิม, เพิ่ม `lot_group_id`, `round_no`), view `v2_group_current_price` |
+| D3 | ราคาขายรายรอบ | `fish_price_rounds` (ใหม่, แยกจาก `price_requests` ของ v1 — ภาคผนวก B ข้อ 14), view `v2_group_current_price`, `v2_sellable_groups` |
 | D4 | การจอง | `fish_bookings`, `fish_booking_lines` |
 | D5 | ใบสั่งขาย + สเปก | `sales_orders` (เดิม, เพิ่ม `flow_version`), `fish_so_lines`, `fish_so_line_options` |
 | D6 | ใบสั่งผลิต / น้ำหนัก / ผลผลิต | `production_orders` (เดิม, เพิ่ม `schedule_id`), `fish_po_lines`, `fish_piece_weights` |
@@ -317,13 +317,15 @@ fish_lot_groups(lot_id fk, weight_class_id fk, auctioned_pcs int, auctioned_kg n
 pool_ledger + lot_group_id fk null, qty_pcs int null      -- v2 rows set both
 
 -- D3 (R3)
-price_requests + lot_group_id fk null, round_no int null  -- one PENDING per lot_group_id
+fish_price_rounds(lot_group_id fk, round_no int null, source, status price_req_status,
+  requested_by, requested_price_per_kg, cost_per_kg_snapshot, approved_price_per_kg,
+  decided_by, decided_at, reject_reason, decision_note)  -- one PENDING and one APPROVED per group
 
 -- D4, D9 (R4)
 fish_bookings(booking_no text, customer_id fk, sales_user_id uuid, status booking_status,
   note text, cancel_reason text)
 fish_booking_lines(booking_id fk, lot_group_id fk, pcs int, released_pcs int default 0,
-  price_per_kg numeric(12,2), price_request_id fk)
+  price_per_kg numeric(12,2), price_round_id fk)
 fish_schedules(booking_line_id fk null, so_line_id fk null, delivery_date date,
   site_id fk, pcs int)                                     -- exactly one of the two parents
 
@@ -358,7 +360,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 |---|---|
 | R1 | `fn2_import_customers(rows jsonb)`, `fn2_search_customers(q)`, `fn_set_fish_flow_version(version)` |
 | R2 | `fn2_create_lot`, `fn2_set_lot_groups`, `fn2_receive_lot`, `fn2_cancel_lot` |
-| R3 | `fn2_request_price(lot_group_id, price)`, `fn2_decide_price(request_id, approve, price, reason)`, `fn2_set_group_price(lot_group_id, price, reason)` |
+| R3 | `fn2_request_price(lot_group_id, price)`, `fn2_decide_price(round_id, approve, price, reason)`, `fn2_set_group_price(lot_group_id, price, reason)` |
 | R4 | `fn2_book(customer_id, lines jsonb)`, `fn2_set_booking_schedules(line_id, schedules jsonb)`, `fn2_cancel_booking(id, reason, pcs?)` |
 | R5 | `fn2_create_so(booking_id)`, `fn2_set_so_line(so_id, booking_line_id, pcs, options, schedules)`, `fn2_remove_so_line`, `fn2_confirm_so(so_id)`, `fn2_cancel_so(so_id, reason)` |
 | R6 | `fn2_weigh(po_line_id, kg)`, `fn2_update_weight(weight_id, kg)`, `fn2_issue(po_id)`, `fn2_record_output(po_line_id, output_kg, byproduct_kg, note)`, `fn2_complete_production(po_id)` |
@@ -460,7 +462,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | DFD | FR | ตาราง | RPC |
 |---|---|---|---|
 | 1.1–1.4 | FR2-1.1–1.5 | `auction_lots`, `fish_lot_groups`, `pool_ledger` | `fn2_create_lot`, `fn2_set_lot_groups`, `fn2_receive_lot` |
-| 2.1–2.4 | FR2-2.1–2.5 | `price_requests` | `fn2_request_price`, `fn2_decide_price`, `fn2_set_group_price` |
+| 2.1–2.4 | FR2-2.1–2.5 | `fish_price_rounds` | `fn2_request_price`, `fn2_decide_price`, `fn2_set_group_price` |
 | 3.1 | FR2-3.1, FR2-0.4 | `customers` | `fn2_search_customers` |
 | 3.2–3.4 | FR2-3.2–3.5 | `fish_bookings`, `fish_booking_lines`, `fish_schedules` | `fn2_book`, `fn2_set_booking_schedules`, `fn2_cancel_booking` |
 | 4.1–4.5 | FR2-4.1–4.7 | `sales_orders`, `fish_so_lines`, `fish_so_line_options`, `fish_schedules` | `fn2_create_so`, `fn2_set_so_line`, `fn2_confirm_so` |
@@ -487,6 +489,7 @@ deliveries + schedule_id fk null, box_count int null      -- one non-FAILED per 
 | 11 | ข้อมูล v1 บน production | เป็นข้อมูลทดสอบ |
 | 12 | แนวทาง | flow v2 คู่ขนาน ไม่แปลงข้อมูลเก่า เลิก Allocate โดย HO Sales |
 | 13 | Tier 3 กับราคา | เปิดกว้าง: ทุกตัวเลือกใส่หรือไม่ใส่ส่วนปรับราคาก็ได้ |
+| 14 | ตารางราคารอบ (R3) | เก็บใน `fish_price_rounds` ตารางใหม่ ไม่เพิ่มคอลัมน์ใน `price_requests` ของ v1 เพราะ v1 บังคับราคาอนุมัติ 1 รายการต่อ Lot และฟังก์ชัน v1 อ่าน/ทับราคาตาม Lot (ตกลง 7 ธ.ค. 2569) |
 
 ## ภาคผนวก C — ค่าเริ่มที่ใช้พัฒนา (ยังไม่ได้ยืนยันแยก แต่ปรับได้)
 
