@@ -98,13 +98,14 @@ export function usePieceWeights(poId: string | undefined) {
     queryKey: [...KEY, 'weights', poId],
     enabled: !!poId,
     queryFn: async () => {
-      const { data, error } = await supabase
+      // Paged: an order may hold more pieces than one response returns.
+      const data = await fetchAllRows((from, to) => supabase
         .from('fish_piece_weights')
         .select('id, po_id, seq, weight_kg, issued_at')
         .eq('po_id', poId as string)
-        .order('seq');
-      if (error) throw error;
-      return ((data ?? []) as unknown as PieceWeight[]).map(w => ({ ...w, weight_kg: num(w.weight_kg) }));
+        .order('seq')
+        .range(from, to));
+      return (data as unknown as PieceWeight[]).map(w => ({ ...w, weight_kg: num(w.weight_kg) }));
     },
   });
 }

@@ -104,7 +104,9 @@ END;
 $$;
 REVOKE ALL ON FUNCTION public.fn2_group_held(UUID) FROM PUBLIC, anon, authenticated;
 
--- BR2-09: the order's amount = Σ piece kg × the line's price per kg.
+-- BR2-09: the order's amount = Σ piece kg × the line's price per kg. Each
+-- line is rounded to satang first, the way v2_so_lines shows it, so the stored
+-- and notified total equals the sum of the line amounts on screen.
 CREATE OR REPLACE FUNCTION public.fn2_refresh_so_amount(p_so_id UUID)
 RETURNS NUMERIC
 LANGUAGE plpgsql SECURITY DEFINER
@@ -116,11 +118,13 @@ BEGIN
   IF current_user IN ('anon', 'authenticated') THEN
     RAISE EXCEPTION USING MESSAGE = 'E_FORBIDDEN';
   END IF;
-  SELECT COALESCE(round(SUM(w.weight_kg * sl.price_per_kg), 2), 0) INTO v_amount
-    FROM public.fish_piece_weights w
-    JOIN public.fish_production_orders po ON po.id = w.po_id
-    JOIN public.fish_so_lines sl          ON sl.id = po.so_line_id
-   WHERE po.so_id = p_so_id AND po.status <> 'CANCELLED';
+  SELECT COALESCE(SUM(t.line_amount), 0) INTO v_amount
+    FROM (SELECT round(SUM(w.weight_kg) * sl.price_per_kg, 2) AS line_amount
+            FROM public.fish_piece_weights w
+            JOIN public.fish_production_orders po ON po.id = w.po_id
+            JOIN public.fish_so_lines sl          ON sl.id = po.so_line_id
+           WHERE po.so_id = p_so_id AND po.status <> 'CANCELLED'
+           GROUP BY sl.id, sl.price_per_kg) t;
   PERFORM set_config('fish.v2_rpc', 'on', true);
   UPDATE public.sales_orders SET total_amount = v_amount
    WHERE id = p_so_id AND total_amount IS DISTINCT FROM v_amount;

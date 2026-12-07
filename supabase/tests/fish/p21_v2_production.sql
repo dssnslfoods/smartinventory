@@ -191,6 +191,8 @@ SELECT t_as('ho_sales');
 SELECT t_ok('V61 v2_so_lines shows the weighed pieces and the real amount',
   weighed_pcs = 4 AND weighed_kg = 6.3 AND amount = 661.50 AND price_per_kg = 105)
   FROM v2_so_lines WHERE so_id = :'so';
+SELECT t_ok('V61 the stored total is the sum of the line amounts shown',
+  (SELECT total_amount FROM sales_orders WHERE id = :'so') = (SELECT SUM(amount) FROM v2_so_lines WHERE so_id = :'so'));
 SELECT t_ok('V61 the sales order total is the real amount',
   total_amount = 661.50 AND status = 'READY_TO_SHIP') FROM sales_orders WHERE id = :'so';
 SELECT t_as('production');
