@@ -141,7 +141,9 @@ BEGIN
         PERFORM public.fn_cancel_allocation(v_row.id, v_reason);
       ELSE
         v_step := 'release allocation';
-        PERFORM public.fn_release_allocation(v_row.id, v_reason, NULL);
+        -- Two arguments: v48 adds an optional p_qty_kg, but a database where
+        -- v45 was re-run after v48 has only the (id, reason) form.
+        PERFORM public.fn_release_allocation(v_row.id, v_reason);
       END IF;
       c_alloc := c_alloc + 1;
     END LOOP;
