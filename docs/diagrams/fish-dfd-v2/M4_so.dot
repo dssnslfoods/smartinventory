@@ -1,0 +1,31 @@
+digraph G {
+graph [rankdir=TB, fontname="Sarabun", fontsize=20, labelloc=t, label="DFD โมดูล 4.0 — ใบสั่งขาย (SO) → ใบสั่งผลิต", pad=0.3, nodesep=0.35, ranksep=0.55, dpi=170];
+node [fontname="Sarabun", fontsize=13, margin="0.14,0.07"];
+edge [fontname="Sarabun", fontsize=11, color="#555555", fontcolor="#333333", arrowsize=0.7];
+"4.1" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="4.1 เลือกการจอง\n(ลูกค้าติดมาจากการจอง)"];
+"4.2" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="4.2 ระบุสเปกการแล่ 3 ระดับ\n(เลือกจาก master)"];
+"4.3" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="4.3 ระบุการบรรจุ\n(ลังโฟม, ถุงรายตัว ฯลฯ)"];
+"4.4" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="4.4 ยืนยันแผนส่ง\n(จำนวนตัว × วันที่ × สถานที่)"];
+"4.5" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="4.5 ยืนยัน SO & ออกใบสั่งผลิต\n(บาท/กก. = ราคาจอง + สเปก)"];
+"ADMIN" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ผู้ดูแลระบบ"];
+"D10" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D10|Master สเปก Tier 1–3 & บรรจุ (+บาท/กก.)}"];
+"D4" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D4|การจองปลา (รายตัว + ราคา/กก.)}"];
+"D5" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D5|ใบสั่งขาย (SO) + สเปก + ยอดเงิน}"];
+"D9" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D9|แผนส่ง (วันที่ × สถานที่ × จำนวนตัว)}"];
+"PROD" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายผลิต"];
+"SALES" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายขาย (Sales)"];
+"SALES" -> "4.1" [label="การจองที่จะขาย"];
+"D4" -> "4.1" [label="ปลาที่จอง + ราคา/กก."];
+"4.1" -> "4.2" [label="รายการปลา"];
+"D10" -> "4.2" [label="Tier 1–3 + บาท/กก."];
+"SALES" -> "4.2" [label="สเปกที่ลูกค้าสั่ง"];
+"4.2" -> "4.3" [label="สเปกการแล่"];
+"D10" -> "4.3" [label="แบบบรรจุ"];
+"4.3" -> "4.4" [label="สเปกครบ"];
+"D9" -> "4.4" [label="แผนส่งจากการจอง"];
+"4.4" -> "D9" [label="แผนส่งที่ยืนยัน"];
+"4.4" -> "4.5" [label="SO ร่าง"];
+"4.5" -> "D5" [label="SO + สเปก + บาท/กก."];
+"4.5" -> "PROD" [label="ใบสั่งผลิต"];
+"ADMIN" -> "D10" [label="สเปก & บรรจุ + บาท/กก."];
+}

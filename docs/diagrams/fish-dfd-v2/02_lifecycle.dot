@@ -1,0 +1,33 @@
+digraph G {
+graph [rankdir=TB, fontname="Sarabun", fontsize=20, labelloc=t, label="Lifecycle ปลารายตัว — จากประมูลถึงส่งมอบ (SRS v2)", pad=0.3, nodesep=0.35, ranksep=0.55, dpi=170];
+node [fontname="Sarabun", fontsize=13, margin="0.14,0.07"];
+edge [fontname="Sarabun", fontsize=11, color="#555555", fontcolor="#333333", arrowsize=0.7];
+"A" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.4, label="ประมูลได้"];
+"B" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.4, label="อยู่ใน Pool\n(มีกลุ่มน้ำหนัก)"];
+"C" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.4, label="ขายได้\n(มีราคารอบปัจจุบัน)"];
+"D" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.4, label="จองแล้ว\n(ลูกค้า + แผนส่ง, ราคา/กก.)"];
+"F" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.4, label="ผูก SO\n(มีสเปก)"];
+"E" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.4, label="ชั่งแล้ว\n(มียอดเงินจริง)"];
+"G" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.4, label="กำลังผลิต"];
+"H" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.4, label="รอจัดส่ง"];
+"I" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.4, label="กำลังขนส่ง"];
+"Z" [shape=box, style="rounded,filled", fillcolor="#2F7D4A", color="#2F7D4A", fontcolor="white", label="ส่งมอบแล้ว"];
+"X" [shape=box, style="rounded,filled", fillcolor="#F3E3E3", color="#A23B3B", label="ยกเลิก Lot"];
+"Y" [shape=box, style="rounded,filled", fillcolor="#F3E3E3", color="#A23B3B", label="ส่งไม่สำเร็จ"];
+"A" -> "B" [label="รับเข้า + จัดกลุ่ม"];
+"B" -> "C" [label="ตั้งราคารอบ 1 (อนุมัติ)"];
+"C" -> "C" [label="ราคารอบใหม่\n(ตัวที่จองแล้วคงราคาเดิม)"];
+"C" -> "D" [label="Sales จอง"];
+"D" -> "C" [label="ยกเลิกจอง"];
+"D" -> "F" [label="เปิด SO + ใบสั่งผลิต"];
+"F" -> "E" [label="ฝ่ายผลิตชั่ง กก."];
+"E" -> "G" [label="เบิกปลา"];
+"G" -> "H" [label="ปิดงานผลิต"];
+"H" -> "I" [label="ติด label + ออกรถ"];
+"I" -> "Z" [label="ยืนยันรับ\n(หักยอดแผนส่ง)"];
+"A" -> "X" [label="ยกเลิก"];
+"I" -> "Y" [label="ส่งไม่ได้"];
+"Y" -> "H" [label="จัดส่งใหม่"];
+{rank=same; "A"; "X";}
+{rank=same; "I"; "Y";}
+}

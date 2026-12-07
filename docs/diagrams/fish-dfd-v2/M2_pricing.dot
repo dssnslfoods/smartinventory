@@ -1,0 +1,24 @@
+digraph G {
+graph [rankdir=TB, fontname="Sarabun", fontsize=20, labelloc=t, label="DFD โมดูล 2.0 — ตั้งราคาขาย (บาท/กก. หลายรอบ)", pad=0.3, nodesep=0.35, ranksep=0.55, dpi=170];
+node [fontname="Sarabun", fontsize=13, margin="0.14,0.07"];
+edge [fontname="Sarabun", fontsize=11, color="#555555", fontcolor="#333333", arrowsize=0.7];
+"2.1" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="2.1 ดูกลุ่มปลาคงเหลือ\n(จำนวนตัว, ต้นทุน)"];
+"2.2" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="2.2 ตั้งราคารอบใหม่\n(บาท/กก. ต่อกลุ่ม)"];
+"2.3" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="2.3 อนุมัติราคา\n(HO Sales / ผู้บริหาร)"];
+"2.4" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="2.4 รอบใหม่แทนรอบเก่า\n(เก็บประวัติทุกรอบ)"];
+"D1" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D1|Lot ประมูล & ต้นทุน}"];
+"D2" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D2|Pool ปลารายตัว (สต๊อก)}"];
+"D3" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D3|ราคาขายรายรอบ (บาท/กก.)}"];
+"HOS" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="HO Sales /\nผู้บริหาร"];
+"PUR" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายจัดซื้อ"];
+"SALES" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายขาย (Sales)"];
+"D2" -> "2.1" [label="คงเหลือต่อกลุ่ม"];
+"D1" -> "2.1" [label="ต้นทุน/กก."];
+"PUR" -> "2.2" [label="ราคาจูงใจรอบใหม่"];
+"2.1" -> "2.2" [label="กลุ่มที่ยังขายไม่หมด"];
+"2.2" -> "2.3" [label="ราคารออนุมัติ"];
+"HOS" -> "2.3" [label="อนุมัติ / ปฏิเสธ"];
+"2.3" -> "2.4" [label="ราคาอนุมัติ"];
+"2.4" -> "D3" [label="รอบใหม่ + รอบเก่าเป็นประวัติ"];
+"2.4" -> "SALES" [label="ราคาปัจจุบัน\n(ไม่เห็นต้นทุน)"];
+}

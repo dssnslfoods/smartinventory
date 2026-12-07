@@ -1,0 +1,35 @@
+digraph G {
+graph [rankdir=TB, fontname="Sarabun", fontsize=20, labelloc=t, label="DFD โมดูล 5.0 — ชั่ง คิดราคา & ผลิต", pad=0.3, nodesep=0.35, ranksep=0.55, dpi=170];
+node [fontname="Sarabun", fontsize=13, margin="0.14,0.07"];
+edge [fontname="Sarabun", fontsize=11, color="#555555", fontcolor="#333333", arrowsize=0.7];
+"5.1" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="5.1 รับใบสั่งผลิต\n(ออกเมื่อยืนยัน SO)"];
+"5.2" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="5.2 ชั่งรายตัว & คิดราคา\n(กก. × บาท/กก.)"];
+"5.3" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="5.3 เบิกปลา\n(ตัดสต๊อกรายตัว)"];
+"5.4" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="5.4 แล่ / แบ่งชิ้น / จัดเศษ\n(ตามสเปก Tier 1–3)"];
+"5.5" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="5.5 บรรจุ & บันทึกผลผลิต\n(yield, เศษ)"];
+"5.6" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="5.6 ปิดงานผลิต\n(ตามแผนส่งรายวัน)"];
+"D2" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D2|Pool ปลารายตัว (สต๊อก)}"];
+"D5" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D5|ใบสั่งขาย (SO) + สเปก + ยอดเงิน}"];
+"D6" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D6|ใบสั่งผลิต / น้ำหนัก / ผลผลิต}"];
+"D9" [shape=record, style="filled", fillcolor="#FFF6DC", color="#B08A2E", label="{D9|แผนส่ง (วันที่ × สถานที่ × จำนวนตัว)}"];
+"LOG" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายขนส่ง"];
+"PROD" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายผลิต"];
+"SALES" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายขาย (Sales)"];
+"D5" -> "5.1" [label="SO + สเปก"];
+"5.1" -> "D6" [label="ใบสั่งผลิต"];
+"5.1" -> "5.2" [label="ตัวที่ต้องผลิต"];
+"PROD" -> "5.2" [label="กก. รายตัว"];
+"5.2" -> "D6" [label="น้ำหนักรายตัว"];
+"5.2" -> "D5" [label="ยอดเงินจริง"];
+"5.2" -> "SALES" [label="แจ้งยอดเงินหลังชั่ง"];
+"5.2" -> "5.3" [label="ตัวที่ชั่งแล้ว"];
+"5.3" -> "D2" [label="ตัดสต๊อก"];
+"5.3" -> "5.4" [label="ปลาที่เบิก"];
+"PROD" -> "5.4" [label="ผลการแล่"];
+"5.4" -> "5.5" [label="ชิ้นงาน + เศษ"];
+"PROD" -> "5.5" [label="น้ำหนักผลผลิต"];
+"5.5" -> "D6" [label="ผลผลิต / yield"];
+"5.5" -> "5.6" [label="งานบรรจุแล้ว"];
+"D9" -> "5.6" [label="แผนส่งรายวัน"];
+"5.6" -> "LOG" [label="งานพร้อมส่ง"];
+}

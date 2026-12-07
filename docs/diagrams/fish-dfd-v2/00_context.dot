@@ -1,0 +1,34 @@
+digraph G {
+graph [rankdir=LR, fontname="Sarabun", fontsize=20, labelloc=t, label="Context Diagram — SmartFishFlow (SRS v2)", pad=0.3, nodesep=0.35, ranksep=0.55, dpi=170];
+node [fontname="Sarabun", fontsize=13, margin="0.14,0.07"];
+edge [fontname="Sarabun", fontsize=11, color="#555555", fontcolor="#333333", arrowsize=0.7];
+"SYS" [shape=box, style="rounded,filled", fillcolor="#DDF0E2", color="#2F7D4A", penwidth=1.6, label="0\nSmartFishFlow\n(ประมูล → จอง → SO → ชั่ง/ผลิต → ขนส่ง)"];
+"ADMIN" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ผู้ดูแลระบบ"];
+"AUC" [shape=box, style="filled,dashed", fillcolor="#EEF3FB", color="#3D6CB3", label="ตลาดประมูล /\nผู้ขายปลา"];
+"CUST" [shape=box, style="filled,dashed", fillcolor="#EEF3FB", color="#3D6CB3", label="ลูกค้า\n(บริษัท / บุคคล)"];
+"EXEC" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ผู้บริหาร"];
+"GMAP" [shape=box, style="filled,dashed", fillcolor="#EEF3FB", color="#3D6CB3", label="Google Maps\n(ระยะทางถนน)"];
+"HOS" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="HO Sales /\nผู้บริหาร"];
+"LOG" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายขนส่ง"];
+"PROD" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายผลิต"];
+"PUR" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายจัดซื้อ"];
+"SALES" [shape=box, style="filled", fillcolor="#E8ECEF", color="#5B6770", label="ฝ่ายขาย (Sales)"];
+"SAP" [shape=box, style="filled,dashed", fillcolor="#EEF3FB", color="#3D6CB3", label="SAP\n(ไฟล์ Excel ลูกค้า)"];
+"AUC" -> "SYS" [label="ผลประมูล\n(ชนิด, จำนวนตัว, ต้นทุน)"];
+"PUR" -> "SYS" [label="Lot ประมูล, ราคาขาย\nรอบใหม่"];
+"SYS" -> "PUR" [label="ยอดคงเหลือ Pool\nต่อกลุ่ม"];
+"SYS" -> "HOS" [label="ราคารอบใหม่\nรออนุมัติ"];
+"HOS" -> "SYS" [label="ผลอนุมัติราคา"];
+"SAP" -> "SYS" [label="ไฟล์ Excel ลูกค้า\n(รหัส SAP)"];
+"SALES" -> "SYS" [label="การจอง (ลูกค้า, จำนวนตัว,\nแผนส่ง), SO + สเปก"];
+"SYS" -> "SALES" [label="ราคาปัจจุบัน, ยอดเงิน\nหลังชั่ง, สถานะส่ง"];
+"SYS" -> "PROD" [label="ใบสั่งผลิต + สเปก\nแล่/แบ่ง/เศษ/บรรจุ"];
+"PROD" -> "SYS" [label="น้ำหนักรายตัว,\nเบิกปลา, ผลผลิต"];
+"SYS" -> "LOG" [label="งานพร้อมส่งรายวัน,\nlabel หน้ากล่อง"];
+"LOG" -> "SYS" [label="แผนเส้นทาง,\nสถานะจัดส่ง"];
+"GMAP" -> "SYS" [label="ระยะทางถนน"];
+"SYS" -> "CUST" [label="สินค้าติด label\n+ ใบจัดส่ง"];
+"CUST" -> "SYS" [label="การรับมอบ"];
+"SYS" -> "EXEC" [label="Dashboard สต๊อก/ขาย/\nกำไรขั้นต้น"];
+"ADMIN" -> "SYS" [label="Master กลุ่มน้ำหนัก,\nสเปก & บรรจุ, ขนาด label"];
+}
