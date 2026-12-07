@@ -30,7 +30,7 @@ export function FishBookingDetailV2Page() {
   const uid = useAuthStore(s => s.user?.id ?? null);
   const { data: booking, isLoading } = useBooking(id);
   const { data: lines = [] } = useBookingLines(id);
-  const { data: schedules = [] } = useBookingSchedules(lines.map(l => l.line_id));
+  const { data: schedules = [], isSuccess: schedulesLoaded } = useBookingSchedules(lines.map(l => l.line_id));
   const [replan, setReplan] = useState<BookingLine | null>(null);
   const [cancelling, setCancelling] = useState(false);
 
@@ -96,7 +96,9 @@ export function FishBookingDetailV2Page() {
                   {l.avg_kg !== null && <> · {th.fish.pricingV2.avgKg} {fmtKg(l.avg_kg)}</>}
                 </p>
               </div>
-              {canChange && l.open_pcs > 0 && (
+              {/* Only once the plan is loaded: the dialog starts from it, and an
+                  empty start would release the pieces left out on save. */}
+              {canChange && l.open_pcs > 0 && schedulesLoaded && (
                 <SecondaryButton onClick={() => setReplan(l)}><CalendarClock size={15} />{B.actReplan}</SecondaryButton>
               )}
             </div>
