@@ -182,9 +182,16 @@ function useDeliveryMutation<TVars, TResult = void>(fn: (vars: TVars) => Promise
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: KEY });
       qc.invalidateQueries({ queryKey: ['fish', 'orders'] });
+      qc.invalidateQueries({ queryKey: ['fish', 'deliveries-v2'] });
     },
   });
 }
+
+/** Which routing RPCs to call: v1 deliveries (v54/v55) or v2 (v62). */
+export type RouteFlow = 'v1' | 'v2';
+const STOPS_RPC = { v1: 'fn_delivery_stops', v2: 'fn2_delivery_stops' } as const;
+const ROUTE_RPC = { v1: 'fn_route_deliveries', v2: 'fn2_route_deliveries' } as const;
+const ROAD_RPC  = { v1: 'fn_route_deliveries_by_road', v2: 'fn2_route_deliveries_by_road' } as const;
 
 export interface PlanInput {
   planned_date:  string;
@@ -262,12 +269,12 @@ export interface DeliveryStop {
   lng:              number | null;
 }
 
-export function useDeliveryStops(date: string, enabled = true) {
+export function useDeliveryStops(date: string, enabled = true, flow: RouteFlow = 'v1') {
   return useQuery({
-    queryKey: [...KEY, 'stops', date],
+    queryKey: [...KEY, 'stops', flow, date],
     enabled: enabled && !!date,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('fn_delivery_stops', { p_date: date });
+      const { data, error } = await supabase.rpc(STOPS_RPC[flow], { p_date: date });
       if (error) throw error;
       return ((data ?? []) as DeliveryStop[]).map(s => ({
         ...s,
@@ -287,12 +294,12 @@ export type RouteMode = 'road' | 'straight' | 'straight-fallback';
  * With a Google key: by driving distance (v55), falling back to the straight
  * line (v54) when Google does not answer or v55 is not applied yet.
  */
-export function useRouteDeliveries() {
+export function useRouteDeliveries(flow: RouteFlow = 'v1') {
   return useDeliveryMutation(async (v: {
     date: string; route_name: string; depot: LatLng | null; stops: DeliveryStop[];
   }): Promise<{ rows: RoutedStop[]; mode: RouteMode }> => {
     const straight = async (mode: RouteMode) => {
-      const { data, error } = await supabase.rpc('fn_route_deliveries', {
+      const { data, error } = await supabase.rpc(ROUTE_RPC[flow], {
         p_date: v.date, p_route_name: v.route_name || null,
       });
       if (error) throw error;
@@ -312,7 +319,7 @@ export function useRouteDeliveries() {
       if (e instanceof GoogleRoutesError) return straight('straight-fallback');
       throw e;
     }
-    const { data, error } = await supabase.rpc('fn_route_deliveries_by_road', {
+    const { data, error } = await supabase.rpc(ROAD_RPC[flow], {
       p_date: v.date, p_route_name: v.route_name || null,
       p_ids: pts.map(s => s.delivery_id), p_meters: meters,
     });

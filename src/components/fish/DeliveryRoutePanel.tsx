@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Route as RouteIcon, Loader2, AlertTriangle, Check } from 'lucide-react';
 import { useFishDepots } from '@/hooks/useFishQuery';
-import { useDeliveryStops, useRoadRoute, useRouteDeliveries, type RouteMode } from '@/hooks/useFishDeliveries';
+import { useDeliveryStops, useRoadRoute, useRouteDeliveries, type RouteFlow, type RouteMode } from '@/hooks/useFishDeliveries';
 import { errorMessage } from '@/lib/errors';
 import { routeLegs, type LatLng } from '@/lib/geo';
 import { hasGoogleMaps } from '@/lib/googleRoutes';
@@ -19,21 +19,22 @@ import { GoogleRouteMap } from '@/components/fish/GoogleRouteMap';
 // v55 — with a Google Maps key the map is Google's, the order is by driving
 // distance (fn_route_deliveries_by_road) and the km/minutes beside each stop
 // are those of the road. Without a key, or when Google fails, v54 as before.
+// v62 — flow 'v2' routes the v2 deliveries (one per schedule) by their sites.
 
 const D = th.fish.deliveries;
 const km = (n: number) => n.toLocaleString('th-TH', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const minutes = (sec: number) => Math.max(1, Math.round(sec / 60));
 const GOOGLE = hasGoogleMaps();
 
-export function DeliveryRoutePanel() {
+export function DeliveryRoutePanel({ flow = 'v1' }: { flow?: RouteFlow }) {
   const navigate = useNavigate();
   const [date, setDate] = useState(todayBangkok());
   const [route, setRoute] = useState('');
   const [done, setDone] = useState<{ n: number; mode: RouteMode } | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { data: all = [], isLoading, refetch } = useDeliveryStops(date);
+  const { data: all = [], isLoading, refetch } = useDeliveryStops(date, true, flow);
   const { data: depots = [] } = useFishDepots();
-  const routeIt = useRouteDeliveries();
+  const routeIt = useRouteDeliveries(flow);
 
   const depot = depots.find(d => d.is_default && d.is_active) ?? null;
   const routes = useMemo(() => [...new Set(all.map(s => s.route_name).filter((r): r is string => !!r))].sort(), [all]);

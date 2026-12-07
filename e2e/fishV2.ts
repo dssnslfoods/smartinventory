@@ -55,3 +55,69 @@ export async function pricedLot(browser: Browser): Promise<string> {
   await h.context().close();
   return lotNo;
 }
+
+/**
+ * A closed v2 production order: salesv2 books 2 pieces of a priced lot for
+ * ร้านจองตัว · หน้าร้าน, confirms a sales order (ขอดเกล็ด, ลังโฟม), and
+ * production2 weighs 2.4 + 2.6 kg, issues, records 4 kg output and closes.
+ * Returns the SO number and the sales page left on the order.
+ */
+export async function closedOrder(browser: Browser): Promise<{ soNo: string; sales: Page; orderUrl: string }> {
+  const lotNo = await pricedLot(browser);
+  const s = await login(browser, 'salesv2');
+  await s.goto('/fish/bookings/new');
+  await s.getByLabel('ลูกค้า', { exact: true }).fill('ร้านจอง');
+  await s.getByRole('button', { name: /590001.*ร้านจองตัว/ }).click();
+  await s.getByRole('combobox', { name: 'รายการ 1', exact: true })
+    .selectOption({ label: `${lotNo} · ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 10 ตัว · 48.00 บ./กก.` });
+  await s.getByLabel('จำนวน (ตัว) 1', { exact: true }).fill('2');
+  await s.getByRole('button', { name: 'เพิ่มวันส่ง' }).click();
+  await expect(s.getByText('วางแผนแล้ว 2/2 ตัว')).toBeVisible();
+  await s.getByRole('button', { name: 'ยืนยันการจอง' }).click();
+  await s.waitForURL(/\/fish\/bookings\/[0-9a-f-]{36}/);
+  const bkH1 = s.getByRole('heading', { level: 1 });
+  await expect(bkH1).toHaveText(/^BKG-\d{8}-\d{3}$/);
+  const bookingNo = (await bkH1.innerText()).trim();
+
+  await s.getByRole('button', { name: 'เปิดใบสั่งขาย' }).click();
+  await s.waitForURL(/\/fish\/orders\/[0-9a-f-]{36}/);
+  const soH1 = s.getByRole('heading', { level: 1 });
+  await expect(soH1).toHaveText(/^SO-?\d/);
+  const soNo = (await soH1.innerText()).trim();
+  const orderUrl = s.url();
+  await s.getByRole('button', { name: 'เพิ่มรายการ' }).click();
+  await dialog(s).getByRole('combobox', { name: 'รายการจากการจอง' })
+    .selectOption({ label: `${bookingNo} · ${lotNo} · ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 2 ตัว` });
+  await dialog(s).getByRole('combobox', { name: 'Tier 1 — รูปแบบการแล่' }).selectOption({ label: 'ขอดเกล็ด' });
+  await dialog(s).getByRole('combobox', { name: 'การบรรจุ' }).selectOption({ label: 'ลังโฟม' });
+  await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
+  await expect(dialog(s)).toBeHidden();
+  await s.getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
+  await dialog(s).getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
+  await expect(dialog(s)).toBeHidden();
+
+  const p = await login(browser, 'production2');
+  await p.goto('/fish/production');
+  await p.getByRole('link').filter({ hasText: soNo }).click();
+  await p.waitForURL(/\/fish\/production\/[0-9a-f-]{36}/);
+  for (const w of ['2.4', '2.6']) {
+    const kg = p.getByLabel('น้ำหนักตัวที่ชั่ง (กก.)');
+    await kg.fill(w);
+    await kg.press('Enter');
+    await expect(p.getByRole('row').filter({ hasText: Number(w).toFixed(3) })).toBeVisible();
+  }
+  await p.getByRole('button', { name: 'เบิก 2 ตัวที่ชั่งแล้ว' }).click();
+  await dialog(p).getByRole('button', { name: 'เบิก 2 ตัวที่ชั่งแล้ว' }).click();
+  await expect(dialog(p)).toBeHidden();
+  const out = p.getByRole('region', { name: 'ผลผลิต' });
+  await out.getByLabel('น้ำหนักผลผลิต (กก.)').fill('4');
+  await out.getByLabel('น้ำหนักเศษ/ผลพลอยได้ (กก.)').fill('0.8');
+  await out.getByRole('button', { name: 'บันทึกผลผลิต' }).click();
+  await expect(out.getByRole('status')).toHaveText('บันทึกผลผลิตแล้ว');
+  await p.getByRole('button', { name: 'ปิดใบสั่งผลิต' }).click();
+  await dialog(p).getByRole('button', { name: 'ปิดใบสั่งผลิต' }).click();
+  await expect(dialog(p)).toBeHidden();
+  await expect(p.getByText('ผลิตเสร็จ', { exact: true })).toBeVisible();
+  await p.context().close();
+  return { soNo, sales: s, orderUrl };
+}

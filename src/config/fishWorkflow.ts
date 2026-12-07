@@ -221,6 +221,7 @@ export const FISH_STAGES: readonly FishStage[] = [
     icon:    Truck,
     actors:  ['logistics'],
     viewers: ['logistics', 'sales', 'ho_sales', 'executive', 'admin'],
+    v2: { label: t.workflow.delivery.label, summary: t.workflow.delivery.summaryV2 },
     items: [
       { path: '/fish/deliveries', label: t.deliveries.title, icon: Truck, viewers: ['logistics', 'sales', 'ho_sales', 'executive', 'admin'] },
     ],
@@ -228,7 +229,17 @@ export const FISH_STAGES: readonly FishStage[] = [
       {
         from: 'deliveries', column: 'status', values: ['PLANNED', 'DISPATCHED', 'IN_TRANSIT'],
         label: t.workflow.delivery.queue, link: '/fish/deliveries',
-        actors: ['logistics', 'admin'], readers: ['sales'],
+        actors: ['logistics', 'admin'], readers: ['sales'], flow: 'v1',
+      },
+      {
+        from: 'v2_ship_schedules', column: 'ship_state', values: ['READY'],
+        label: t.workflow.delivery.queueV2, link: '/fish/deliveries',
+        actors: ['logistics', 'admin'], readers: ['sales'], flow: 'v2',
+      },
+      {
+        from: 'fish_deliveries', column: 'status', values: ['PLANNED', 'DISPATCHED', 'IN_TRANSIT'],
+        label: t.workflow.delivery.queue, link: '/fish/deliveries',
+        actors: ['logistics', 'admin'], readers: ['sales'], flow: 'v2',
       },
     ],
   },

@@ -71,3 +71,13 @@ INSERT INTO user_profiles (id, company_id, role, is_active, full_name, email) VA
   ('10000000-0000-0000-0000-000000000033', '00000000-0000-0000-0000-000000000002', 'staff', true, 'production2', 'production2@e2e.test');
 INSERT INTO user_module_roles (company_id, user_id, module_key, module_role) VALUES
   ('00000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000033', 'fish_mrp', 'production');
+-- v62 (flow v2, R7): logistics of the OTHER company plans the deliveries of
+-- the closed production orders, prints box labels and confirms delivery. The
+-- default depot carries the origin code printed on every label.
+INSERT INTO auth.users (id) VALUES ('10000000-0000-0000-0000-000000000034');
+INSERT INTO user_profiles (id, company_id, role, is_active, full_name, email) VALUES
+  ('10000000-0000-0000-0000-000000000034', '00000000-0000-0000-0000-000000000002', 'staff', true, 'logistics2', 'logistics2@e2e.test');
+INSERT INTO user_module_roles (company_id, user_id, module_key, module_role) VALUES
+  ('00000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000034', 'fish_mrp', 'logistics');
+INSERT INTO fish_depots (company_id, code, name, lat, lng, is_default, origin_code) VALUES
+  ('00000000-0000-0000-0000-000000000002', 'MHC', 'ท่ามหาชัย', 13.547, 100.274, true, 'TH-MHC');

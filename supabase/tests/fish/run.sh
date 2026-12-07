@@ -133,6 +133,7 @@ P -f "$HERE/p18_v2_pricing.sql" >/dev/null
 P -f "$HERE/p19_v2_bookings.sql" >/dev/null
 P -f "$HERE/p20_v2_orders.sql" >/dev/null
 P -f "$HERE/p21_v2_production.sql" >/dev/null
+P -f "$HERE/p22_v2_deliveries.sql" >/dev/null
 
 # Lock order (v34), on a third copy: one order with output recorded, then a
 # further issue and a close at once. A separate session holds the allocation so
@@ -247,7 +248,7 @@ P -c "SELECT t_ok('CONCURRENCY the lot is booked exactly once over: 40 + 60', '$
 # while a third session holds the first group for 2 s. Groups lock in id
 # order, so neither deadlocks; 6 + 6 of 10 pieces cannot both fit, so exactly
 # one is refused with E_INSUFFICIENT_STOCK and 6 pieces are held.
-for m in v55 v56 v57 v58 v59 v60 v61; do
+for m in v55 v56 v57 v58 v59 v60 v61 v62; do
   PGOPTIONS='-c client_min_messages=warning' R -f "$ROOT/supabase/migration_$m.sql" >/dev/null
 done
 R >/dev/null <<SQL
