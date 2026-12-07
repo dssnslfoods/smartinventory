@@ -86,6 +86,8 @@ const FishOrderNewPage       = lazy(() => import('@/pages/fish/FishOrderNewPage'
 const FishOrderDetailPage    = lazy(() => import('@/pages/fish/FishOrderDetailPage'));
 const FishProductionPage     = lazy(() => import('@/pages/fish/FishProductionPage'));
 const FishProductionDetailPage = lazy(() => import('@/pages/fish/FishProductionDetailPage'));
+const FishProductionV2Page   = lazy(() => import('@/pages/fish/FishProductionV2Page'));
+const FishProductionDetailV2Page = lazy(() => import('@/pages/fish/FishProductionDetailV2Page'));
 const FishDeliveriesPage     = lazy(() => import('@/pages/fish/FishDeliveriesPage'));
 const FishDeliveryDetailPage = lazy(() => import('@/pages/fish/FishDeliveryDetailPage'));
 const FishDashboardPage      = lazy(() => import('@/pages/fish/FishDashboardPage'));
@@ -418,11 +420,11 @@ function App() {
                               {/* P6 — Module 5.0 (SRS section 7) */}
                               <Route
                                 path="/production"
-                                element={<RequireFishRole roles={['production', 'ho_sales', 'executive', 'admin']}><FishProductionPage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['production', 'ho_sales', 'executive', 'admin']}><FlowSwitch v1={<FishProductionPage />} v2={<FishProductionV2Page />} /></RequireFishRole>}
                               />
                               <Route
                                 path="/production/:id"
-                                element={<RequireFishRole roles={['production', 'ho_sales', 'executive', 'admin']}><FishProductionDetailPage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['production', 'ho_sales', 'executive', 'admin']}><FlowSwitch v1={<FishProductionDetailPage />} v2={<FishProductionDetailV2Page />} /></RequireFishRole>}
                               />
                               {/* P7 — Module 6.0 (SRS section 7) */}
                               <Route

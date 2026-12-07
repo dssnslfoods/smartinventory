@@ -83,6 +83,8 @@ export function FishOrderDetailV2Page() {
   const canEdit = mine && isDraft && ready;
   const canCancel = mine && (isDraft || (so.status === 'CONFIRMED' && pos.every(p => p.status === 'PLANNED')));
   const totalEst = lines.reduce<number | null>((s, l) => (s === null || l.est_amount === null ? null : s + l.est_amount), 0);
+  const weighedPcs = lines.reduce((s, l) => s + l.weighed_pcs, 0);
+  const totalReal = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
 
   const removeLine = async (lineId: string) => {
     setError(null);
@@ -160,6 +162,10 @@ export function FishOrderDetailV2Page() {
               <Stat label={O.pcs}       value={fmtPcs(l.pcs)} />
               <Stat label={O.price}     value={fmtBaht(l.price_per_kg)} />
               <Stat label={O.estAmount} value={l.est_amount === null ? '–' : fmtBaht(l.est_amount)} />
+              {l.weighed_pcs > 0 && <>
+                <Stat label={O.weighed} value={O.weighedOf(l.weighed_pcs, l.pcs, fmtKg(l.weighed_kg))} />
+                <Stat label={O.amount}  value={fmtBaht(l.amount)} />
+              </>}
             </dl>
             <div className="px-5 pb-3 flex flex-wrap gap-1.5">
               {SPEC_TIERS.filter(t => spec[t]).map(t => (
@@ -184,6 +190,13 @@ export function FishOrderDetailV2Page() {
         <span className="text-lg font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{totalEst === null ? '–' : fmtBaht(totalEst)}</span>
       </div>
       <p className="text-[11px] text-right" style={{ color: 'var(--text-muted)' }}>{O.estNote}</p>
+      {weighedPcs > 0 && <>
+        <div className="flex items-baseline justify-end gap-3">
+          <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.totalReal}</span>
+          <span className="text-lg font-semibold tabular-nums" style={{ color: 'var(--text)' }} aria-label={O.totalReal}>{fmtBaht(totalReal)}</span>
+        </div>
+        <p className="text-[11px] text-right" style={{ color: 'var(--text-muted)' }}>{O.realNote}</p>
+      </>}
 
       {pos.length > 0 && (
         <section className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }} aria-label={O.production}>

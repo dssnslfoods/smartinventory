@@ -49,6 +49,10 @@ export interface SoLineV2 {
   price_per_kg:      number;
   avg_kg:            number | null;
   est_amount:        number | null;
+  /** v61 — pieces weighed by production, their kg, and kg × price/kg */
+  weighed_pcs:       number;
+  weighed_kg:        number;
+  amount:            number;
   created_at:        string;
 }
 
@@ -135,6 +139,7 @@ export function useSoLines(soId?: string) {
           ...(raw as unknown as SoLineV2),
           pcs: num(raw.pcs), base_price_per_kg: num(raw.base_price_per_kg), adj_per_kg: num(raw.adj_per_kg),
           price_per_kg: num(raw.price_per_kg), avg_kg: numOrNull(raw.avg_kg), est_amount: numOrNull(raw.est_amount),
+          weighed_pcs: num(raw.weighed_pcs), weighed_kg: num(raw.weighed_kg), amount: num(raw.amount),
         };
       });
     },

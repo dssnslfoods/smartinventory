@@ -197,6 +197,7 @@ export const FISH_STAGES: readonly FishStage[] = [
     icon:    Factory,
     actors:  ['production'],
     viewers: ['production', 'ho_sales', 'executive', 'admin'],
+    v2: { label: t.workflow.production.label, summary: t.workflow.production.summaryV2 },
     items: [
       { path: '/fish/production', label: t.production.title, icon: Factory, viewers: ['production', 'ho_sales', 'executive', 'admin'] },
     ],
@@ -204,7 +205,12 @@ export const FISH_STAGES: readonly FishStage[] = [
       {
         from: 'production_orders', column: 'status', values: ['PLANNED', 'IN_PROGRESS'],
         label: t.workflow.production.queue, link: '/fish/production',
-        actors: ['production', 'admin'],
+        actors: ['production', 'admin'], flow: 'v1',
+      },
+      {
+        from: 'fish_production_orders', column: 'status', values: ['PLANNED', 'IN_PROGRESS'],
+        label: t.workflow.production.queue, link: '/fish/production',
+        actors: ['production', 'admin'], flow: 'v2',
       },
     ],
   },
