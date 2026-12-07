@@ -142,6 +142,29 @@ CREATE TRIGGER trg_pool_ledger_v2
   AFTER INSERT ON public.pool_ledger
   FOR EACH ROW EXECUTE FUNCTION public.fn_trg_pool_ledger_v2();
 
+-- The v1 fn_update_lot still runs on any lot and writes species_id. On a v2
+-- lot that would leave its groups on another species' weight classes, so a
+-- v2 lot keeps its species and stays v2 whoever updates it.
+CREATE OR REPLACE FUNCTION public.fn_trg_auction_lots_v2_guard()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF OLD.total_pcs IS NOT NULL
+     AND (NEW.species_id IS DISTINCT FROM OLD.species_id OR NEW.total_pcs IS NULL) THEN
+    RAISE EXCEPTION USING MESSAGE = 'E_FLOW_VERSION', DETAIL = 'a v2 lot keeps its species and its pieces';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.fn_trg_auction_lots_v2_guard() FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_auction_lots_v2_guard ON public.auction_lots;
+CREATE TRIGGER trg_auction_lots_v2_guard
+  BEFORE UPDATE OF species_id, total_pcs ON public.auction_lots
+  FOR EACH ROW EXECUTE FUNCTION public.fn_trg_auction_lots_v2_guard();
+
 -- ── 5. Internal guard ───────────────────────────────────────────────────────
 -- The caller's company, when the caller holds one of the roles and the
 -- company runs flow v2. Otherwise E_FORBIDDEN or E_FLOW_VERSION.
@@ -582,6 +605,8 @@ COMMIT;
 --   DROP FUNCTION IF EXISTS public.fn2_apply_lot_groups(public.auction_lots, JSONB);
 --   DROP FUNCTION IF EXISTS public.fn2_lock_lot(UUID, UUID);
 --   DROP FUNCTION IF EXISTS public.fn2_require_v2(app_role[]);
+--   DROP TRIGGER IF EXISTS trg_auction_lots_v2_guard ON public.auction_lots;
+--   DROP FUNCTION IF EXISTS public.fn_trg_auction_lots_v2_guard();
 --   DROP TRIGGER IF EXISTS trg_pool_ledger_v2 ON public.pool_ledger;
 --   DROP FUNCTION IF EXISTS public.fn_trg_pool_ledger_v2();
 --   ALTER TABLE public.pool_ledger DROP CONSTRAINT IF EXISTS pool_ledger_pcs_check;

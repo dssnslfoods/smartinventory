@@ -172,6 +172,12 @@ SELECT t_err('V57 the v1 receive cannot book a v2 lot',
   format('SELECT fn_receive_lot(%L, 6)', (SELECT id FROM l4)), 'E_FLOW_VERSION');
 SELECT t_ok('V57 and the v2 lot is untouched',
   status = 'AUCTIONED' AND received_qty_kg IS NULL) FROM auction_lots WHERE id = (SELECT id FROM l4);
+SELECT t_err('V57 the v1 update cannot move a v2 lot to another species',
+  format('SELECT fn_update_lot(%L, current_date, %L, %L, 6, 90, 0, NULL)', (SELECT id FROM l4),
+         '20000000-0000-0000-0000-000000000009', 'v1 rpc'), 'E_FLOW_VERSION');
+SELECT fn_update_lot((SELECT id FROM l4), current_date, :SNAPPER, 'v1 rpc edited', 6, 90, 0, NULL);
+SELECT t_ok('V57 a v1 update that keeps the species leaves the lot v2',
+  species_id = :SNAPPER AND total_pcs = 4 AND source_name = 'v1 rpc edited') FROM auction_lots WHERE id = (SELECT id FROM l4);
 SELECT t_as('admin');
 SELECT t_err('V57 the v1 pool adjustment cannot touch a v2 lot',
   format('SELECT fn_adjust_pool(%L, -1, %L)', (SELECT id FROM l1), 'x'), 'E_FLOW_VERSION');
