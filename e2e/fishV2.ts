@@ -60,14 +60,18 @@ export async function pricedLot(browser: Browser): Promise<string> {
  * A closed v2 production order: salesv2 books 2 pieces of a priced lot for
  * ร้านจองตัว · หน้าร้าน, confirms a sales order (ขอดเกล็ด, ลังโฟม), and
  * production2 weighs 2.4 + 2.6 kg, issues, records 4 kg output and closes.
- * Returns the SO number and the sales page left on the order.
+ * Another customer can be named. Returns the SO and lot numbers and the
+ * sales page left on the order.
  */
-export async function closedOrder(browser: Browser): Promise<{ soNo: string; sales: Page; orderUrl: string }> {
+export async function closedOrder(
+  browser: Browser,
+  customer: { search: string; pick: RegExp } = { search: 'ร้านจอง', pick: /590001.*ร้านจองตัว/ },
+): Promise<{ soNo: string; lotNo: string; sales: Page; orderUrl: string }> {
   const lotNo = await pricedLot(browser);
   const s = await login(browser, 'salesv2');
   await s.goto('/fish/bookings/new');
-  await s.getByLabel('ลูกค้า', { exact: true }).fill('ร้านจอง');
-  await s.getByRole('button', { name: /590001.*ร้านจองตัว/ }).click();
+  await s.getByLabel('ลูกค้า', { exact: true }).fill(customer.search);
+  await s.getByRole('button', { name: customer.pick }).click();
   await s.getByRole('combobox', { name: 'รายการ 1', exact: true })
     .selectOption({ label: `${lotNo} · ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 10 ตัว · 48.00 บ./กก.` });
   await s.getByLabel('จำนวน (ตัว) 1', { exact: true }).fill('2');
@@ -119,5 +123,5 @@ export async function closedOrder(browser: Browser): Promise<{ soNo: string; sal
   await expect(dialog(p)).toBeHidden();
   await expect(p.getByText('ผลิตเสร็จ', { exact: true })).toBeVisible();
   await p.context().close();
-  return { soNo, sales: s, orderUrl };
+  return { soNo, lotNo, sales: s, orderUrl };
 }

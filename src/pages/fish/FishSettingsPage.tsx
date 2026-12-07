@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Loader2, Save, Info, GitBranch } from 'lucide-react';
 import { useFishSettings, useSaveSetting } from '@/hooks/useFishQuery';
-import { useFishFlowVersion } from '@/hooks/useFishMasterV2';
+import { useFishFlowVersion, type FishFlowVersion } from '@/hooks/useFishMasterV2';
+import { useFlowOpenWork, useSetFlowVersion } from '@/hooks/useFishDashboardV2';
+import { Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
 import { ALLOCATOR_CANDIDATES } from '@/hooks/useFishAllocations';
 import { errorMessage } from '@/lib/errors';
 import { holdHoursError } from '@/lib/formRules';
@@ -106,7 +108,7 @@ export function FishSettingsPage() {
 
       <div className="space-y-4">
 
-        {/* ── fish_flow_version (v56, FR2-0.9) — shown only; the switch opens in R8 ── */}
+        {/* ── fish_flow_version (v56; switch v63, FR2-0.9) ── */}
         <section
           className="rounded-xl border p-5"
           style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
@@ -118,10 +120,7 @@ export function FishSettingsPage() {
           <p className="text-sm" style={{ color: 'var(--text)' }} data-testid="flow-version">
             {F.current} <span className="font-semibold">{flow === 'v2' ? F.v2 : F.v1}</span>
           </p>
-          <p className="flex items-start gap-1.5 text-xs mt-3" style={{ color: 'var(--text-muted)' }}>
-            <Info size={13} className="shrink-0 mt-0.5" />
-            {F.pending}
-          </p>
+          <FlowSwitchControl flow={flow} />
         </section>
 
         {/* ── allocation_hold_hours (A-03) ── */}
@@ -215,3 +214,61 @@ export function FishSettingsPage() {
 }
 
 export default FishSettingsPage;
+
+// FR2-0.9 (v63): the switch is offered only when the flow being left has no
+// open work; the RPC checks the same again.
+function FlowSwitchControl({ flow }: { flow: FishFlowVersion }) {
+  const F = th.fish.flowVersion;
+  const target: FishFlowVersion = flow === 'v2' ? 'v1' : 'v2';
+  const { data: open, isLoading, error: openError } = useFlowOpenWork(flow, true);
+  const setFlow = useSetFlowVersion();
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  const submit = async () => {
+    setError(null);
+    try {
+      const v = await setFlow.mutateAsync(target);
+      setConfirming(false);
+      setDone(F.switched(v));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  if (isLoading) return <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>{F.checking}</p>;
+  if (openError) return <p className="text-xs mt-3 text-red-500">{errorMessage(openError)}</p>;
+  const blocked = (open ?? []).length > 0;
+
+  return (
+    <div className="mt-3 space-y-2" aria-label={F.title}>
+      {done && <p className="text-sm text-emerald-600 dark:text-emerald-400" role="status">{done}</p>}
+      {blocked ? (
+        <div className="text-xs space-y-1" style={{ color: 'var(--text-muted)' }} role="note">
+          <p className="flex items-start gap-1.5"><Info size={13} className="shrink-0 mt-0.5" />{F.blocked(flow)}</p>
+          <ul className="list-disc pl-8">
+            {open!.map(w => <li key={w.kind}>{F.openKinds[w.kind] ?? w.kind}: {w.n}</li>)}
+          </ul>
+          {flow === 'v1' && <p className="pl-5">{F.closeoutHint}</p>}
+        </div>
+      ) : (
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{F.canSwitch(flow)}</p>
+      )}
+      <PrimaryButton onClick={() => { setError(null); setConfirming(true); }} disabled={blocked}>
+        <GitBranch size={14} />{F.switchTo(target)}
+      </PrimaryButton>
+      {error && !confirming && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {confirming && (
+        <Modal title={F.confirmTitle(target)} onClose={() => setConfirming(false)}
+          footer={<>
+            <SecondaryButton onClick={() => setConfirming(false)}>{th.common.cancel}</SecondaryButton>
+            <PrimaryButton onClick={submit} busy={setFlow.isPending}>{F.switchTo(target)}</PrimaryButton>
+          </>}>
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{F.confirmBody(target)}</p>
+          {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+        </Modal>
+      )}
+    </div>
+  );
+}

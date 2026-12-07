@@ -9,8 +9,9 @@ import { bySpecies, marginPct, presetRange, type RangePreset } from '@/lib/fishR
 import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtDate, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { cn } from '@/utils/format';
 import { Modal, Pager, SortHeader } from '@/components/fish/FishUi';
+import { Empty, RangePicker, Section, TD, TH, Tile } from '@/components/fish/DashboardBlocks';
+import { fieldStyle, ink, muted } from '@/components/fish/dashboardStyles';
 import { compareBy, inputCls, type SortDir } from '@/components/fish/fishUiShared';
 
 // FR-7.1–7.5 — read-only executive dashboard. Every figure comes from an rpt_*
@@ -26,10 +27,6 @@ const KINDS: { kind: PipelineKind; label: string; statuses: Record<string, strin
   { kind: 'delivery',         label: th.fish.deliveries.list,   statuses: th.fish.deliveryStatus },
 ];
 const GROUPS: MarginGroup[] = ['species', 'customer', 'day', 'week', 'month'];
-const PRESETS: RangePreset[] = ['day', 'week', 'month', 'custom'];
-const fieldStyle = { backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--text)' } as const;
-const muted = { color: 'var(--text-muted)' } as const;
-const ink = { color: 'var(--text)' } as const;
 
 export function FishDashboardPage() {
   const [preset, setPreset] = useState<RangePreset>('month');
@@ -45,22 +42,7 @@ export function FishDashboardPage() {
           <h1 className="text-xl font-bold" style={ink}>{B.title}</h1>
           <p className="text-sm mt-0.5" style={muted}>{B.subtitle}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex rounded-lg border p-0.5" style={fieldStyle}>
-            {PRESETS.map(p => (
-              <button key={p} onClick={() => pick(p)} aria-pressed={preset === p}
-                className={cn('px-3 py-1.5 rounded-md text-sm', preset === p ? 'text-white font-medium' : 'hover:bg-[var(--bg-alt)]')}
-                style={preset === p ? { backgroundColor: '#0891b2' } : ink}>{B.presets[p]}</button>
-            ))}
-          </div>
-          {preset === 'custom' ? (
-            <span className="flex items-center gap-1.5">
-              <input type="date" aria-label={B.from} value={range.from} onChange={e => setRange(r => ({ ...r, from: e.target.value }))} className={inputCls} style={fieldStyle} />
-              <span style={muted}>–</span>
-              <input type="date" aria-label={B.to} value={range.to} onChange={e => setRange(r => ({ ...r, to: e.target.value }))} className={inputCls} style={fieldStyle} />
-            </span>
-          ) : <span className="text-sm tabular-nums" style={muted}>{fmtDate(range.from)} – {fmtDate(range.to)}</span>}
-        </div>
+        <RangePicker preset={preset} range={range} onPreset={pick} onRange={setRange} />
       </div>
       <Margin from={range.from} to={range.to} />
       <Pipeline from={range.from} to={range.to} />
@@ -69,42 +51,6 @@ export function FishDashboardPage() {
     </div>
   );
 }
-
-// ── Building blocks ───────────────────────────────────────────────────────────
-
-function Section({ title, hint, right, loading, error, children }: {
-  title: string; hint?: string; right?: React.ReactNode; loading: boolean; error: unknown; children: React.ReactNode;
-}) {
-  return (
-    <section className="rounded-xl border p-4 space-y-4" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><h2 className="font-semibold" style={ink}>{title}</h2>{hint && <p className="text-xs" style={muted}>{hint}</p>}</div>
-        {right}
-      </div>
-      {error ? <p className="text-sm text-red-500">{errorMessage(error)}</p>
-        : loading ? <div className="flex justify-center py-8"><Loader2 size={20} className="animate-spin" style={muted} /></div>
-        : children}
-    </section>
-  );
-}
-
-function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
-  return (
-    <div className="rounded-lg px-4 py-3" style={{ backgroundColor: 'var(--bg-alt)' }}>
-      <span className="block text-xs" style={muted}>{label}</span>
-      <span className="block text-xl font-bold" style={ink}>{value}</span>
-      {sub && <span className="block text-xs" style={muted}>{sub}</span>}
-    </div>
-  );
-}
-
-const TH = ({ children, right }: { children: React.ReactNode; right?: boolean }) => (
-  <th className={cn('px-3 py-2 text-xs font-semibold whitespace-nowrap', right ? 'text-right' : 'text-left')} style={muted}>{children}</th>
-);
-const TD = ({ children, right }: { children: React.ReactNode; right?: boolean }) => (
-  <td className={cn('px-3 py-2', right && 'text-right tabular-nums whitespace-nowrap')} style={ink}>{children}</td>
-);
-const Empty = ({ text }: { text: string }) => <p className="text-sm py-4" style={muted}>{text}</p>;
 
 // ── FR-7.3 sales against cost ────────────────────────────────────────────────
 

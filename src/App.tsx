@@ -45,6 +45,7 @@ const ModuleAccessPage    = lazy(() => import('@/pages/admin/ModuleAccessPage').
 const FishLayout             = lazy(() => import('@/pages/fish/FishLayout').then(m => ({ default: m.FishLayout })));
 const ManualPage             = lazy(() => import('@/pages/ManualPage'));
 const FishManualPage         = lazy(() => import('@/pages/fish/FishManualPage'));
+const FishManualV2Page       = lazy(() => import('@/pages/fish/FishManualV2Page'));
 const FishHomePage           = lazy(() => import('@/pages/fish/FishHomePage'));
 const MasterSpeciesPage      = lazy(() => import('@/pages/fish/MasterSpeciesPage'));
 const MasterProcessingPage   = lazy(() => import('@/pages/fish/MasterProcessingPage'));
@@ -91,6 +92,7 @@ const FishProductionDetailV2Page = lazy(() => import('@/pages/fish/FishProductio
 const FishDeliveriesPage     = lazy(() => import('@/pages/fish/FishDeliveriesPage'));
 const FishDeliveryDetailPage = lazy(() => import('@/pages/fish/FishDeliveryDetailPage'));
 const FishDashboardPage      = lazy(() => import('@/pages/fish/FishDashboardPage'));
+const FishDashboardV2Page    = lazy(() => import('@/pages/fish/FishDashboardV2Page'));
 const FishDeliveryPrintPage  = lazy(() => import('@/pages/fish/FishDeliveryPrintPage'));
 // Flow v2, R7 (migration_v62)
 const FishDeliveriesV2Page      = lazy(() => import('@/pages/fish/FishDeliveriesV2Page'));
@@ -335,7 +337,7 @@ function App() {
                             <Routes>
                               <Route path="/"              element={<FishHomePage />} />
                               <Route path="/notifications" element={<FishNotificationsPage />} />
-                              <Route path="/manual"        element={<FishManualPage />} />
+                              <Route path="/manual"        element={<FlowSwitch v1={<FishManualPage />} v2={<FishManualV2Page />} />} />
                               <Route
                                 path="/master/species"
                                 element={<RequireFishRole roles={['admin']}><MasterSpeciesPage /></RequireFishRole>}
@@ -462,7 +464,7 @@ function App() {
                               {/* P8 — Module 7.0 (SRS section 7) */}
                               <Route
                                 path="/dashboard"
-                                element={<RequireFishRole roles={['executive', 'ho_sales', 'admin']}><FishDashboardPage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['executive', 'ho_sales', 'admin']}><FlowSwitch v1={<FishDashboardPage />} v2={<FishDashboardV2Page />} /></RequireFishRole>}
                               />
                               <Route path="*" element={<Navigate to="/fish" replace />} />
                             </Routes>

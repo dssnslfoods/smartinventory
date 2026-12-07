@@ -1,5 +1,28 @@
 # Changelog
 
+## SmartFishFlow v2 R8: dashboard ผู้บริหาร คู่มือ และการสลับ flow — 2026-12-07
+
+`supabase/migration_v63.sql` (เจ้าของรันเองใน Supabase SQL Editor) ไม่แก้ตาราง
+และไม่แก้ฟังก์ชันของ v1 ยกเว้น `fn_set_fish_flow_version` ของ v56 (re-run v63
+หลัง re-run v56)
+
+- **Dashboard v2** (FR2-7.1–7.4): `rpt2_pool_summary` สต๊อกเป็นตัว/กก. ต่อกลุ่ม
+  พร้อมมูลค่าต้นทุน, `rpt2_price_rounds` ผลขายตามรอบราคาและเวลาจนขายหมดกลุ่ม,
+  `rpt2_margin` ยอดจริงเทียบต้นทุนตาม **วันที่เบิก** แยกชนิด/ลูกค้า/สเปก/วัน/
+  สัปดาห์/เดือน, `rpt2_fulfilment` แผนส่งตามขั้นและที่ล่าช้า เปิดได้เฉพาะ
+  executive, ho_sales, admin หน้า `/fish/dashboard` สลับตาม `fish_flow_version`
+- **สลับ flow** (FR2-0.9): `fn_set_fish_flow_version` ปฏิเสธ (`E_INVALID_STATE`)
+  เมื่อ flow ที่ออกยังมีงานค้าง (`fn_fish_flow_open_work`) ตรวจทั้งสองทิศทาง
+  หน้าตั้งค่ามีปุ่มสลับพร้อมรายการงานค้าง
+- **ปิดงานทดสอบ v1** (SRS v2 หัวข้อ 10): `scripts/fish-v1-closeout.sql` เจ้าของ
+  รันเอง ปิดงานค้างผ่าน RPC ของ v1 ในนามผู้ดูแล Fish ไม่ลบข้อมูล ทั้งหมดหรือไม่
+  เปลี่ยนเลย (SRS v2 ภาคผนวก B ข้อ 19)
+- **คู่มือ v2**: `/fish/manual` สลับตาม flow มีภาพรวม ตัวอย่างใช้งานจริง งานตาม
+  บทบาท การสลับ flow และสถานะ (`src/i18n/fishManualV2.ts`)
+- ทดสอบ: `supabase/tests/fish/p23_v2_dashboard_cutover.sql` (รวมการรันสคริปต์
+  ปิดงานบนข้อมูลทดสอบ), Vitest `fishReportV2.test.ts`, e2e
+  `fish-v2-dashboard.spec.ts` (ผู้ใช้ทดสอบ `exec2`, `admin2`)
+
 ## SmartFishFlow v2 R7: ใบจัดส่งต่อแผนส่ง label หน้ากล่อง และ tracking — 2026-12-07
 
 `supabase/migration_v62.sql` (เจ้าของรันเองใน Supabase SQL Editor) บริษัทที่ยัง
