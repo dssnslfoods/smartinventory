@@ -36,7 +36,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   E_NOT_OWNER:              'คุณไม่ใช่เจ้าของรายการนี้',
   E_EXPIRED:                'สิทธิการจองหมดอายุแล้ว',
   E_ALREADY_PROCESSED:      'รายการนี้ถูกดำเนินการไปแล้ว',
-  E_DUPLICATE_OPEN_REQUEST: 'มีคำขอที่รออนุมัติอยู่แล้วสำหรับล็อตนี้',
+  E_DUPLICATE_OPEN_REQUEST: 'มีคำขอที่รออนุมัติอยู่แล้วสำหรับรายการนี้',
   E_CUSTOMER_REQUIRED:      'ต้องระบุลูกค้าก่อนจองปลา',
   E_FLOW_VERSION:           'รายการนี้ใช้กับ flow การทำงานที่บริษัทยังไม่ได้เปิดใช้',
   E_NOT_WEIGHED:            'ยังชั่งน้ำหนักปลาไม่ครบ',

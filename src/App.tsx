@@ -64,6 +64,9 @@ const FishPoolPage           = lazy(() => import('@/pages/fish/FishPoolPage'));
 const FishLotNewV2Page       = lazy(() => import('@/pages/fish/FishLotNewV2Page'));
 const FishLotDetailV2Page    = lazy(() => import('@/pages/fish/FishLotDetailV2Page'));
 const FishPoolV2Page         = lazy(() => import('@/pages/fish/FishPoolV2Page'));
+// Flow v2, R3 (migration_v58)
+const FishPricingV2Page      = lazy(() => import('@/pages/fish/FishPricingV2Page'));
+const FishSellableV2Page     = lazy(() => import('@/pages/fish/FishSellableV2Page'));
 const FishPricingPage        = lazy(() => import('@/pages/fish/FishPricingPage'));
 const FishPriceRulesPage     = lazy(() => import('@/pages/fish/FishPriceRulesPage'));
 const FishSellablePage       = lazy(() => import('@/pages/fish/FishSellablePage'));
@@ -355,7 +358,7 @@ function App() {
                               {/* P3 — Module 2.0 (SRS section 7; /sellable added, migration_v28 decision 2) */}
                               <Route
                                 path="/pricing"
-                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishPricingPage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FlowSwitch v1={<FishPricingPage />} v2={<FishPricingV2Page />} /></RequireFishRole>}
                               />
                               <Route
                                 path="/pricing/rules"
@@ -363,7 +366,7 @@ function App() {
                               />
                               <Route
                                 path="/sellable"
-                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'sales', 'executive', 'admin']}><FishSellablePage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'sales', 'executive', 'admin']}><FlowSwitch v1={<FishSellablePage />} v2={<FishSellableV2Page />} /></RequireFishRole>}
                               />
                               {/* P4 — Module 3.0 (SRS section 7). /allocations/new checks allocator_roles itself. */}
                               <Route

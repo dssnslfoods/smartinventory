@@ -1,5 +1,31 @@
 # Changelog
 
+## SmartFishFlow v2 R3: ราคารอบต่อกลุ่มน้ำหนัก — 2026-12-07
+
+`supabase/migration_v58.sql` (เจ้าของรันเองใน Supabase SQL Editor) บริษัทที่ยัง
+เป็น `v1` ไม่เห็นความเปลี่ยนแปลง ไม่แก้ฟังก์ชันของ v1
+
+- **ราคาเป็นรอบต่อกลุ่ม** (FR2-2.2–2.4, BR2-03) ในตารางใหม่ `fish_price_rounds`
+  แยกจาก `price_requests` ของ v1 (SRS v2 ภาคผนวก B ข้อ 14): purchase ขอพร้อม
+  ราคาที่เสนอ (`fn2_request_price`), ho_sales / executive / admin อนุมัติ (แก้ราคา
+  ได้) หรือปฏิเสธพร้อมเหตุผล (`fn2_decide_price`), executive / admin กำหนดราคาตรง
+  มีผลทันที เหตุผลไม่บังคับ (`fn2_set_group_price`) อนุมัติแล้วเป็นรอบใหม่
+  `round_no` + 1 รอบเดิมเป็น `SUPERSEDED` เปิดคำขอได้ครั้งละ 1 รายการต่อกลุ่ม
+- **แจ้งเตือน** (5.8): คำขอใหม่ → ho_sales, executive; ราคาใหม่ → purchase และ
+  sales (ลิงก์ไปหน้าปลาที่ขายได้); ปฏิเสธ → ผู้ขอ
+- **หน้าราคาขาย v2** (`/fish/pricing`): กลุ่มที่ยังไม่มีราคา, รออนุมัติ, ราคาต่อกลุ่ม
+  (ตัวว่าง กก. เฉลี่ย ต้นทุน/กก. ราคารอบปัจจุบัน ส่วนต่าง %) และประวัติทุกรอบพร้อม
+  ผู้ขอ/ผู้อนุมัติ (FR2-2.1, 2.5)
+- **ปลาที่ขายได้ v2** (`/fish/sellable`, `v2_sellable_groups`): กลุ่มที่มีราคาอนุมัติ
+  และมีตัวว่าง พร้อมราคาและรอบ ไม่มีต้นทุน sales อ่านได้ อัปเดตผ่าน broadcast
+  `price_changed` เดิม
+- **กันข้อมูลปนกัน**: trigger `trg_price_requests_v2_guard` ทำให้ `fn_request_price`
+  / `fn_set_lot_price` ของ v1 ใช้กับล็อต v2 ไม่ได้ (`E_FLOW_VERSION`)
+- ข้อความ `E_DUPLICATE_OPEN_REQUEST` เปลี่ยนจาก "สำหรับล็อตนี้" เป็น "สำหรับรายการนี้"
+  ให้ใช้ได้ทั้งสอง flow
+- ทดสอบ: `supabase/tests/fish/p18_v2_pricing.sql`, Vitest `fishPriceRounds.test.ts`,
+  e2e `fish-v2-pricing.spec.ts` (เพิ่มผู้ใช้ ho_sales / sales ของบริษัท OTHER)
+
 ## SmartFishFlow v2 R2: ล็อตนับตัวแบ่งตามกลุ่มน้ำหนัก และ Pool ตัว/กก. — 2026-12-07
 
 `supabase/migration_v57.sql` (เจ้าของรันเองใน Supabase SQL Editor) บริษัทที่ยัง
