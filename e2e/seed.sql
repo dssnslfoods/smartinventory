@@ -64,3 +64,10 @@ INSERT INTO fish_customer_sites (company_id, customer_id, name, is_primary)
   SELECT company_id, id, 'หน้าร้าน', true FROM customers WHERE code = 'V2C1';
 INSERT INTO fish_customer_sites (company_id, customer_id, name)
   SELECT company_id, id, 'โกดังลาดพร้าว' FROM customers WHERE code = 'V2C1';
+-- v61 (flow v2, R6): production of the OTHER company weighs, issues and
+-- closes the production orders of salesv2's sales orders.
+INSERT INTO auth.users (id) VALUES ('10000000-0000-0000-0000-000000000033');
+INSERT INTO user_profiles (id, company_id, role, is_active, full_name, email) VALUES
+  ('10000000-0000-0000-0000-000000000033', '00000000-0000-0000-0000-000000000002', 'staff', true, 'production2', 'production2@e2e.test');
+INSERT INTO user_module_roles (company_id, user_id, module_key, module_role) VALUES
+  ('00000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000033', 'fish_mrp', 'production');

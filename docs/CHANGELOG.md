@@ -1,5 +1,32 @@
 # Changelog
 
+## SmartFishFlow v2 R6: ชั่งรายตัว เบิก ผลผลิต และปิดใบสั่งผลิต — 2026-12-07
+
+`supabase/migration_v61.sql` (เจ้าของรันเองใน Supabase SQL Editor) บริษัทที่ยัง
+เป็น `v1` ไม่เห็นความเปลี่ยนแปลง ไม่แก้ฟังก์ชันของ v1
+
+- **ชั่งรายตัว** (FR2-5.2, BR2-11): `fn2_weigh(po_id, kg)` เพิ่มน้ำหนักทีละตัวใน
+  ตารางใหม่ `fish_piece_weights` ไม่เกินจำนวนตัวของใบสั่งผลิต แก้น้ำหนักด้วย
+  `fn2_update_weight` ตัวที่เบิกแล้วแก้ได้เฉพาะ admin และบันทึก `ADJUST` ใน Pool
+- **ยอดเงินจริง** (BR2-09): `sales_orders.total_amount` = Σ น้ำหนักที่ชั่ง ×
+  ราคา/กก. ของรายการ คำนวณใหม่ทุกครั้งที่ชั่ง/แก้/ยกเลิก ชั่งครบทุกตัวของ SO แล้ว
+  แจ้ง sales เจ้าของ SO พร้อมยอดจริง `v2_so_lines` เพิ่ม `weighed_pcs`,
+  `weighed_kg`, `amount` หน้า SO แสดงยอดจริงคู่กับยอดประมาณ
+- **เบิก** (FR2-5.3, BR2-12): `fn2_issue(po_id)` เบิกตัวที่ชั่งแล้วและยังไม่เบิก
+  เป็น `CONSUME` หนึ่งแถว (−ตัว, −กก.จริง) ใบสั่งผลิตเป็น `IN_PROGRESS` SO เป็น
+  `IN_PRODUCTION` ตัวที่เบิกแล้วไม่นับเป็นตัวที่จองอยู่อีก (`fn2_group_held`,
+  `v2_pool_balance`, `v2_sellable_groups` นิยามใหม่)
+- **ผลผลิต** (FR2-5.4, BR2-13): `fn2_record_output` เก็บน้ำหนักผลผลิต เศษ และ
+  หมายเหตุใน `fish_production_orders` แสดง yield = ผลผลิต ÷ น้ำหนักที่เบิก
+- **ปิดงาน** (FR2-5.5, BR2-15): `fn2_complete_production` ต้องเบิกครบทุกตัวและ
+  มีผลผลิต ใบสั่งผลิตเป็น `COMPLETED` SO เป็น `READY_TO_SHIP` แจ้ง logistics
+- **หน้าจอ**: `/fish/production` และ `/fish/production/:id` สลับตาม
+  `fish_flow_version` (การ์ดต่อแผนส่ง ไม่มีราคา, ช่องชั่งกด Enter ทีละตัว)
+  view ใหม่ `v2_production_orders` เมนูขั้นที่ 5 มีคิวงานของ v2
+- ทดสอบ: `supabase/tests/fish/p21_v2_production.sql`, Vitest
+  `fishProductionV2.test.ts`, e2e `fish-v2-production.spec.ts` (ผู้ใช้ทดสอบ
+  `production2`)
+
 ## SmartFishFlow v2 R5: ใบสั่งขายจากการจอง สเปก และใบสั่งผลิตต่อแผนส่ง — 2026-12-07
 
 `supabase/migration_v60.sql` (เจ้าของรันเองใน Supabase SQL Editor) บริษัทที่ยัง

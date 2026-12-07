@@ -12,7 +12,7 @@ import { ACCENT, inputCls, compareBy, type SortDir } from '@/components/fish/fis
 // Flow v2, FR2-4.1 — the v2 sales orders the caller may read: sales its own,
 // ho_sales, executive and admin all of them (RLS). Totals from v2_so_lines.
 
-type Col = 'so_no' | 'customer' | 'lines' | 'pcs' | 'est_amount' | 'delivery_date' | 'status';
+type Col = 'so_no' | 'customer' | 'lines' | 'pcs' | 'est_amount' | 'amount' | 'delivery_date' | 'status';
 
 const O = th.fish.ordersV2;
 const PAGE_SIZE = 25;
@@ -24,6 +24,8 @@ interface Row extends SalesOrderV2 {
   lines:      number;
   pcs:        number;
   est_amount: number | null;
+  /** v61 — Σ weighed kg × price/kg; null until a piece is weighed */
+  amount:     number | null;
 }
 
 export function FishOrdersV2Page() {
@@ -37,17 +39,20 @@ export function FishOrdersV2Page() {
   const [page, setPage] = useState(1);
 
   const rows: Row[] = useMemo(() => {
-    const agg = new Map<string, { lines: number; pcs: number; est: number | null }>();
+    const agg = new Map<string, { lines: number; pcs: number; est: number | null; weighed: number; amount: number }>();
     for (const l of lines) {
-      const a = agg.get(l.so_id) ?? { lines: 0, pcs: 0, est: 0 };
+      const a = agg.get(l.so_id) ?? { lines: 0, pcs: 0, est: 0, weighed: 0, amount: 0 };
       a.lines += 1;
       a.pcs += l.pcs;
       a.est = a.est === null || l.est_amount === null ? null : a.est + l.est_amount;
+      a.weighed += l.weighed_pcs;
+      a.amount += l.amount;
       agg.set(l.so_id, a);
     }
     return orders.map(o => {
       const a = agg.get(o.id);
-      return { ...o, lines: a?.lines ?? 0, pcs: a?.pcs ?? 0, est_amount: a ? a.est : null };
+      return { ...o, lines: a?.lines ?? 0, pcs: a?.pcs ?? 0, est_amount: a ? a.est : null,
+               amount: a && a.weighed > 0 ? Math.round(a.amount * 100) / 100 : null };
     });
   }, [orders, lines]);
 
@@ -55,7 +60,7 @@ export function FishOrdersV2Page() {
     const needle = q.trim().toLowerCase();
     const getters: Record<Col, (r: Row) => string | number | null> = {
       so_no: r => r.so_no, customer: r => r.customer?.name ?? '', lines: r => r.lines, pcs: r => r.pcs,
-      est_amount: r => r.est_amount, delivery_date: r => r.delivery_date, status: r => r.status,
+      est_amount: r => r.est_amount, amount: r => r.amount, delivery_date: r => r.delivery_date, status: r => r.status,
     };
     return rows
       .filter(r => (!status || r.status === status)
@@ -118,6 +123,7 @@ export function FishOrdersV2Page() {
                     <SortHeader label={O.lines}        col="lines"         sort={sort} onSort={onSort} align="right" />
                     <SortHeader label={O.pcs}          col="pcs"           sort={sort} onSort={onSort} align="right" />
                     <SortHeader label={O.estAmount}    col="est_amount"    sort={sort} onSort={onSort} align="right" />
+                    <SortHeader label={O.amount}       col="amount"        sort={sort} onSort={onSort} align="right" />
                     <SortHeader label={O.deliveryDate} col="delivery_date" sort={sort} onSort={onSort} />
                     <SortHeader label={O.status}       col="status"        sort={sort} onSort={onSort} />
                   </tr>
@@ -135,6 +141,7 @@ export function FishOrdersV2Page() {
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{r.lines}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(r.pcs)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{r.est_amount === null ? '–' : fmtBaht(r.est_amount)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{r.amount === null ? '–' : fmtBaht(r.amount)}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text)' }}>{fmtDate(r.delivery_date)}</td>
                       <td className="px-3 py-2.5"><SoStatusBadge status={r.status} /></td>
                     </tr>
