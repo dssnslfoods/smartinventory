@@ -39,3 +39,11 @@ INSERT INTO customers (company_id, code, name, address) VALUES
   ('00000000-0000-0000-0000-000000000001', 'E2E2', 'ลูกค้าจอง', '1 ถนนจอง'),
   ('00000000-0000-0000-0000-000000000001', 'E2E3', 'ลูกค้าแบ่งขาย', '3 ถนนแบ่ง'),
   ('00000000-0000-0000-0000-000000000001', 'E2E4', 'ลูกค้าป๊อปอัป', '4 ถนนป๊อป');
+-- v57 (flow v2, R2): the OTHER company runs flow v2, so purchase2 records
+-- lots in pieces split by weight class. NSL stays on v1 for the v1 specs.
+INSERT INTO app_settings (company_id, key, value)
+  VALUES ('00000000-0000-0000-0000-000000000002', 'fish_flow_version', '"v2"')
+  ON CONFLICT (company_id, key) DO UPDATE SET value = EXCLUDED.value;
+INSERT INTO fish_weight_classes (company_id, species_id, name, min_kg, max_kg, sort_order) VALUES
+  ('00000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', 'ทูน่า 1–3 กก.', 1, 3, 10),
+  ('00000000-0000-0000-0000-000000000002', '20000000-0000-0000-0000-000000000002', 'ทูน่า 3–6 กก.', 3, 6, 20);

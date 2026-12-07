@@ -1,5 +1,31 @@
 # Changelog
 
+## SmartFishFlow v2 R2: ล็อตนับตัวแบ่งตามกลุ่มน้ำหนัก และ Pool ตัว/กก. — 2026-12-07
+
+`supabase/migration_v57.sql` (เจ้าของรันเองใน Supabase SQL Editor) บริษัทที่ยัง
+เป็น `v1` ไม่เห็นความเปลี่ยนแปลง ไม่แก้ฟังก์ชันของ v1
+
+- **ล็อต v2** (FR2-1.1, 1.2): บันทึกจำนวนตัวรวม (`auction_lots.total_pcs`,
+  nullable — มีค่าเฉพาะล็อต v2) และแบ่งเป็นกลุ่มน้ำหนัก (`fish_lot_groups`)
+  จำนวนตัวทุกกลุ่มรวมกันต้องเท่ากับล็อต กลุ่มน้ำหนักซ้ำไม่ได้ แก้หัวล็อตและกลุ่ม
+  ได้ขณะ `AUCTIONED` (`fn2_create_lot`, `fn2_update_lot`, `fn2_set_lot_groups`,
+  `fn2_cancel_lot`) ฟอร์มแสดงจำนวนตัวที่ยังไม่ได้แบ่ง น้ำหนักเฉลี่ยต่อตัว และเตือน
+  เมื่อเฉลี่ยอยู่นอกช่วงของกลุ่มหรือน้ำหนักรวมของกลุ่มต่างจากล็อต
+- **รับเข้า Pool ต่อกลุ่ม** (FR2-1.4, `fn2_receive_lot`): จำนวนตัวและน้ำหนักรับจริง
+  ต่อกลุ่ม กลุ่มที่ไม่ได้รับใส่ 0 ได้ ต้นทุน/กก. = ต้นทุนรวม ÷ น้ำหนักรับจริงรวม
+  (BR2-02) ledger `RECEIVE` ต่อกลุ่ม (`pool_ledger.lot_group_id`, `qty_pcs`)
+- **Pool v2** (FR2-1.5, `v2_pool_balance`): ตัวคงคลัง / จองแล้ว / ว่าง, กก.,
+  เฉลี่ย กก./ตัว, อายุใน Pool ต่อล็อตและกลุ่ม พร้อมสรุปตามชนิดและกลุ่มน้ำหนัก
+  (ตัวที่จองเป็น 0 จนถึง R4; sales เห็นตั้งแต่ R3)
+- **กันข้อมูลปนกัน**: trigger `trg_pool_ledger_v2` บังคับว่าแถว ledger ของล็อต v2
+  ต้องระบุกลุ่ม และตัวคงเหลือของกลุ่มติดลบไม่ได้ ฟังก์ชัน v1 (`fn_receive_lot`,
+  `fn_adjust_pool`) ใช้กับล็อต v2 ไม่ได้ (`E_FLOW_VERSION`)
+- หน้า `/fish/lots/new`, `/fish/lots/:id`, `/fish/pool` สลับตาม
+  `fish_flow_version` (`FlowSwitch`) หน้ารายการล็อตแสดงคอลัมน์จำนวนตัวเมื่อเป็น v2
+  ล็อตที่บันทึกก่อนสลับเป็น v2 ยังเปิดด้วยหน้า v1
+- ทดสอบ: `supabase/tests/fish/p17_v2_lots.sql`, Vitest `fishLotGroups.test.ts`,
+  e2e `fish-v2-lots.spec.ts` (บริษัท OTHER ใน e2e ตั้งเป็น v2)
+
 ## SmartFishFlow v2 R1: master data และค่าตั้ง flow — 2026-12-07
 
 `supabase/migration_v56.sql` (เจ้าของรันเองใน Supabase SQL Editor) ไม่เปลี่ยน
