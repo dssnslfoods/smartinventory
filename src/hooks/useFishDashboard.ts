@@ -27,7 +27,7 @@ export interface DeliveryStatusRow {
 const KEY = ['fish', 'dashboard'] as const;
 
 /** Calls a report, every page of it, and turns its numeric columns into numbers. `key` orders it uniquely. */
-async function report<T>(fn: string, args: Record<string, unknown>, numeric: (keyof T)[], key: string[]): Promise<T[]> {
+export async function report<T>(fn: string, args: Record<string, unknown>, numeric: (keyof T)[], key: string[]): Promise<T[]> {
   const rows = await fetchAllRows<T>((from, to) => key
     .reduce((q, k) => q.order(k.replace('.desc', ''), { ascending: !k.endsWith('.desc') }), supabase.rpc(fn, args))
     .range(from, to));

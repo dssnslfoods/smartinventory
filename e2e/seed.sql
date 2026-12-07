@@ -81,3 +81,16 @@ INSERT INTO user_module_roles (company_id, user_id, module_key, module_role) VAL
   ('00000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000034', 'fish_mrp', 'logistics');
 INSERT INTO fish_depots (company_id, code, name, lat, lng, is_default, origin_code) VALUES
   ('00000000-0000-0000-0000-000000000002', 'MHC', 'ท่ามหาชัย', 13.547, 100.274, true, 'TH-MHC');
+-- v63 (flow v2, R8): the executive and the Fish admin of the OTHER company,
+-- and a customer only the dashboard spec sells to, so its margin row is its own.
+INSERT INTO auth.users (id) VALUES ('10000000-0000-0000-0000-000000000035'), ('10000000-0000-0000-0000-000000000036');
+INSERT INTO user_profiles (id, company_id, role, is_active, full_name, email) VALUES
+  ('10000000-0000-0000-0000-000000000035', '00000000-0000-0000-0000-000000000002', 'staff', true, 'exec2',  'exec2@e2e.test'),
+  ('10000000-0000-0000-0000-000000000036', '00000000-0000-0000-0000-000000000002', 'staff', true, 'admin2', 'admin2@e2e.test');
+INSERT INTO user_module_roles (company_id, user_id, module_key, module_role) VALUES
+  ('00000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000035', 'fish_mrp', 'executive'),
+  ('00000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000036', 'fish_mrp', 'admin');
+INSERT INTO customers (company_id, code, name, address, sap_code) VALUES
+  ('00000000-0000-0000-0000-000000000002', 'V2C2', 'ร้านแดชบอร์ด', '63 ถนนรายงาน', '590002');
+INSERT INTO fish_customer_sites (company_id, customer_id, name, is_primary)
+  SELECT company_id, id, 'หน้าร้าน', true FROM customers WHERE code = 'V2C2';
