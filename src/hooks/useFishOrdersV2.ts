@@ -60,6 +60,8 @@ export interface SoLineOption {
   so_line_id: string;
   tier:       SpecTier;
   option_id:  string;
+  /** v64 — what the sales user typed for an "อื่นๆ (ระบุ)" option */
+  detail:     string | null;
 }
 
 export interface SoSchedule {
@@ -155,7 +157,7 @@ export function useSoLineDetails(lineIds: string[]) {
       const [opts, plan] = await Promise.all([
         fetchAllRows((from, to) => supabase
           .from('fish_so_line_options')
-          .select('so_line_id, tier, option_id')
+          .select('so_line_id, tier, option_id, detail')
           .in('so_line_id', ids)
           .order('id')
           .range(from, to)),

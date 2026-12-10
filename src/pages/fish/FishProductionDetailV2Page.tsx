@@ -3,8 +3,9 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft, Loader2, Scale, PackageMinus, CheckCircle2, Pencil } from 'lucide-react';
 import {
   useProductionOrderV2, usePieceWeights, useWeigh, useUpdateWeight, useIssueV2, useRecordOutputV2,
-  useCompleteProductionV2, type PieceWeight, type ProductionOrderRowV2,
+  useCompleteProductionV2, type PieceWeight, type ProductionOrderRowV2, usePoSpecRows,
 } from '@/hooks/useFishProductionV2';
+import { REQUIRED_TIERS, SPEC_TIERS } from '@/lib/fishOrderDraft';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { errorMessage } from '@/lib/errors';
 import { fmtDate, fmtKg } from '@/lib/fishFormat';
@@ -20,12 +21,14 @@ import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 // ho_sales and executive watch. The RPCs check the same rules again.
 
 const P = th.fish.productionV2;
+const TIERS = th.fish.cutOptionMaster.tiers;
 
 export function FishProductionDetailV2Page() {
   const { id } = useParams<{ id: string }>();
   const role = useFishRole();
   const { data: po, isLoading } = useProductionOrderV2(id);
   const { data: weights = [], isSuccess: weightsLoaded } = usePieceWeights(id);
+  const { data: specRows = [] } = usePoSpecRows(id ? [id] : []);
   const [editing, setEditing] = useState<PieceWeight | null>(null);
   const [issuing, setIssuing] = useState(false);
   const [completing, setCompleting] = useState(false);
@@ -80,10 +83,14 @@ export function FishProductionDetailV2Page() {
           <p className="text-sm" style={{ color: 'var(--text)' }}>{P.pcs} {po.pcs}</p>
         </div>
         <dl className="grid grid-cols-2 gap-2 text-sm">
-          <SpecRow label={P.tier1}   value={po.tier1} />
-          <SpecRow label={P.packing} value={po.packing} />
-          <SpecRow label={P.tier2}   value={po.tier2} />
-          <SpecRow label={P.tier3}   value={po.tier3} />
+          {SPEC_TIERS.map(t => {
+            const rows = specRows.filter(r => r.tier === t);
+            if (rows.length === 0 && !REQUIRED_TIERS.includes(t)) return null;
+            return (
+              <SpecRow key={t} label={TIERS[t]}
+                value={rows.length ? rows.map(r => (r.detail ? `${r.name} — ${r.detail}` : r.name)).join(', ') : null} />
+            );
+          })}
         </dl>
       </section>
 

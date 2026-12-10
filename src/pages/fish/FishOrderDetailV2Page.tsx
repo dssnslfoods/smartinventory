@@ -14,10 +14,12 @@ import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtDate, fmtDateTime, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { parsePcs, type ScheduleDraft } from '@/lib/fishBookingDraft';
 import {
-  SPEC_TIERS, REQUIRED_TIERS, parseSoLine, specAdj, takePlan, type SpecDraft, type SpecTier,
+  SPEC_TIERS, REQUIRED_TIERS, MULTI_SPEC_TIERS, DETAIL_MAX, emptySpec, parseSoLine, pickOption, setDetail,
+  specAdj, specFromRows, takePlan, type SpecDraft, type SpecTier,
 } from '@/lib/fishOrderDraft';
 import { th } from '@/i18n/th';
 import { DeliveryStatusBadge, Field, Modal, PrimaryButton, ProdStatusBadge, SecondaryButton, SoStatusBadge } from '@/components/fish/FishUi';
+import { SpecChips } from '@/components/fish/SpecChips';
 import { BookingScheduleEditor } from '@/components/fish/BookingScheduleEditor';
 import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
@@ -30,6 +32,7 @@ import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 const O = th.fish.ordersV2;
 const TIERS = th.fish.cutOptionMaster.tiers;
 const fmtPcs = (n: number) => n.toLocaleString('th-TH');
+const fmtAdj = (n: number | null) => (n ? ` (${n > 0 ? '+' : ''}${fmtBaht(n)}/กก.)` : '');
 
 interface EditTarget {
   line:      SoLineV2 | null;
@@ -65,9 +68,9 @@ export function FishOrderDetailV2Page() {
 
   const optionById = useMemo(() => new Map(cutOptions.map(o => [o.id, o])), [cutOptions]);
   const specOf = useMemo(() => {
-    const m = new Map<string, SpecDraft>();
-    for (const o of details?.options ?? []) m.set(o.so_line_id, { ...(m.get(o.so_line_id) ?? {}), [o.tier]: o.option_id });
-    return m;
+    const rows = new Map<string, NonNullable<typeof details>['options']>();
+    for (const o of details?.options ?? []) rows.set(o.so_line_id, [...(rows.get(o.so_line_id) ?? []), o]);
+    return new Map([...rows].map(([id, r]) => [id, specFromRows(r)]));
   }, [details]);
   const planOf = useMemo(() => {
     const m = new Map<string, SoSchedule[]>();
@@ -94,6 +97,14 @@ export function FishOrderDetailV2Page() {
   const ready = linesLoaded && (lines.length === 0 || detailsLoaded);
   const canEdit = mine && isDraft && ready;
   const canCancel = mine && (isDraft || (so.status === 'CONFIRMED' && pos.every(p => p.status === 'PLANNED')));
+  // v64: an option switched to ask for a detail after the line was saved —
+  // fn2_confirm_so refuses it, so say which before the round trip.
+  const missingDetail = lines.flatMap(l => {
+    const spec = specOf.get(l.so_line_id) ?? emptySpec();
+    return SPEC_TIERS.flatMap(t => spec.picks[t] ?? [])
+      .filter(id => optionById.get(id)?.requires_detail && !spec.details[id])
+      .map(id => optionById.get(id)?.name ?? '');
+  })[0];
   const totalEst = lines.reduce<number | null>((s, l) => (s === null || l.est_amount === null ? null : s + l.est_amount), 0);
   const weighedPcs = lines.reduce((s, l) => s + l.weighed_pcs, 0);
   const totalReal = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
@@ -144,7 +155,7 @@ export function FishOrderDetailV2Page() {
       {lines.length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.noLines}</p>}
 
       {lines.map(l => {
-        const spec = specOf.get(l.so_line_id) ?? {};
+        const spec = specOf.get(l.so_line_id) ?? emptySpec();
         const plan = planOf.get(l.so_line_id) ?? [];
         return (
           <section key={l.so_line_id} className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }} aria-label={`${l.lot_no} ${l.weight_class}`}>
@@ -179,20 +190,16 @@ export function FishOrderDetailV2Page() {
                 <Stat label={O.amount}  value={fmtBaht(l.amount)} />
               </>}
             </dl>
-            <div className="px-5 pb-3 flex flex-wrap gap-1.5">
-              {SPEC_TIERS.filter(t => spec[t]).map(t => (
-                <span key={t} className="text-xs rounded-full px-2.5 py-0.5 border" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
-                  <span style={{ color: 'var(--text-muted)' }}>{TIERS[t]}:</span> {optionById.get(spec[t] as string)?.name ?? '–'}
-                </span>
-              ))}
-            </div>
+            <SpecChips className="px-5 pb-3" rows={SPEC_TIERS.flatMap(t => (spec.picks[t] ?? []).map(id => ({
+              tier: t, name: optionById.get(id)?.name ?? '–', detail: spec.details[id] ?? null,
+            })))} />
             {plan.length > 0 && <PlanTable rows={plan} />}
           </section>
         );
       })}
 
       {canEdit && (
-        <button type="button" onClick={() => setEditing({ line: null, spec: {}, schedules: [] })} className="inline-flex items-center gap-1 text-sm font-medium hover:underline" style={{ color: ACCENT }}>
+        <button type="button" onClick={() => setEditing({ line: null, spec: emptySpec(), schedules: [] })} className="inline-flex items-center gap-1 text-sm font-medium hover:underline" style={{ color: ACCENT }}>
           <Plus size={15} /> {O.addLine}
         </button>
       )}
@@ -247,7 +254,7 @@ export function FishOrderDetailV2Page() {
       {editing && (
         <LineDialog so={so} target={editing} taken={new Set(lines.map(l => l.booking_line_id))} cutOptions={cutOptions} onClose={() => setEditing(null)} />
       )}
-      {confirming && <ConfirmDialog soId={so.id} onClose={() => setConfirming(false)} />}
+      {confirming && <ConfirmDialog soId={so.id} blocked={missingDetail === undefined ? null : O.needDetail(missingDetail)} onClose={() => setConfirming(false)} />}
       {cancelling && <CancelDialog soId={so.id} onClose={() => setCancelling(false)} />}
     </div>
   );
@@ -317,6 +324,9 @@ function LineDialog({
   const free = bl ? bl.free_pcs + (editing?.pcs ?? 0) : 0;
   const planFor = (id: string): BookingSchedule[] => bookingPlan.filter(s => s.booking_line_id === id);
   const adjOf = useMemo(() => new Map(cutOptions.map(o => [o.id, o.price_adj_per_kg])), [cutOptions]);
+  const optionOf = useMemo(() => new Map(cutOptions.map(o => [o.id, o])), [cutOptions]);
+  const needsDetail = (id: string) => optionOf.get(id)?.requires_detail ?? false;
+  const nameOf = (id: string) => optionOf.get(id)?.name ?? id;
   const adj = specAdj(spec, adjOf);
   const want = parsePcs(pcs);
 
@@ -337,7 +347,7 @@ function LineDialog({
 
   const submit = async () => {
     if (!bl) { setError(O.needBookingLine); return; }
-    const parsed = parseSoLine(pcs, free, spec, rows, today);
+    const parsed = parseSoLine(pcs, free, spec, rows, today, needsDetail, nameOf);
     if ('error' in parsed) { setError(parsed.error); return; }
     setError(null);
     try {
@@ -374,12 +384,14 @@ function LineDialog({
           <Field label={O.pcs} hint={th.fish.bookings.avail(free)}>
             <input inputMode="numeric" value={pcs} onChange={e => changePcs(e.target.value)} className={`${inputCls} text-right`} style={inputStyle} aria-label={O.pcs} />
           </Field>
-          <div className="grid sm:grid-cols-2 gap-3">
-            {SPEC_TIERS.map(t => (
-              <TierSelect key={t} tier={t} value={spec[t] ?? ''} options={cutOptions}
-                onChange={v => setSpec(s => ({ ...s, [t]: v }))} />
+          <div className="grid sm:grid-cols-3 gap-3">
+            {SPEC_TIERS.filter(t => !MULTI_SPEC_TIERS.includes(t)).map(t => (
+              <TierSelect key={t} tier={t} spec={spec} options={cutOptions} onChange={setSpec} />
             ))}
           </div>
+          {MULTI_SPEC_TIERS.map(t => (
+            <TierChecks key={t} tier={t} spec={spec} options={cutOptions} onChange={setSpec} />
+          ))}
           <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
             {O.linePrice(fmtBaht(bl.price_per_kg), fmtBaht(adj), fmtBaht(bl.price_per_kg + adj))}
             {want !== null && bl.avg_kg !== null && (
@@ -398,30 +410,87 @@ function LineDialog({
   );
 }
 
-function TierSelect({
-  tier, value, options, onChange,
-}: { tier: SpecTier; value: string; options: CutOption[]; onChange: (v: string) => void }) {
+interface TierProps {
+  tier:     SpecTier;
+  spec:     SpecDraft;
+  options:  CutOption[];
+  onChange: (next: SpecDraft) => void;
+}
+
+// Active options, plus those already picked if they were switched off since.
+const optionsOf = (options: CutOption[], tier: SpecTier, picked: string[]) =>
+  options.filter(o => o.tier === tier && (o.is_active || picked.includes(o.id)));
+
+/** The text an "อื่นๆ (ระบุ)" option asks for. */
+function DetailInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <input value={value} onChange={e => onChange(e.target.value)} maxLength={DETAIL_MAX}
+      placeholder={O.detailPlaceholder} className={`${inputCls} mt-1.5`} style={inputStyle} aria-label={label} />
+  );
+}
+
+/** Tier 1–3: one option or none. */
+function TierSelect({ tier, spec, options, onChange }: TierProps) {
   const required = REQUIRED_TIERS.includes(tier);
-  // Active options, plus the one already picked if it was switched off since.
-  const list = options.filter(o => o.tier === tier && (o.is_active || o.id === value));
+  const value = spec.picks[tier]?.[0] ?? '';
+  const picked = options.find(o => o.id === value);
   return (
     <Field label={required ? `${TIERS[tier]} *` : TIERS[tier]}>
-      <select value={value} onChange={e => onChange(e.target.value)} className={inputCls} style={inputStyle} aria-label={TIERS[tier]}>
+      <select value={value} onChange={e => onChange(pickOption(spec, tier, e.target.value, true))} className={inputCls} style={inputStyle} aria-label={TIERS[tier]}>
         <option value="">{required ? O.pickOption : O.noTier}</option>
-        {list.map(o => (
-          <option key={o.id} value={o.id}>
-            {o.name}{o.price_adj_per_kg ? ` (+${fmtBaht(o.price_adj_per_kg)}/กก.)` : ''}
-          </option>
+        {optionsOf(options, tier, value ? [value] : []).map(o => (
+          <option key={o.id} value={o.id}>{o.name}{fmtAdj(o.price_adj_per_kg)}</option>
         ))}
       </select>
+      {picked?.requires_detail && (
+        <DetailInput label={`${TIERS[tier]} — ${O.detailPlaceholder}`} value={spec.details[value] ?? ''}
+          onChange={v => onChange(setDetail(spec, value, v))} />
+      )}
     </Field>
   );
 }
 
-function ConfirmDialog({ soId, onClose }: { soId: string; onClose: () => void }) {
+/** Packing, documents, special processes: any number of options. */
+function TierChecks({ tier, spec, options, onChange }: TierProps) {
+  const required = REQUIRED_TIERS.includes(tier);
+  const picked = spec.picks[tier] ?? [];
+  const list = optionsOf(options, tier, picked);
+  if (list.length === 0 && !required) return null;
+  return (
+    <fieldset className="rounded-lg border px-3 py-2.5" style={{ borderColor: 'var(--border)' }} aria-label={TIERS[tier]}>
+      <legend className="px-1 text-xs font-medium" style={{ color: 'var(--text)' }}>
+        {required ? `${TIERS[tier]} *` : TIERS[tier]}
+        <span className="ml-1.5 font-normal" style={{ color: 'var(--text-muted)' }}>{O.multiPick}</span>
+      </legend>
+      <div className="grid sm:grid-cols-2 gap-x-4 gap-y-1.5">
+        {list.map(o => {
+          const on = picked.includes(o.id);
+          return (
+            <div key={o.id} className={o.requires_detail && on ? 'sm:col-span-2' : undefined}>
+              <label className="flex items-start gap-2 cursor-pointer text-sm" style={{ color: 'var(--text)' }}>
+                <input type="checkbox" checked={on} onChange={e => onChange(pickOption(spec, tier, o.id, e.target.checked))}
+                  className="w-4 h-4 mt-0.5 accent-cyan-600" />
+                <span>{o.name}<span style={{ color: 'var(--text-muted)' }}>{fmtAdj(o.price_adj_per_kg)}</span></span>
+              </label>
+              {o.requires_detail && on && (
+                <DetailInput label={`${o.name} — ${O.detailPlaceholder}`} value={spec.details[o.id] ?? ''}
+                  onChange={v => onChange(setDetail(spec, o.id, v))} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </fieldset>
+  );
+}
+
+function ConfirmDialog({
+  soId, blocked, onClose,
+}: { soId: string; blocked: string | null; onClose: () => void }) {
   const confirm = useConfirmOrderV2();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(blocked);
   const submit = async () => {
+    if (blocked) { setError(blocked); return; }
     setError(null);
     try {
       await confirm.mutateAsync({ id: soId });

@@ -135,6 +135,7 @@ P -f "$HERE/p20_v2_orders.sql" >/dev/null
 P -f "$HERE/p21_v2_production.sql" >/dev/null
 P -f "$HERE/p22_v2_deliveries.sql" >/dev/null
 P -f "$HERE/p23_v2_dashboard_cutover.sql" >/dev/null
+P -f "$HERE/p24_v2_spec.sql" >/dev/null
 
 # Lock order (v34), on a third copy: one order with output recorded, then a
 # further issue and a close at once. A separate session holds the allocation so

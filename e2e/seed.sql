@@ -94,3 +94,11 @@ INSERT INTO customers (company_id, code, name, address, sap_code) VALUES
   ('00000000-0000-0000-0000-000000000002', 'V2C2', 'ร้านแดชบอร์ด', '63 ถนนรายงาน', '590002');
 INSERT INTO fish_customer_sites (company_id, customer_id, name, is_primary)
   SELECT company_id, id, 'หน้าร้าน', true FROM customers WHERE code = 'V2C2';
+
+-- v64: an "other" cut that asks for a detail, a special document and a
+-- special process for the v2 company (v56's starting list has none of them).
+INSERT INTO fish_cut_options (company_id, tier, name, sort_order, requires_detail) VALUES
+  ('00000000-0000-0000-0000-000000000002', 'TIER1_CUT',       'แล่แบบอื่นๆ (ระบุ)',        90, true),
+  ('00000000-0000-0000-0000-000000000002', 'DOCUMENT',        'ใบรับรองผลวิเคราะห์ (COA)', 10, false),
+  ('00000000-0000-0000-0000-000000000002', 'SPECIAL_PROCESS', 'ถ่ายภาพน้ำหนักรายตัว',       10, false)
+ON CONFLICT (company_id, tier, name) DO NOTHING;

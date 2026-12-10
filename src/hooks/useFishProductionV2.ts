@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAllRows';
 import type { ProdStatus } from '@/hooks/useFishProduction';
 import type { SoStatus } from '@/hooks/useFishOrders';
+import type { SpecTier } from '@/lib/fishOrderDraft';
 
 // ── Fish MRP flow v2, R6: weighing, issue, output (migration_v61) ─────────────
 //
@@ -89,6 +90,34 @@ export function useProductionOrderV2(id: string | undefined) {
       const { data, error } = await supabase.from('v2_production_orders').select('*').eq('po_id', id as string).maybeSingle();
       if (error) throw error;
       return data ? normalise(data as Record<string, unknown>) : null;
+    },
+  });
+}
+
+/** v64 — every spec option of a production order, with its detail. */
+export interface PoSpecRow {
+  po_id:      string;
+  tier:       SpecTier;
+  option_id:  string;
+  name:       string;
+  detail:     string | null;
+  sort_order: number;
+}
+
+/**
+ * The full spec (Tier 1–3, packing, documents, special processes) of
+ * production orders, through fn2_po_spec_rows: production and logistics
+ * cannot read the order's option rows themselves.
+ */
+export function usePoSpecRows(poIds: string[]) {
+  const ids = [...new Set(poIds)].sort();
+  return useQuery({
+    queryKey: ['fish', 'po-spec', ids.join(',')],
+    enabled: ids.length > 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc('fn2_po_spec_rows', { p_po_ids: ids });
+      if (error) throw error;
+      return (data ?? []) as PoSpecRow[];
     },
   });
 }
