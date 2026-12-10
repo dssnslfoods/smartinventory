@@ -1,5 +1,30 @@
 # Changelog
 
+## SmartFishFlow v2 R9: รหัสสินค้า SAP และสเปกครบตามใบงานผลิต — 2026-12-10
+
+`supabase/migration_v64.sql` (เจ้าของรันเองใน Supabase SQL Editor) เพิ่มคอลัมน์
+ที่ว่างได้และค่าใหม่ของ `cut_tier` ไม่แตะตารางและฟังก์ชันของ v1 แทนที่ฟังก์ชัน
+ของ v60–v63 บางตัว จึงต้อง re-run v64 หลัง re-run v60, v61, v62 หรือ v63
+
+ที่มา: ไฟล์ "รหัสปลาสดและข้อมูลแล่" ของเจ้าของ (10 ธ.ค. 2569) และคำตอบของเจ้าของ
+(SRS v2 ภาคผนวก B ข้อ 20)
+
+- **รหัสสินค้า SAP ต่อกลุ่มน้ำหนัก** (FR2-0.1): `fish_weight_classes.sap_item_code`
+  ห้ามซ้ำในบริษัทเดียวกันเฉพาะกลุ่มที่เปิดใช้ แก้ได้ที่หน้ากลุ่มน้ำหนัก
+- **เอกสารพิเศษและกระบวนการพิเศษ** (FR2-0.6): `cut_tier` เพิ่ม `DOCUMENT` และ
+  `SPECIAL_PROCESS` ตั้งค่าที่หน้าสเปก
+- **การบรรจุ เอกสาร และกระบวนการพิเศษเลือกได้หลายข้อ** (FR2-4.2): Tier 1–3 ยังเลือก
+  ได้ระดับละข้อ Tier 1 กับการบรรจุอย่างน้อยหนึ่งข้อยังบังคับ ราคา/กก. รวมส่วนปรับ
+  ของทุกตัวเลือก
+- **ตัวเลือก "อื่นๆ (ระบุ)"**: `fish_cut_options.requires_detail` ทำให้ฝ่ายขายต้อง
+  พิมพ์รายละเอียด (ไม่เกิน 500 ตัวอักษร) เก็บใน `fish_so_line_options.detail`
+- **ฝ่ายผลิตและขนส่งเห็นสเปกครบ**: `fn2_po_spec_rows` (ใหม่) ให้ทุกตัวเลือกพร้อม
+  รายละเอียดต่อใบสั่งผลิต คอลัมน์สเปกของ `fn2_production_orders_rows`,
+  `fn2_ship_schedules_rows`, `fn2_deliveries_rows` แสดงทุกตัวเลือกพร้อมรายละเอียด
+  `rpt2_margin` แยกตามสเปกเฉพาะการแล่และการบรรจุ
+- ทดสอบ: `supabase/tests/fish/p24_v2_spec.sql`, Vitest `fishOrderDraft.test.ts`,
+  e2e `fish-v2-orders.spec.ts` และ `fish-v2-production.spec.ts`
+
 ## SmartFishFlow v2 R8: dashboard ผู้บริหาร คู่มือ และการสลับ flow — 2026-12-07
 
 `supabase/migration_v63.sql` (เจ้าของรันเองใน Supabase SQL Editor) ไม่แก้ตาราง

@@ -37,7 +37,8 @@ test('weigh each piece, issue, record output and close a production order', asyn
     .selectOption({ label: `${bookingNo} · ${lotNo} · ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 2 ตัว` });
   await expect(dialog(s).getByText('วางแผนแล้ว 2/2 ตัว')).toBeVisible();
   await dialog(s).getByRole('combobox', { name: 'Tier 1 — รูปแบบการแล่' }).selectOption({ label: 'ขอดเกล็ด' });
-  await dialog(s).getByRole('combobox', { name: 'การบรรจุ' }).selectOption({ label: 'ลังโฟม' });
+  await dialog(s).getByRole('group', { name: 'การบรรจุ' }).getByLabel('ลังโฟม', { exact: true }).check();
+  await dialog(s).getByRole('group', { name: 'เอกสารพิเศษ' }).getByLabel('ใบรับรองผลวิเคราะห์ (COA)', { exact: true }).check();
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s)).toBeHidden();
   await s.getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
@@ -54,6 +55,11 @@ test('weigh each piece, issue, record output and close a production order', asyn
   await expect(card).toContainText('ชั่ง 0/2 · เบิก 0/2 ตัว');
   await card.click();
   await p.waitForURL(/\/fish\/production\/[0-9a-f-]{36}/);
+  // v64: the whole spec, documents included, reaches production.
+  const specBox = p.getByRole('region', { name: 'สเปก' });
+  await expect(specBox).toContainText('ลังโฟม');
+  await expect(specBox).toContainText('เอกสารพิเศษ');
+  await expect(specBox).toContainText('ใบรับรองผลวิเคราะห์ (COA)');
 
   // Weigh piece by piece, Enter for the next.
   const kg = p.getByLabel('น้ำหนักตัวที่ชั่ง (กก.)');

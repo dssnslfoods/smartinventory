@@ -3,6 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAllRows';
 import { useAuthStore } from '@/stores/authStore';
 import type { ImportCustomerRow } from '@/lib/fishCustomerImport';
+import { MULTI_SPEC_TIERS, SPEC_TIERS } from '@/lib/fishOrderDraft';
 
 // ── SmartFishFlow v2 master data (migration_v56, phase R1) ───────────────────
 //
@@ -22,6 +23,8 @@ export interface WeightClass {
   name:       string;
   min_kg:     number;
   max_kg:     number;
+  /** v64 — the SAP product code of fish in this class, e.g. F10100002 */
+  sap_item_code: string | null;
   sort_order: number;
   is_active:  boolean;
 }
@@ -32,7 +35,7 @@ export function useWeightClasses() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('fish_weight_classes')
-        .select('id, species_id, name, min_kg, max_kg, sort_order, is_active')
+        .select('id, species_id, name, min_kg, max_kg, sap_item_code, sort_order, is_active')
         .order('sort_order')
         .order('min_kg');
       if (error) throw error;
@@ -57,8 +60,10 @@ export function useSaveWeightClass() {
 
 // ── Cut and packing options (FR2-0.6) ────────────────────────────────────────
 
-export const CUT_TIERS = ['TIER1_CUT', 'TIER2_PORTION', 'TIER3_BYPRODUCT', 'PACKING'] as const;
+export const CUT_TIERS = SPEC_TIERS;
 export type CutTier = typeof CUT_TIERS[number];
+/** v64 — groups a line may pick several options from; Tier 1–3 take one. */
+export const MULTI_TIERS = MULTI_SPEC_TIERS;
 
 export interface CutOption {
   id:               string;
@@ -68,6 +73,8 @@ export interface CutOption {
   price_adj_per_kg: number | null;
   sort_order:       number;
   is_active:        boolean;
+  /** v64 — an "อื่นๆ (ระบุ)" option: the order line must say what. */
+  requires_detail:  boolean;
 }
 
 export function useCutOptions() {
@@ -76,7 +83,7 @@ export function useCutOptions() {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('fish_cut_options')
-        .select('id, tier, name, price_adj_per_kg, sort_order, is_active')
+        .select('id, tier, name, price_adj_per_kg, sort_order, is_active, requires_detail')
         .order('sort_order')
         .order('name');
       if (error) throw error;

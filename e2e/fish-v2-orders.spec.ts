@@ -34,7 +34,8 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await expect(s.getByText('ร้านจองตัว')).toBeVisible();
   const orderUrl = s.url();
 
-  // Add a line: 3 of the 4 pieces, Tier 1 and packing.
+  // Add a line: 3 of the 4 pieces; Tier 1 "other" with its detail, two
+  // packings and a document (v64).
   await s.getByRole('button', { name: 'เพิ่มรายการ' }).click();
   await dialog(s).getByRole('combobox', { name: 'รายการจากการจอง' })
     .selectOption({ label: `${bookingNo} · ${lotNo} · ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 4 ตัว` });
@@ -43,15 +44,29 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await expect(dialog(s).getByText('วางแผนแล้ว 3/3 ตัว')).toBeVisible();
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s).getByRole('alert')).toHaveText('เลือก Tier 1 และการบรรจุ');
-  await dialog(s).getByRole('combobox', { name: 'Tier 1 — รูปแบบการแล่' }).selectOption({ label: 'ขอดเกล็ด' });
-  await dialog(s).getByRole('combobox', { name: 'การบรรจุ' }).selectOption({ label: 'ลังโฟม' });
+  await dialog(s).getByRole('combobox', { name: 'Tier 1 — รูปแบบการแล่' }).selectOption({ label: 'แล่แบบอื่นๆ (ระบุ)' });
+  const packing = dialog(s).getByRole('group', { name: 'การบรรจุ' });
+  await packing.getByLabel('ลังโฟม', { exact: true }).check();
+  await packing.getByLabel('ถุงรายตัวมัดปากใส่ลังโฟม', { exact: true }).check();
+  await dialog(s).getByRole('group', { name: 'เอกสารพิเศษ' }).getByLabel('ใบรับรองผลวิเคราะห์ (COA)', { exact: true }).check();
+  await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
+  await expect(dialog(s).getByRole('alert')).toHaveText('ระบุรายละเอียดของ "แล่แบบอื่นๆ (ระบุ)"');
+  await dialog(s).getByLabel('Tier 1 — รูปแบบการแล่ — ระบุรายละเอียด').fill('ตัดตามแบบที่ลูกค้าส่ง');
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s)).toBeHidden();
 
   const line = s.getByRole('region', { name: new RegExp(lotNo) });
   await expect(line).toContainText(bookingNo);
-  await expect(line).toContainText('ขอดเกล็ด');
-  await expect(line).toContainText('ลังโฟม');
+  await expect(line).toContainText('แล่แบบอื่นๆ (ระบุ) — ตัดตามแบบที่ลูกค้าส่ง');
+  await expect(line).toContainText('การบรรจุ: ลังโฟม');
+  await expect(line).toContainText('การบรรจุ: ถุงรายตัวมัดปากใส่ลังโฟม');
+  await expect(line).toContainText('เอกสารพิเศษ: ใบรับรองผลวิเคราะห์ (COA)');
+  // Editing starts from what was saved.
+  await line.getByRole('button', { name: 'แก้รายการ' }).click();
+  await expect(dialog(s).getByLabel('Tier 1 — รูปแบบการแล่ — ระบุรายละเอียด')).toHaveValue('ตัดตามแบบที่ลูกค้าส่ง');
+  await expect(dialog(s).getByRole('group', { name: 'การบรรจุ' }).getByRole('checkbox', { checked: true })).toHaveCount(2);
+  await dialog(s).getByRole('button', { name: 'ยกเลิก' }).click();
+  await expect(dialog(s)).toBeHidden();
   // 3 pieces × 2.5 kg × 48 baht
   await expect(line).toContainText('360.00');
   await expect(line.getByRole('row', { name: /หน้าร้าน/ })).toContainText('3');

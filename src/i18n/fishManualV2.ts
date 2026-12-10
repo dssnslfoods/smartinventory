@@ -37,7 +37,7 @@ export const flowStepsV2: FlowStep[] = [
   { no: 3, title: 'จองปลาพร้อมแผนส่ง', roles: ['sales'], path: '/fish/bookings', open: ['sales', 'ho_sales', 'executive', 'admin'],
     short: `ฝ่ายขายเลือกลูกค้า (รหัส SAP) จองเป็นจำนวนตัวจากกลุ่มที่มีราคา ล็อกราคารอบนั้น แล้ววางแผนส่ง จำนวนตัว × วันที่ × สาขา ให้ครบ แล้ว ${b('ยืนยันการจอง')}` },
   { no: 4, title: 'เปิดใบสั่งขายพร้อมสเปก', roles: ['sales'], path: '/fish/orders', open: ['sales', 'ho_sales', 'executive', 'admin'],
-    short: `จากการจอง กด ${b(F.bookings.actOrder)} เพิ่มรายการพร้อมสเปก Tier 1 และการบรรจุ (Tier 2–3 ถ้ามี) แล้ว ${b(F.ordersV2.actConfirm)} ระบบเปิดใบสั่งผลิตหนึ่งใบต่อแผนส่ง` },
+    short: `จากการจอง กด ${b(F.bookings.actOrder)} เพิ่มรายการพร้อมสเปก Tier 1 และการบรรจุ (Tier 2–3 เอกสารพิเศษ และกระบวนการพิเศษ ถ้ามี; ตัวเลือก "อื่นๆ (ระบุ)" ต้องพิมพ์รายละเอียด) แล้ว ${b(F.ordersV2.actConfirm)} ระบบเปิดใบสั่งผลิตหนึ่งใบต่อแผนส่ง` },
   { no: 5, title: 'ชั่งรายตัว เบิก และผลิต', roles: ['production'], path: '/fish/production', open: ['production', 'ho_sales', 'executive', 'admin'],
     short: 'ชั่งปลาทุกตัวของใบสั่งผลิต ยอดเงินจริงคำนวณทันที แล้วเบิกตัวที่ชั่งแล้ว บันทึกผลผลิตและเศษ แล้วปิดใบสั่งผลิต' },
   { no: 6, title: 'จัดส่ง label หน้ากล่อง และส่งมอบ', roles: ['logistics'], path: '/fish/deliveries', open: ['logistics', 'sales', 'ho_sales', 'executive', 'admin'],

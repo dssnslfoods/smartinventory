@@ -12,6 +12,8 @@ import { fmtDate, fmtDateTime, fmtKg } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { Modal, Field, PrimaryButton, SecondaryButton, DeliveryStatusBadge } from '@/components/fish/FishUi';
 import { PlanDeliveryV2Dialog } from '@/components/fish/PlanDeliveryV2Dialog';
+import { SpecChips } from '@/components/fish/SpecChips';
+import { usePoSpecRows } from '@/hooks/useFishProductionV2';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-6.3–6.5 on one delivery (one schedule), with large buttons for
@@ -20,7 +22,6 @@ import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 const D = th.fish.deliveries;
 const V = th.fish.deliveriesV2;
-const P = th.fish.productionV2;
 type Dialog = 'edit' | 'DISPATCHED' | 'IN_TRANSIT' | 'confirm' | 'fail' | null;
 
 const linkBtn = 'flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm border hover:bg-[var(--bg-alt)]';
@@ -32,6 +33,7 @@ export function FishDeliveryDetailV2Page() {
   useDeliveryFeedV2();
   const { data: d, isLoading } = useDeliveryV2(id);
   const { data: events = [] } = useDeliveryEventsV2(id);
+  const { data: specRows = [] } = usePoSpecRows(d ? [d.po_id] : []);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -130,15 +132,7 @@ export function FishDeliveryDetailV2Page() {
           <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{V.outputKg}</span>
           <span className="tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{fmtKg(d.output_kg)}</span>
         </div>
-        <div className="col-span-2 sm:col-span-4 flex flex-wrap gap-1.5">
-          {([[P.tier1, d.tier1], [P.tier2, d.tier2], [P.tier3, d.tier3], [P.packing, d.packing]] as const)
-            .filter(([, v]) => v)
-            .map(([k, v]) => (
-              <span key={k} className="text-xs rounded-full px-2.5 py-0.5 border" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
-                <span style={{ color: 'var(--text-muted)' }}>{k}:</span> {v}
-              </span>
-            ))}
-        </div>
+        <SpecChips className="col-span-2 sm:col-span-4" rows={specRows} />
       </section>
 
       <div className="rounded-xl border p-4" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
