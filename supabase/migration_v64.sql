@@ -14,7 +14,8 @@
 -- 3. fish_cut_options.requires_detail — the option asks for a detail
 -- 4. fish_so_line_options.detail; one option per tier only for Tier 1–3:
 --    packing, documents and special processes take several options
--- 5. fn2_set_so_line — the new option rules
+-- 5. fn2_set_so_line — the new option rules; fn2_confirm_so also refuses a
+--    line whose option asks for a detail it does not have
 -- 6. fn2_po_spec_rows — every option and detail of a production order, for
 --    production and logistics
 -- 7. fn2_production_orders_rows, fn2_ship_schedules_rows, fn2_deliveries_rows
@@ -217,6 +218,101 @@ BEGIN
               JOIN public.fish_so_lines l ON l.id = s.so_line_id WHERE l.so_id = p_so_id))
    WHERE id = p_so_id;
   RETURN v_line;
+END;
+$$;
+
+-- ── 5b. fn2_confirm_so (v60): every detail an option asks for is there ─────
+
+CREATE OR REPLACE FUNCTION public.fn2_confirm_so(p_so_id UUID)
+RETURNS public.sales_orders
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_company UUID := public.fn2_require_v2(ARRAY['sales', 'admin']::app_role[]);
+  v_so      public.sales_orders := public.fn2_lock_own_so(v_company, p_so_id);
+  v_today   DATE := (NOW() AT TIME ZONE 'Asia/Bangkok')::DATE;
+  v_s       RECORD;
+  v_n       INTEGER := 0;
+  v_bk      UUID;
+  v_cust    TEXT;
+BEGIN
+  PERFORM set_config('fish.v2_rpc', 'on', true);
+  IF v_so.status = 'CANCELLED' THEN
+    RAISE EXCEPTION USING MESSAGE = 'E_INVALID_STATE';
+  END IF;
+  IF v_so.status <> 'DRAFT' THEN
+    RAISE EXCEPTION USING MESSAGE = 'E_ALREADY_PROCESSED';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.fish_so_lines WHERE so_id = p_so_id) THEN
+    RAISE EXCEPTION USING MESSAGE = 'E_QTY_INVALID', DETAIL = 'an order needs a line';
+  END IF;
+  -- A-02: Tier 1 and packing are required.
+  IF EXISTS (SELECT 1 FROM public.fish_so_lines l
+              WHERE l.so_id = p_so_id
+                AND (NOT EXISTS (SELECT 1 FROM public.fish_so_line_options o WHERE o.so_line_id = l.id AND o.tier = 'TIER1_CUT')
+                  OR NOT EXISTS (SELECT 1 FROM public.fish_so_line_options o WHERE o.so_line_id = l.id AND o.tier = 'PACKING'))) THEN
+    RAISE EXCEPTION USING MESSAGE = 'E_INVALID_STATE', DETAIL = 'Tier 1 and packing are required';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.fish_so_line_options o
+               JOIN public.fish_so_lines l ON l.id = o.so_line_id
+               JOIN public.fish_cut_options c ON c.id = o.option_id
+              WHERE l.so_id = p_so_id AND NOT c.is_active) THEN
+    RAISE EXCEPTION USING MESSAGE = 'E_NOT_FOUND', DETAIL = 'option no longer active';
+  END IF;
+  -- v64: an option may have been set to ask for a detail after the line was
+  -- saved; such a line goes back to sales before it reaches production.
+  IF EXISTS (SELECT 1 FROM public.fish_so_line_options o
+               JOIN public.fish_so_lines l ON l.id = o.so_line_id
+               JOIN public.fish_cut_options c ON c.id = o.option_id
+              WHERE l.so_id = p_so_id AND c.requires_detail AND o.detail IS NULL) THEN
+    RAISE EXCEPTION USING MESSAGE = 'E_QTY_INVALID', DETAIL = 'option needs a detail';
+  END IF;
+  IF EXISTS (SELECT 1 FROM public.fish_schedules s JOIN public.fish_so_lines l ON l.id = s.so_line_id
+              WHERE l.so_id = p_so_id AND s.delivery_date < v_today) THEN
+    RAISE EXCEPTION USING MESSAGE = 'E_INVALID_DATE';
+  END IF;
+
+  -- Bookings in id order, the same order every writer of them uses.
+  FOR v_bk IN SELECT DISTINCT bl.booking_id FROM public.fish_so_lines l
+                JOIN public.fish_booking_lines bl ON bl.id = l.booking_line_id
+               WHERE l.so_id = p_so_id ORDER BY bl.booking_id LOOP
+    PERFORM 1 FROM public.fish_bookings WHERE id = v_bk FOR UPDATE;
+  END LOOP;
+
+  UPDATE public.fish_so_lines l
+     SET price_per_kg = l.base_price_per_kg
+       + COALESCE((SELECT SUM(c.price_adj_per_kg) FROM public.fish_so_line_options o
+                     JOIN public.fish_cut_options c ON c.id = o.option_id
+                    WHERE o.so_line_id = l.id), 0)
+   WHERE l.so_id = p_so_id;
+
+  UPDATE public.sales_orders
+     SET status = 'CONFIRMED', confirmed_at = NOW(),
+         delivery_date = (SELECT min(s.delivery_date) FROM public.fish_schedules s
+                            JOIN public.fish_so_lines l ON l.id = s.so_line_id WHERE l.so_id = p_so_id)
+   WHERE id = p_so_id
+  RETURNING * INTO v_so;
+
+  FOR v_s IN SELECT s.id, s.so_line_id, s.pcs FROM public.fish_schedules s
+               JOIN public.fish_so_lines l ON l.id = s.so_line_id
+               JOIN public.fish_customer_sites cs ON cs.id = s.site_id
+              WHERE l.so_id = p_so_id ORDER BY s.delivery_date, cs.name, s.id LOOP
+    INSERT INTO public.fish_production_orders (company_id, po_no, so_id, so_line_id, schedule_id, pcs)
+    VALUES (v_company, public.fn_next_doc_no('PO'), p_so_id, v_s.so_line_id, v_s.id, v_s.pcs);
+    v_n := v_n + 1;
+  END LOOP;
+
+  FOR v_bk IN SELECT DISTINCT bl.booking_id FROM public.fish_so_lines l
+                JOIN public.fish_booking_lines bl ON bl.id = l.booking_line_id
+               WHERE l.so_id = p_so_id LOOP
+    PERFORM public.fn2_refresh_booking_status(v_bk);
+  END LOOP;
+
+  SELECT c.name INTO v_cust FROM public.customers c WHERE c.id = v_so.customer_id;
+  PERFORM public.fn_notify_roles(v_company, ARRAY['production'], 'ใบสั่งผลิตใหม่',
+    format('%s ลูกค้า %s ใบสั่งผลิต %s ใบ', v_so.so_no, v_cust, v_n), '/fish/production');
+  RETURN v_so;
 END;
 $$;
 
@@ -612,4 +708,5 @@ COMMIT;
 -- ALTER TABLE public.fish_weight_classes  DROP COLUMN IF EXISTS sap_item_code;
 -- DROP FUNCTION IF EXISTS public.fn2_po_spec_rows(UUID[]);
 -- COMMIT;
--- then re-run v60, v61, v62 and v63 to restore their functions.
+-- then re-run v60, v61, v62 and v63 to restore their functions (v60 restores
+-- fn2_set_so_line and fn2_confirm_so).

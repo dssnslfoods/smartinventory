@@ -18,7 +18,7 @@ SELECT t_ok('V64 anon cannot read a spec',
   AND has_function_privilege('authenticated', 'public.fn2_po_spec_rows(uuid[])', 'EXECUTE'));
 SELECT t_ok('V64 every replaced function pins its search_path',
   (SELECT bool_and(p.proconfig @> ARRAY['search_path=public, pg_temp']) FROM pg_proc p
-    WHERE p.proname IN ('fn2_po_spec_rows', 'fn2_set_so_line', 'fn2_production_orders_rows',
+    WHERE p.proname IN ('fn2_po_spec_rows', 'fn2_set_so_line', 'fn2_confirm_so', 'fn2_production_orders_rows',
                         'fn2_ship_schedules_rows', 'fn2_deliveries_rows', 'rpt2_margin')));
 SELECT t_ok('V64 grants survive the replaced functions',
   has_function_privilege('authenticated', 'public.fn2_production_orders_rows()', 'EXECUTE')
@@ -157,6 +157,20 @@ SELECT fn2_set_so_line(:'so', :'bl', 4, jsonb_build_array(
 SELECT id AS sl FROM fish_so_lines WHERE so_id = :'so' \gset
 SELECT t_ok('V64 setting the line again replaces its options', count(*) = 5, count(*)::TEXT)
   FROM fish_so_line_options WHERE so_line_id = :'sl';
+
+-- An option switched to ask for a detail after the line was saved stops the
+-- confirm until sales saves the line again with one.
+RESET ROLE;
+UPDATE fish_cut_options SET requires_detail = true WHERE id = :'o_pic';
+SET ROLE authenticated;
+SELECT t_as('sales');
+SELECT t_err('V64 confirm wants every detail an option asks for',
+  format('SELECT fn2_confirm_so(%L)', :'so'), 'E_QTY_INVALID');
+SELECT t_ok('V64 the refused order stays a draft', status = 'DRAFT') FROM sales_orders WHERE id = :'so';
+RESET ROLE;
+UPDATE fish_cut_options SET requires_detail = false WHERE id = :'o_pic';
+SET ROLE authenticated;
+SELECT t_as('sales');
 
 -- Confirm: price/kg = booked 100 + every option's adjustment (4 + 1 + 2).
 SELECT fn2_confirm_so(:'so') IS NOT NULL AS conf_ok \gset

@@ -97,6 +97,14 @@ export function FishOrderDetailV2Page() {
   const ready = linesLoaded && (lines.length === 0 || detailsLoaded);
   const canEdit = mine && isDraft && ready;
   const canCancel = mine && (isDraft || (so.status === 'CONFIRMED' && pos.every(p => p.status === 'PLANNED')));
+  // v64: an option switched to ask for a detail after the line was saved —
+  // fn2_confirm_so refuses it, so say which before the round trip.
+  const missingDetail = lines.flatMap(l => {
+    const spec = specOf.get(l.so_line_id) ?? emptySpec();
+    return SPEC_TIERS.flatMap(t => spec.picks[t] ?? [])
+      .filter(id => optionById.get(id)?.requires_detail && !spec.details[id])
+      .map(id => optionById.get(id)?.name ?? '');
+  })[0];
   const totalEst = lines.reduce<number | null>((s, l) => (s === null || l.est_amount === null ? null : s + l.est_amount), 0);
   const weighedPcs = lines.reduce((s, l) => s + l.weighed_pcs, 0);
   const totalReal = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
@@ -246,7 +254,7 @@ export function FishOrderDetailV2Page() {
       {editing && (
         <LineDialog so={so} target={editing} taken={new Set(lines.map(l => l.booking_line_id))} cutOptions={cutOptions} onClose={() => setEditing(null)} />
       )}
-      {confirming && <ConfirmDialog soId={so.id} onClose={() => setConfirming(false)} />}
+      {confirming && <ConfirmDialog soId={so.id} blocked={missingDetail === undefined ? null : O.needDetail(missingDetail)} onClose={() => setConfirming(false)} />}
       {cancelling && <CancelDialog soId={so.id} onClose={() => setCancelling(false)} />}
     </div>
   );
@@ -476,10 +484,13 @@ function TierChecks({ tier, spec, options, onChange }: TierProps) {
   );
 }
 
-function ConfirmDialog({ soId, onClose }: { soId: string; onClose: () => void }) {
+function ConfirmDialog({
+  soId, blocked, onClose,
+}: { soId: string; blocked: string | null; onClose: () => void }) {
   const confirm = useConfirmOrderV2();
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(blocked);
   const submit = async () => {
+    if (blocked) { setError(blocked); return; }
     setError(null);
     try {
       await confirm.mutateAsync({ id: soId });
