@@ -123,3 +123,27 @@ test('sales adds a delivery site but cannot import', async ({ browser }) => {
   await d.getByRole('button', { name: 'บันทึก' }).click();
   await expect(d.getByText('E2E สาขาสอง')).toBeVisible();
 });
+
+test('admin deletes an unused customer; sales has no delete button', async ({ browser }) => {
+  const admin = await login(browser, 'admin');
+  await admin.goto('/fish/master/customers');
+  await admin.getByRole('button', { name: 'เพิ่มลูกค้า' }).click();
+  await admin.getByPlaceholder('เช่น C001').fill('E2E-DEL');
+  await admin.getByPlaceholder('เช่น ร้านอาหารทะเลสด').fill('ร้านจะลบ');
+  await admin.getByRole('button', { name: 'บันทึก' }).click();
+  const row = admin.getByRole('row', { name: /ร้านจะลบ/ });
+  await expect(row).toBeVisible();
+
+  await row.getByRole('button', { name: 'ลบ ร้านจะลบ' }).click();
+  const d = admin.getByRole('dialog', { name: 'ลบลูกค้า' });
+  await expect(d).toContainText('ลบลูกค้า "ร้านจะลบ"');
+  await d.getByRole('button', { name: 'ลบ', exact: true }).click();
+  await expect(d).toBeHidden();
+  await expect(admin.getByRole('status')).toHaveText('ลบลูกค้า "ร้านจะลบ" แล้ว');
+  await expect(admin.getByRole('row', { name: /ร้านจะลบ/ })).toHaveCount(0);
+
+  const sales = await login(browser, 'sales');
+  await sales.goto('/fish/master/customers');
+  await expect(sales.getByRole('button', { name: /^สถานที่ส่ง / }).first()).toBeVisible();
+  await expect(sales.getByRole('button', { name: /^ลบ / })).toHaveCount(0);
+});
