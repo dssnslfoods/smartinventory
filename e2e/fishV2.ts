@@ -16,17 +16,14 @@ export async function login(browser: Browser, role: string): Promise<Page> {
 }
 export const dialog = (p: Page) => p.getByRole('dialog');
 
-/** A received, priced v2 lot: 10 TUNA 3–6 kg, 25 kg arrive (2.5 kg a piece), approved at 48 baht/kg. */
+/** A received, priced v2 lot: 10 TUNA 3–6 kg bought at 100 baht a piece, all 10 arrive, approved at 48 baht/kg. */
 export async function pricedLot(browser: Browser): Promise<string> {
   const p = await login(browser, 'purchase2');
   await p.goto('/fish/lots/new');
   await p.locator('select').first().selectOption({ label: 'TUNA · ปลาทูน่า' });
-  await p.getByLabel('จำนวนตัวรวม', { exact: true }).fill('10');
-  await p.getByLabel('น้ำหนักรวม (กก.)', { exact: true }).fill('50');
-  await p.getByLabel('ราคา/กก. (บาท)').fill('20');
   await p.getByLabel('กลุ่มน้ำหนัก 1', { exact: true }).selectOption({ label: 'ทูน่า 3–6 กก. (3.000–6.000 กก.)' });
   await p.getByLabel('จำนวนตัว 1', { exact: true }).fill('10');
-  await p.getByLabel('น้ำหนักรวม (กก.) 1', { exact: true }).fill('50');
+  await p.getByLabel('ราคา/ตัว (บาท) 1', { exact: true }).fill('100');
   await p.getByRole('button', { name: 'บันทึก', exact: true }).click();
   await p.waitForURL(/\/fish\/lots\/[0-9a-f-]{36}/);
   const h1 = p.getByRole('heading', { level: 1 });
@@ -34,7 +31,6 @@ export async function pricedLot(browser: Browser): Promise<string> {
   const lotNo = (await h1.innerText()).trim();
   await p.getByRole('button', { name: 'รับเข้า Pool' }).click();
   await dialog(p).getByLabel('จำนวนตัวรับจริง ทูน่า 3–6 กก.').fill('10');
-  await dialog(p).getByLabel('น้ำหนักรับจริง (กก.) ทูน่า 3–6 กก.').fill('25');
   await dialog(p).getByRole('button', { name: 'ยืนยัน' }).click();
   await expect(dialog(p)).toBeHidden();
 

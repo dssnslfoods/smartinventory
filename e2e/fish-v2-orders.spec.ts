@@ -67,8 +67,8 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await expect(dialog(s).getByRole('group', { name: 'การบรรจุ' }).getByRole('checkbox', { checked: true })).toHaveCount(2);
   await dialog(s).getByRole('button', { name: 'ยกเลิก' }).click();
   await expect(dialog(s)).toBeHidden();
-  // 3 pieces × 2.5 kg × 48 baht
-  await expect(line).toContainText('360.00');
+  // 3 pieces × 4.5 kg (class midpoint, v66) × 48 baht
+  await expect(line).toContainText('648.00');
   await expect(line.getByRole('row', { name: /หน้าร้าน/ })).toContainText('3');
 
   // The booking now holds 3 in the order and 1 free.

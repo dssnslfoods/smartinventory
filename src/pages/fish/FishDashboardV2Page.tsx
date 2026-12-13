@@ -169,7 +169,7 @@ function Rounds({ from, to }: { from: string; to: string }) {
 
 // ── FR2-7.1 stock ────────────────────────────────────────────────────────────
 
-type GroupCol = 'lot_no' | 'species' | 'on_hand_pcs' | 'held_pcs' | 'available_pcs' | 'on_hand_kg' | 'stock_value' | 'age_days';
+type GroupCol = 'lot_no' | 'species' | 'on_hand_pcs' | 'held_pcs' | 'available_pcs' | 'cost_per_pcs' | 'stock_value' | 'age_days';
 const PAGE = 25;
 
 function Stock() {
@@ -178,18 +178,17 @@ function Stock() {
   const [page, setPage] = useState(1);
   const species = useMemo(() => bySpeciesV2(data ?? []), [data]);
   const groups = useMemo(() => [...(data ?? [])].sort(compareBy((r: PoolGroupRow) => r[sort.col], sort.dir)), [data, sort]);
-  const t = species.reduce((s, r) => ({ on: s.on + r.on_hand_pcs, held: s.held + r.held_pcs, av: s.av + r.available_pcs, kg: s.kg + r.on_hand_kg, v: s.v + r.value }), { on: 0, held: 0, av: 0, kg: 0, v: 0 });
+  const t = species.reduce((s, r) => ({ on: s.on + r.on_hand_pcs, held: s.held + r.held_pcs, av: s.av + r.available_pcs, v: s.v + r.value }), { on: 0, held: 0, av: 0, v: 0 });
   const pages = Math.ceil(groups.length / PAGE);
   const cur = Math.min(page, Math.max(pages, 1));
   const onSort = (col: GroupCol) => setSort(s => ({ col, dir: s.col === col && s.dir === 'desc' ? 'asc' : 'desc' }));
 
   return (
     <Section title={B.stock} hint={V.stockHint} loading={isLoading} error={error}>
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-        <Tile label={V.onHandPcs} value={String(t.on)} sub={`${fmtKg(t.kg)} ${th.fish.pool.unitKg}`} />
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Tile label={V.onHandPcs} value={String(t.on)} />
         <Tile label={V.heldPcs} value={String(t.held)} />
         <Tile label={V.availablePcs} value={String(t.av)} />
-        <Tile label={V.onHandKg} value={fmtKg(t.kg)} />
         <Tile label={B.stockValue} value={fmtBaht(t.v)} />
       </div>
       {groups.length === 0 ? <Empty text={th.fish.pool.empty} /> : (
@@ -198,13 +197,13 @@ function Stock() {
             <table className="w-full text-sm">
               <thead><tr style={{ backgroundColor: 'var(--bg-alt)' }}>
                 <TH>{th.fish.species}</TH><TH right>{V.group}</TH><TH right>{V.onHandPcs}</TH><TH right>{V.heldPcs}</TH>
-                <TH right>{V.availablePcs}</TH><TH right>{V.onHandKg}</TH><TH right>{B.stockValue}</TH><TH right>{B.oldest}</TH>
+                <TH right>{V.availablePcs}</TH><TH right>{B.stockValue}</TH><TH right>{B.oldest}</TH>
               </tr></thead>
               <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
                 {species.map(s => (
                   <tr key={s.species_id}>
                     <TD>{s.species}</TD><TD right>{s.groups}</TD><TD right>{s.on_hand_pcs}</TD><TD right>{s.held_pcs}</TD>
-                    <TD right>{s.available_pcs}</TD><TD right>{fmtKg(s.on_hand_kg)}</TD><TD right>{fmtBaht(s.value)}</TD><TD right>{s.oldest}</TD>
+                    <TD right>{s.available_pcs}</TD><TD right>{fmtBaht(s.value)}</TD><TD right>{s.oldest}</TD>
                   </tr>
                 ))}
               </tbody>
@@ -218,7 +217,7 @@ function Stock() {
                 <SortHeader label={V.onHandPcs} col="on_hand_pcs" sort={sort} onSort={onSort} align="right" />
                 <SortHeader label={V.heldPcs} col="held_pcs" sort={sort} onSort={onSort} align="right" />
                 <SortHeader label={V.availablePcs} col="available_pcs" sort={sort} onSort={onSort} align="right" />
-                <SortHeader label={V.onHandKg} col="on_hand_kg" sort={sort} onSort={onSort} align="right" />
+                <SortHeader label={th.fish.lotsV2.costPerPcs} col="cost_per_pcs" sort={sort} onSort={onSort} align="right" />
                 <SortHeader label={B.stockValue} col="stock_value" sort={sort} onSort={onSort} align="right" />
                 <SortHeader label={th.fish.pool.ageDays} col="age_days" sort={sort} onSort={onSort} align="right" />
               </tr></thead>
@@ -227,7 +226,7 @@ function Stock() {
                   <tr key={r.lot_group_id}>
                     <TD><Link to={`/fish/lots/${r.lot_id}`} className="font-mono text-xs hover:underline" style={link}>{r.lot_no}</Link></TD>
                     <TD>{r.species} {r.weight_class}</TD><TD right>{r.on_hand_pcs}</TD><TD right>{r.held_pcs}</TD>
-                    <TD right>{r.available_pcs}</TD><TD right>{fmtKg(r.on_hand_kg)}</TD><TD right>{fmtBaht(r.stock_value)}</TD><TD right>{r.age_days}</TD>
+                    <TD right>{r.available_pcs}</TD><TD right>{fmtBaht(r.cost_per_pcs)}</TD><TD right>{fmtBaht(r.stock_value)}</TD><TD right>{r.age_days}</TD>
                   </tr>
                 ))}
               </tbody>

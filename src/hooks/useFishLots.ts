@@ -27,6 +27,8 @@ export interface AuctionLot {
   cost_per_kg:      number | null;
   /** Flow v2 (v57): whole fish in the lot; set only on a v2 lot. */
   total_pcs?:       number | null;
+  /** Flow v2 (v66): Σ pieces × baht/piece; other_cost then holds purchase + other costs. */
+  purchase_cost?:   number | null;
   status:           LotStatus;
   note:             string | null;
   cancel_reason:    string | null;
@@ -87,6 +89,7 @@ function normaliseLot(r: Record<string, unknown>): AuctionLot {
     total_cost:       num(r.total_cost),
     received_qty_kg:  numOrNull(r.received_qty_kg),
     cost_per_kg:      numOrNull(r.cost_per_kg),
+    purchase_cost:    numOrNull(r.purchase_cost),
   };
 }
 

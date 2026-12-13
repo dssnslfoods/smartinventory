@@ -3,7 +3,7 @@ import { supabase } from '@/lib/supabase';
 import { fetchAllRows } from '@/lib/fetchAllRows';
 import type { GroupInput, ReceiveInput } from '@/lib/fishLotGroups';
 
-// ── Fish MRP flow v2, R2: lots split into weight-class groups (migration_v57) ─
+// ── Fish MRP flow v2, R2/R10: lots split into weight-class groups (v57, v66) ─
 //
 // Lots stay in auction_lots (total_pcs set marks a v2 lot); groups live in
 // fish_lot_groups; the pool per group comes from v2_pool_balance. Every write
@@ -18,6 +18,9 @@ export interface LotGroup {
   auctioned_kg:    number;
   received_pcs:    number | null;
   received_kg:     number | null;
+  /** v66: baht per piece at the auction, and cost per piece set at receipt. */
+  price_per_pcs:   number | null;
+  cost_per_pcs:    number | null;
   weight_class?:   { name: string; min_kg: number; max_kg: number; sort_order: number } | null;
 }
 
@@ -46,9 +49,6 @@ export interface LotV2Input {
   auction_date: string;
   species_id:   string;
   source_name:  string;
-  total_pcs:    number;
-  total_kg:     number;
-  unit_price:   number;
   other_cost:   number;
   note:         string;
 }
@@ -66,6 +66,8 @@ function normaliseGroup(r: Record<string, unknown>): LotGroup {
     auctioned_kg:  num(r.auctioned_kg),
     received_pcs:  numOrNull(r.received_pcs),
     received_kg:   numOrNull(r.received_kg),
+    price_per_pcs: numOrNull(r.price_per_pcs),
+    cost_per_pcs:  numOrNull(r.cost_per_pcs),
     weight_class:  wc ? {
       name: String(wc.name), min_kg: num(wc.min_kg), max_kg: num(wc.max_kg), sort_order: num(wc.sort_order),
     } : null,
@@ -81,7 +83,7 @@ export function useLotGroups(lotId: string | undefined) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('fish_lot_groups')
-        .select('id, lot_id, weight_class_id, auctioned_pcs, auctioned_kg, received_pcs, received_kg, '
+        .select('id, lot_id, weight_class_id, auctioned_pcs, auctioned_kg, received_pcs, received_kg, price_per_pcs, cost_per_pcs, '
               + 'weight_class:fish_weight_classes(name, min_kg, max_kg, sort_order)')
         .eq('lot_id', lotId!);
       if (error) throw error;
@@ -132,9 +134,6 @@ export function useCreateLotV2() {
       p_auction_date: input.auction_date,
       p_species_id:   input.species_id,
       p_source_name:  input.source_name,
-      p_total_pcs:    input.total_pcs,
-      p_total_kg:     input.total_kg,
-      p_unit_price:   input.unit_price,
       p_other_cost:   input.other_cost,
       p_note:         input.note,
       p_groups:       groups,
@@ -151,9 +150,6 @@ export function useUpdateLotV2() {
       p_lot_id:       id,
       p_auction_date: input.auction_date,
       p_source_name:  input.source_name,
-      p_total_pcs:    input.total_pcs,
-      p_total_kg:     input.total_kg,
-      p_unit_price:   input.unit_price,
       p_other_cost:   input.other_cost,
       p_note:         input.note,
       p_groups:       groups,

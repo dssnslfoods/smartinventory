@@ -86,21 +86,30 @@ export function usePriceRounds() {
   });
 }
 
-/** Cost per kg of the v2 lots in the pool (BR2-02: one figure per lot). */
-export function useV2LotCosts() {
+export interface GroupCost {
+  /** BR2-02 (v66): cost per piece of the group, set at receipt. */
+  pcs: number | null;
+  /** cost per piece ÷ the middle of the class's range: what a price/kg is compared with. */
+  kg:  number | null;
+}
+
+/** Cost of each received v2 group, by lot_group_id (cost roles only, RLS). */
+export function useV2GroupCosts() {
   return useQuery({
-    queryKey: [...KEY, 'lot-costs'],
+    queryKey: [...KEY, 'group-costs'],
     queryFn: async () => {
       const data = await fetchAllRows((from, to) => supabase
-        .from('auction_lots')
-        .select('id, cost_per_kg')
-        .not('total_pcs', 'is', null)
-        .eq('status', 'IN_POOL')
+        .from('fish_lot_groups')
+        .select('id, cost_per_pcs, weight_class:fish_weight_classes(min_kg, max_kg)')
+        .not('cost_per_pcs', 'is', null)
         .order('id')
         .range(from, to));
       return new Map(data.map(r => {
-        const x = r as { id: string; cost_per_kg: unknown };
-        return [x.id, numOrNull(x.cost_per_kg)] as const;
+        const x = r as { id: string; cost_per_pcs: unknown; weight_class: { min_kg: unknown; max_kg: unknown } | null };
+        const pcs = numOrNull(x.cost_per_pcs);
+        const mid = x.weight_class ? (num(x.weight_class.min_kg) + num(x.weight_class.max_kg)) / 2 : 0;
+        const kg = pcs !== null && mid > 0 ? Math.round((pcs / mid) * 10_000) / 10_000 : null;
+        return [x.id, { pcs, kg } satisfies GroupCost] as const;
       }));
     },
   });

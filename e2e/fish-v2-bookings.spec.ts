@@ -34,8 +34,8 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   await s.getByLabel('สาขา 2').selectOption({ label: 'โกดังลาดพร้าว' });
   await expect(s.getByLabel('แผนส่ง จำนวน (ตัว) 2')).toHaveValue('1');
   await expect(s.getByText('วางแผนแล้ว 4/4 ตัว')).toBeVisible();
-  // 4 pieces × 2.5 kg × 48 baht
-  await expect(s.getByText('480.00').last()).toBeVisible();
+  // 4 pieces × 4.5 kg (class midpoint, v66) × 48 baht
+  await expect(s.getByText('864.00').last()).toBeVisible();
 
   await s.getByRole('button', { name: 'ยืนยันการจอง' }).click();
   await s.waitForURL(/\/fish\/bookings\/[0-9a-f-]{36}/);

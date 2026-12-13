@@ -4,7 +4,7 @@ import type { FulfilmentRow, FulfilmentStage, PoolGroupRow } from '@/hooks/useFi
 
 export interface SpeciesPieces {
   species_id: string; species: string; groups: number;
-  on_hand_pcs: number; held_pcs: number; available_pcs: number; on_hand_kg: number; value: number; oldest: number;
+  on_hand_pcs: number; held_pcs: number; available_pcs: number; value: number; oldest: number;
 }
 
 /** FR2-7.1 — group rows totalled by species, largest value first. */
@@ -13,13 +13,12 @@ export function bySpeciesV2(rows: PoolGroupRow[]): SpeciesPieces[] {
   for (const r of rows) {
     const s = m.get(r.species_id) ?? {
       species_id: r.species_id, species: r.species, groups: 0,
-      on_hand_pcs: 0, held_pcs: 0, available_pcs: 0, on_hand_kg: 0, value: 0, oldest: 0,
+      on_hand_pcs: 0, held_pcs: 0, available_pcs: 0, value: 0, oldest: 0,
     };
     s.groups += 1;
     s.on_hand_pcs += r.on_hand_pcs;
     s.held_pcs += r.held_pcs;
     s.available_pcs += r.available_pcs;
-    s.on_hand_kg += r.on_hand_kg;
     s.value += r.stock_value ?? 0;
     s.oldest = Math.max(s.oldest, r.age_days);
     m.set(r.species_id, s);

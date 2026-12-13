@@ -7,18 +7,19 @@ import {
   useLotGroups, usePoolGroupBalance, useUpdateLotV2, useReceiveLotV2, useCancelLotV2, type LotGroup,
 } from '@/hooks/useFishLotsV2';
 import { errorMessage } from '@/lib/errors';
-import { avgKg, costPerKg, groupTotals, outsideClass, parseReceive, type ReceiveDraft } from '@/lib/fishLotGroups';
-import { fmtKg, fmtKgSigned, fmtBaht, fmtDate, fmtDateTime } from '@/lib/fishFormat';
+import { costPerPcs, parseReceive, type ReceiveDraft } from '@/lib/fishLotGroups';
+import { fmtKg, fmtBaht, fmtDate, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { LotV2Form } from '@/components/fish/LotV2Form';
-import { v2DraftFromLot, parseV2Draft, type LotV2Draft } from '@/components/fish/lotV2Draft';
+import { lotOtherCost, v2DraftFromLot, parseV2Draft, type LotV2Draft } from '@/components/fish/lotV2Draft';
 import { Modal, Field, PrimaryButton, SecondaryButton, LotStatusBadge } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 import { PriceHistory } from '@/components/fish/PriceHistory';
 import { FishLotDetailPage } from './FishLotDetailPage';
 
 // Flow v2, FR2-1.2–1.4 on one lot: its weight-class groups, the receipt per
-// group and the pool per group. A v2 lot is edited only while AUCTIONED and
+// group and the pool per group, all in pieces (v66: bought by the piece; kg
+// comes only from production weighing each piece). A v2 lot is edited only while AUCTIONED and
 // has no manual pool adjustment yet (that comes with the v2 stock phases).
 
 type Dialog = 'edit' | 'receive' | 'cancel' | null;
@@ -78,8 +79,9 @@ export function FishLotDetailV2Page() {
   const writer = role === 'purchase' || role === 'admin';
   const open   = lot.status === 'AUCTIONED' && writer;
   const poolOf = new Map(pool.filter(p => p.lot_id === lot.id).map(p => [p.lot_group_id, p]));
-  const onHand = { pcs: 0, kg: 0 };
-  for (const p of poolOf.values()) { onHand.pcs += p.on_hand_pcs; onHand.kg += p.on_hand_kg; }
+  let onHandPcs = 0;
+  for (const p of poolOf.values()) onHandPcs += p.on_hand_pcs;
+  const receivedPcs = groups.reduce((n, g) => n + (g.received_pcs ?? 0), 0);
   const received = lot.status === 'IN_POOL';
   const groupById = new Map(groups.map(g => [g.id, g]));
 
@@ -116,24 +118,21 @@ export function FishLotDetailV2Page() {
           <Row label={L.species}     value={lot.species ? `${lot.species.code} · ${lot.species.name_th}` : '–'} />
           <Row label={L.source}      value={lot.source_name ?? '–'} />
           <Row label={L2.totalPcs}   value={`${fmtPcs(lot.total_pcs)} ${L2.pcs}`} />
-          <Row label={L2.totalKg}    value={fmtKg(lot.auctioned_qty_kg)} />
           <Row label={L.createdAt}   value={fmtDateTime(lot.created_at)} />
           {lot.note && <Row label={L.note} value={lot.note} />}
           {lot.cancel_reason && <Row label={L.cancelReason} value={lot.cancel_reason} />}
         </Card>
 
         <Card title={L.cardCost}>
-          <Row label={L.unitPrice} value={fmtBaht(lot.unit_price)} />
-          <Row label={L.otherCost} value={fmtBaht(lot.other_cost)} />
+          <Row label={L2.purchaseTotal} value={fmtBaht(lot.purchase_cost)} />
+          <Row label={L2.otherCostOnly} value={fmtBaht(lotOtherCost(lot))} />
           <Row label={L.totalCost} value={<span className="font-semibold">{fmtBaht(lot.total_cost)}</span>} />
-          <Row label={L.costPerKg} value={<span className="font-semibold">{fmtBaht(lot.cost_per_kg)}</span>} />
         </Card>
 
         <Card title={L.cardPool}>
-          <Row label={L.receivedQty} value={fmtKg(lot.received_qty_kg)} />
+          <Row label={L2.receivedPcs} value={received ? `${fmtPcs(receivedPcs)} ${L2.pcs}` : '–'} />
           <Row label={L.receivedAt}  value={fmtDateTime(lot.received_at)} />
-          <Row label={L2.onHandPcs}  value={received ? fmtPcs(onHand.pcs) : '–'} />
-          <Row label={L2.onHandKg}   value={<span className="font-semibold">{received ? fmtKg(onHand.kg) : '–'}</span>} />
+          <Row label={L2.onHandPcs}  value={<span className="font-semibold">{received ? `${fmtPcs(onHandPcs)} ${L2.pcs}` : '–'}</span>} />
         </Card>
       </div>
 
@@ -147,10 +146,10 @@ export function FishLotDetailV2Page() {
                 <th rowSpan={2} className="px-4 py-2 text-xs font-semibold text-left align-bottom" style={{ color: 'var(--text-muted)' }}>{L2.weightClass}</th>
                 <th colSpan={3} className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{L2.auctioned}</th>
                 <th colSpan={2} className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{L2.received}</th>
-                {received && <th colSpan={2} className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{th.fish.terms.onHand}</th>}
+                {received && <th className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{th.fish.terms.onHand}</th>}
               </tr>
               <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                {[L2.pcs, 'กก.', L2.avgKg, L2.pcs, 'กก.', ...(received ? [L2.pcs, 'กก.'] : [])].map((h, i) => (
+                {[L2.pcs, L2.pricePerPcs, L2.purchase, L2.pcs, L2.costPerPcs, ...(received ? [L2.pcs] : [])].map((h, i) => (
                   <th key={i} className="px-4 pb-2 text-xs font-medium text-right" style={{ color: 'var(--text-muted)' }}>{h}</th>
                 ))}
               </tr>
@@ -159,8 +158,6 @@ export function FishLotDetailV2Page() {
               {groups.length === 0 ? (
                 <tr><td colSpan={8} className="px-4 py-6 text-sm text-center" style={{ color: 'var(--text-muted)' }}>{th.common.noData}</td></tr>
               ) : groups.map(g => {
-                const avg = avgKg(g.auctioned_kg, g.auctioned_pcs);
-                const off = g.weight_class ? outsideClass(avg, g.weight_class.min_kg, g.weight_class.max_kg) : false;
                 const p = poolOf.get(g.id);
                 return (
                   <tr key={g.id}>
@@ -171,16 +168,15 @@ export function FishLotDetailV2Page() {
                       )}
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(g.auctioned_pcs)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(g.auctioned_kg)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums" style={{ color: off ? '#d97706' : 'var(--text-muted)' }} title={off ? L2.avgOutside : undefined}>
-                      {off && <AlertTriangle size={12} className="inline mr-1 -mt-0.5" />}{fmtKg(avg)}
+                    <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(g.price_per_pcs)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>
+                      {g.price_per_pcs === null ? '–' : fmtBaht(g.auctioned_pcs * g.price_per_pcs)}
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(g.received_pcs)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(g.received_kg)}</td>
-                    {received && <>
+                    <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(g.cost_per_pcs)}</td>
+                    {received && (
                       <td className="px-4 py-2 text-right tabular-nums font-medium" style={{ color: 'var(--text)' }}>{fmtPcs(p?.on_hand_pcs ?? 0)}</td>
-                      <td className="px-4 py-2 text-right tabular-nums font-medium" style={{ color: 'var(--text)' }}>{fmtKg(p?.on_hand_kg ?? 0)}</td>
-                    </>}
+                    )}
                   </tr>
                 );
               })}
@@ -199,8 +195,8 @@ export function FishLotDetailV2Page() {
               <table className="w-full text-sm">
                 <thead>
                   <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                    {[L.ledgerAt, L.ledgerMovement, L2.weightClass, L2.ledgerPcs, L.ledgerQty, L.ledgerNote].map((h, i) => (
-                      <th key={h} className={`px-4 py-2 text-xs font-semibold ${i === 3 || i === 4 ? 'text-right' : 'text-left'}`} style={{ color: 'var(--text-muted)' }}>{h}</th>
+                    {[L.ledgerAt, L.ledgerMovement, L2.weightClass, L2.ledgerPcs, L.ledgerNote].map((h, i) => (
+                      <th key={h} className={`px-4 py-2 text-xs font-semibold ${i === 3 ? 'text-right' : 'text-left'}`} style={{ color: 'var(--text-muted)' }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -215,9 +211,6 @@ export function FishLotDetailV2Page() {
                         <td className="px-4 py-2" style={{ color: 'var(--text)' }}>{groupById.get(row.lot_group_id ?? '')?.weight_class?.name ?? '–'}</td>
                         <td className={`px-4 py-2 text-right tabular-nums ${pcs !== null && pcs < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
                           {pcs === null ? '–' : `${pcs > 0 ? '+' : ''}${fmtPcs(pcs)}`}
-                        </td>
-                        <td className={`px-4 py-2 text-right tabular-nums ${e.qty_kg < 0 ? 'text-red-600 dark:text-red-400' : 'text-emerald-700 dark:text-emerald-400'}`}>
-                          {fmtKgSigned(e.qty_kg)}
                         </td>
                         <td className="px-4 py-2" style={{ color: 'var(--text-muted)' }}>{e.note ?? ''}</td>
                       </tr>
@@ -283,15 +276,21 @@ function EditDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotGrou
 function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotGroup[]; onClose: () => void }) {
   const receive = useReceiveLotV2();
   const [rows, setRows] = useState<ReceiveDraft[]>(() =>
-    groups.map(g => ({ lot_group_id: g.id, pcs: String(g.auctioned_pcs), kg: String(g.auctioned_kg) })));
+    groups.map(g => ({ lot_group_id: g.id, pcs: String(g.auctioned_pcs) })));
   const [error, setError] = useState<string | null>(null);
 
-  const sums = groupTotals(rows);
-  const cpk = costPerKg(lot.total_cost, sums.kg);
-  // Decision 2 (v27) carried over: a gap over 10 % from the auction is flagged.
-  const off = sums.kg > 0 && Math.abs(sums.kg - lot.auctioned_qty_kg) / lot.auctioned_qty_kg > 0.1;
-  const setRow = (i: number, patch: Partial<ReceiveDraft>) =>
-    setRows(rs => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const pcsOf = (i: number) => {
+    const t = rows[i]?.pcs.trim() ?? '';
+    return /^\d+$/.test(t) ? Number(t) : 0;
+  };
+  const received = groups.reduce((n, _g, i) => n + pcsOf(i), 0);
+  const costs = costPerPcs(
+    groups.map((g, i) => ({ auctioned_pcs: g.auctioned_pcs, price_per_pcs: g.price_per_pcs ?? 0, received_pcs: pcsOf(i) })),
+    lotOtherCost(lot),
+  );
+  const short = received > 0 && received !== (lot.total_pcs ?? 0);
+  const setRow = (i: number, pcs: string) =>
+    setRows(rs => rs.map((r, j) => (j === i ? { ...r, pcs } : r)));
 
   const submit = async () => {
     const parsed = parseReceive(rows);
@@ -317,7 +316,7 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
         <table className="w-full text-sm min-w-[480px]">
           <thead>
             <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-              {[L2.weightClass, L2.auctioned, L2.receivedPcs, L2.receivedKg].map((h, i) => (
+              {[L2.weightClass, L2.auctioned, L2.receivedPcs, L2.costPerPcs].map((h, i) => (
                 <th key={h} className={`px-3 py-2 text-xs font-semibold ${i === 0 ? 'text-left' : 'text-right'}`} style={{ color: 'var(--text-muted)' }}>{h}</th>
               ))}
             </tr>
@@ -325,18 +324,20 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
           <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
             {groups.map((g, i) => (
               <tr key={g.id}>
-                <td className="px-3 py-1.5" style={{ color: 'var(--text)' }}>{g.weight_class?.name ?? '–'}</td>
+                <td className="px-3 py-1.5" style={{ color: 'var(--text)' }}>
+                  {g.weight_class?.name ?? '–'}
+                  {g.weight_class && (
+                    <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{fmtKg(g.weight_class.min_kg)}–{fmtKg(g.weight_class.max_kg)} กก./ตัว</span>
+                  )}
+                </td>
                 <td className="px-3 py-1.5 text-right tabular-nums text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
-                  {fmtPcs(g.auctioned_pcs)} {L2.pcs} · {fmtKg(g.auctioned_kg)} กก.
+                  {fmtPcs(g.auctioned_pcs)} {L2.pcs} · {fmtBaht(g.price_per_pcs)}/{L2.pcs}
                 </td>
                 <td className="px-3 py-1.5 w-28">
-                  <input type="number" inputMode="numeric" min="0" step="1" value={rows[i]?.pcs ?? ''} onChange={e => setRow(i, { pcs: e.target.value })}
+                  <input type="number" inputMode="numeric" min="0" step="1" value={rows[i]?.pcs ?? ''} onChange={e => setRow(i, e.target.value)}
                     className={`${inputCls} text-right`} style={inputStyle} aria-label={`${L2.receivedPcs} ${g.weight_class?.name ?? i + 1}`} />
                 </td>
-                <td className="px-3 py-1.5 w-32">
-                  <input type="number" inputMode="decimal" min="0" step="0.001" value={rows[i]?.kg ?? ''} onChange={e => setRow(i, { kg: e.target.value })}
-                    className={`${inputCls} text-right`} style={inputStyle} aria-label={`${L2.receivedKg} ${g.weight_class?.name ?? i + 1}`} />
-                </td>
+                <td className="px-3 py-1.5 w-32 text-right tabular-nums font-medium" style={{ color: 'var(--text)' }}>{fmtBaht(costs[i])}</td>
               </tr>
             ))}
           </tbody>
@@ -344,21 +345,17 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
             <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
               <td className="px-3 py-2 text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>{L2.sumRow}</td>
               <td className="px-3 py-2 text-right tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
-                {fmtPcs(lot.total_pcs)} {L2.pcs} · {fmtKg(lot.auctioned_qty_kg)} กก.
+                {fmtPcs(lot.total_pcs)} {L2.pcs} · {fmtBaht(lot.total_cost)}
               </td>
-              <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{fmtPcs(sums.pcs)}</td>
-              <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{fmtKg(sums.kg)}</td>
+              <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{fmtPcs(received)}</td>
+              <td />
             </tr>
           </tfoot>
         </table>
       </div>
-      <div className="rounded-lg px-3 py-2 text-sm flex justify-between" style={{ backgroundColor: 'var(--bg-alt)' }}>
-        <span style={{ color: 'var(--text-muted)' }}>{L.costPreview}</span>
-        <span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(cpk)}</span>
-      </div>
-      {off && (
-        <p className="flex gap-2 text-xs text-amber-700 dark:text-amber-400">
-          <AlertTriangle size={14} className="shrink-0 mt-0.5" />{L.receiveWarn}
+      {short && (
+        <p className="flex gap-2 text-xs text-amber-700 dark:text-amber-400" role="status">
+          <AlertTriangle size={14} className="shrink-0 mt-0.5" />{L2.receiveShort}
         </p>
       )}
       {error && <p className="text-xs text-red-500" role="alert">{error}</p>}

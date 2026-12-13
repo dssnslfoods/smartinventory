@@ -1,16 +1,18 @@
 import { useState } from 'react';
-import { Plus, Trash2, AlertTriangle, CheckCircle2 } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { useFishSpecies } from '@/hooks/useFishQuery';
 import { useWeightClasses } from '@/hooks/useFishMasterV2';
 import { fmtBaht, fmtKg } from '@/lib/fishFormat';
-import { avgKg, emptyGroup, groupTotals, outsideClass, parsePcs, type GroupDraft } from '@/lib/fishLotGroups';
+import { emptyGroup, groupTotals, kgRange, parsePcs, type GroupDraft } from '@/lib/fishLotGroups';
 import { th } from '@/i18n/th';
 import { DateField, Field, SecondaryButton } from './FishUi';
 import { inputCls, inputStyle } from './fishUiShared';
 import type { LotV2Draft } from './lotV2Draft';
 
 // Flow v2 lot form (FR2-1.1 header, FR2-1.2 weight-class groups), shared by
-// /fish/lots/new and the edit dialog. Parsing lives in lotV2Draft.ts.
+// /fish/lots/new and the edit dialog. Parsing lives in lotV2Draft.ts. Since
+// v66 the fish are bought by the piece: each group has pieces and baht per
+// piece, and nobody weighs them here (production weighs each piece later).
 
 const L  = th.fish.lots;
 const L2 = th.fish.lotsV2;
@@ -37,15 +39,9 @@ export function LotV2Form({
     .sort((a, b) => a.min_kg - b.min_kg);
   const classById = new Map(classes.map(c => [c.id, c]));
 
-  const kg    = Number(draft.total_kg) || 0;
-  const price = Number(draft.unit_price) || 0;
   const other = Number(draft.other_cost) || 0;
-  const total = kg * price + other;
-
-  const lotPcs = parsePcs(draft.total_pcs);
-  const sums = groupTotals(draft.groups);
-  const pcsGap = lotPcs === null ? null : lotPcs - sums.pcs;
-  const kgDiff = kg > 0 && sums.kg > 0 ? Math.round((sums.kg - kg) * 1000) / 1000 : 0;
+  const sums  = groupTotals(draft.groups);
+  const total = Math.round((sums.purchase + other) * 100) / 100;
 
   const set = (k: keyof Omit<LotV2Draft, 'groups'>) =>
     (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
@@ -82,16 +78,7 @@ export function LotV2Form({
         <input value={draft.source_name} onChange={set('source_name')} className={inputCls} style={inputStyle} />
       </Field>
 
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5">
-        <Field label={L2.totalPcs}>
-          <input type="number" inputMode="numeric" min="1" step="1" value={draft.total_pcs} onChange={set('total_pcs')} className={inputCls} style={inputStyle} />
-        </Field>
-        <Field label={L2.totalKg}>
-          <input type="number" inputMode="decimal" min="0" step="0.001" value={draft.total_kg} onChange={set('total_kg')} className={inputCls} style={inputStyle} />
-        </Field>
-        <Field label={L.unitPrice}>
-          <input type="number" inputMode="decimal" min="0" step="0.01" value={draft.unit_price} onChange={set('unit_price')} className={inputCls} style={inputStyle} />
-        </Field>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <Field label={L.otherCost}>
           <input type="number" inputMode="decimal" min="0" step="0.01" value={draft.other_cost} onChange={set('other_cost')} className={inputCls} style={inputStyle} />
         </Field>
@@ -120,10 +107,10 @@ export function LotV2Form({
           <p className="px-3 py-4 text-xs text-amber-600 dark:text-amber-500">{L2.noClasses}</p>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-sm min-w-[520px]">
+            <table className="w-full text-sm min-w-[640px]">
               <thead>
                 <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                  {[L2.weightClass, L2.groupPcs, L2.groupKg, L2.avgKg, ''].map((h, i) => (
+                  {[L2.weightClass, L2.groupPcs, L2.pricePerPcs, L2.purchase, L2.kgRange, ''].map((h, i) => (
                     <th key={i} className={`px-3 py-2 text-xs font-semibold ${i === 0 ? 'text-left' : 'text-right'}`} style={{ color: 'var(--text-muted)' }}>{h}</th>
                   ))}
                 </tr>
@@ -132,8 +119,8 @@ export function LotV2Form({
                 {draft.groups.map((g, i) => {
                   const cls = classById.get(g.weight_class_id);
                   const pcs = parsePcs(g.pcs);
-                  const avg = pcs !== null ? avgKg(Number(g.kg) || 0, pcs) : null;
-                  const off = cls ? outsideClass(avg && avg > 0 ? avg : null, cls.min_kg, cls.max_kg) : false;
+                  const price = Number(g.price);
+                  const range = cls && pcs !== null ? kgRange(pcs, cls.min_kg, cls.max_kg) : null;
                   return (
                     <tr key={i}>
                       <td className="px-3 py-1.5">
@@ -156,12 +143,14 @@ export function LotV2Form({
                           className={`${inputCls} text-right`} style={inputStyle} aria-label={`${L2.groupPcs} ${i + 1}`} />
                       </td>
                       <td className="px-3 py-1.5 w-32">
-                        <input type="number" inputMode="decimal" min="0" step="0.001" value={g.kg} onChange={e => setGroup(i, { kg: e.target.value })}
-                          className={`${inputCls} text-right`} style={inputStyle} aria-label={`${L2.groupKg} ${i + 1}`} />
+                        <input type="number" inputMode="decimal" min="0" step="0.01" value={g.price} onChange={e => setGroup(i, { price: e.target.value })}
+                          className={`${inputCls} text-right`} style={inputStyle} aria-label={`${L2.pricePerPcs} ${i + 1}`} />
                       </td>
-                      <td className="px-3 py-1.5 w-24 text-right tabular-nums whitespace-nowrap" style={{ color: off ? '#d97706' : 'var(--text-muted)' }} title={off ? L2.avgOutside : undefined}>
-                        {off && <AlertTriangle size={12} className="inline mr-1 -mt-0.5" />}
-                        {avg && avg > 0 ? fmtKg(avg) : '–'}
+                      <td className="px-3 py-1.5 w-32 text-right tabular-nums whitespace-nowrap" style={{ color: 'var(--text)' }}>
+                        {pcs !== null && g.price.trim() !== '' && Number.isFinite(price) ? fmtBaht(pcs * price) : '–'}
+                      </td>
+                      <td className="px-3 py-1.5 w-32 text-right tabular-nums whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
+                        {range ? `${fmtKg(range[0])}–${fmtKg(range[1])}` : '–'}
                       </td>
                       <td className="px-2 py-1.5 w-10 text-right">
                         <button
@@ -183,7 +172,8 @@ export function LotV2Form({
                 <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
                   <td className="px-3 py-2 text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>{L2.sumRow}</td>
                   <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{sums.pcs.toLocaleString('th-TH')}</td>
-                  <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{fmtKg(sums.kg)}</td>
+                  <td />
+                  <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{fmtBaht(sums.purchase)}</td>
                   <td colSpan={2} />
                 </tr>
               </tfoot>
@@ -191,20 +181,6 @@ export function LotV2Form({
           </div>
         )}
 
-        {draft.species_id && classOptions.length > 0 && pcsGap !== null && (
-          <div className="px-3 py-2 space-y-1 text-xs border-t" style={{ borderColor: 'var(--border)' }}>
-            {pcsGap === 0 ? (
-              <p className="flex gap-1.5 items-center text-emerald-700 dark:text-emerald-400"><CheckCircle2 size={13} />{L2.pcsMatch}</p>
-            ) : (
-              <p className="flex gap-1.5 items-center text-amber-700 dark:text-amber-400" role="status"><AlertTriangle size={13} />{L2.pcsLeft(pcsGap)}</p>
-            )}
-            {kgDiff !== 0 && (
-              <p className="flex gap-1.5 items-center" style={{ color: 'var(--text-muted)' }}>
-                <AlertTriangle size={13} />{L2.kgDiff(`${kgDiff > 0 ? '+' : ''}${fmtKg(kgDiff)}`)}
-              </p>
-            )}
-          </div>
-        )}
       </section>
 
       <Field label={L.note}>

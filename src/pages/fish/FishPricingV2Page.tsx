@@ -7,7 +7,7 @@ import { usePriceBroadcast } from '@/hooks/useFishPricing';
 import { useBookingLines } from '@/hooks/useFishBookingsV2';
 import { useUserDirectory } from '@/hooks/useFishAllocations';
 import {
-  usePriceRounds, useV2LotCosts, useRequestPriceV2, useDecidePriceV2, useSetGroupPrice,
+  usePriceRounds, useV2GroupCosts, useRequestPriceV2, useDecidePriceV2, useSetGroupPrice,
   type PriceRoundRow,
 } from '@/hooks/useFishPricingV2';
 import { roundsByGroup, marginPct, parsePrice } from '@/lib/fishPriceRounds';
@@ -24,7 +24,7 @@ import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 // the same rules. Every reader here is a cost role (route guard + RLS).
 
 type Tab = 'noprice' | 'pending' | 'groups' | 'history';
-type Target = { groupId: string; label: string; cost: number | null };
+type Target = { groupId: string; label: string; cost: number | null; costPcs: number | null };
 type Dialog =
   | ({ kind: 'request' } & Target)
   | ({ kind: 'set'; current: number | null } & Target)
@@ -92,7 +92,7 @@ export function FishPricingV2Page() {
   usePriceBroadcast();
   const { data: rounds = [], isLoading } = usePriceRounds();
   const { data: pool = [], isLoading: poolLoading } = usePoolGroupBalance();
-  const { data: costs } = useV2LotCosts();
+  const { data: costs } = useV2GroupCosts();
   const { data: users = [] } = useUserDirectory();
 
   const [tab, setTab] = useState<Tab>(canDecide ? 'pending' : 'noprice');
@@ -110,7 +110,7 @@ export function FishPricingV2Page() {
     return m;
   }, [bookingLines]);
   const poolById = useMemo(() => new Map(pool.map(g => [g.lot_group_id, g])), [pool]);
-  const costOf = (lotId: string | null) => (lotId ? costs?.get(lotId) ?? null : null);
+  const costOf = (groupId: string) => costs?.get(groupId) ?? { pcs: null, kg: null };
 
   const needle = q.trim().toLowerCase();
   const matches = (lotNo: string | null, species: string | null, cls: string | null) =>
@@ -129,7 +129,8 @@ export function FishPricingV2Page() {
   const current = Math.min(page, Math.max(pages, 1));
 
   const target = (g: PoolGroupBalance): Target => ({
-    groupId: g.lot_group_id, label: groupLabel(g.lot_no, g.weight_class), cost: costOf(g.lot_id),
+    groupId: g.lot_group_id, label: groupLabel(g.lot_no, g.weight_class),
+    cost: costOf(g.lot_group_id).kg, costPcs: costOf(g.lot_group_id).pcs,
   });
 
   const tabs: { id: Tab; label: string; count?: number }[] = [
@@ -146,7 +147,7 @@ export function FishPricingV2Page() {
         <table className="w-full text-sm">
           <thead><tr style={{ backgroundColor: 'var(--bg-alt)' }}>
             <Th>{P.lot}</Th><Th>{P.species}</Th><Th>{P2.weightClass}</Th><Th right>{P2.availPcs}</Th>
-            <Th right>{P2.onHandKg}</Th><Th right>{P2.avgKg}</Th><Th right>{P2.costPerKg}</Th>
+            <Th right>{P2.onHandKg}</Th><Th right>{P2.avgKg}</Th><Th right>{th.fish.lotsV2.costPerPcs}</Th>
             <Th right>{P2.currentPrice}</Th><Th>{P.status}</Th><Th>{''}</Th>
           </tr></thead>
           <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
@@ -154,7 +155,8 @@ export function FishPricingV2Page() {
               const st = byGroup.get(g.lot_group_id);
               const cur = st?.current ?? null;
               const pend = st?.pending ?? null;
-              const cost = costOf(g.lot_id);
+              const gc = costOf(g.lot_group_id);
+              const cost = gc.kg;
               return (
                 <tr key={g.lot_group_id} data-testid={`group-${g.lot_group_id}`}>
                   <Td className="font-mono text-xs whitespace-nowrap">
@@ -165,7 +167,10 @@ export function FishPricingV2Page() {
                   <Td right>{fmtPcs(g.available_pcs)}</Td>
                   <Td right>{fmtKg(g.on_hand_kg)}</Td>
                   <Td right>{g.avg_kg === null ? '–' : fmtKg(g.avg_kg)}</Td>
-                  <Td right>{fmtBaht(cost)}</Td>
+                  <Td right>
+                    {fmtBaht(gc.pcs)}
+                    {gc.kg !== null && <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{P2.costPerKgEst(fmtBaht(gc.kg))}</span>}
+                  </Td>
                   <Td right>
                     {cur ? (
                       <>
@@ -374,11 +379,12 @@ function PriceField({ value, onChange, cost, hint }: { value: string; onChange: 
   );
 }
 
-function CostLine({ cost }: { cost: number | null }) {
+function CostLine({ cost, costPcs }: { cost: number | null; costPcs: number | null }) {
   return (
     <div className="text-sm">
-      <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{P2.costPerKg}</span>
-      <span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(cost)}</span>
+      <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{th.fish.lotsV2.costPerPcs}</span>
+      <span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(costPcs)}</span>
+      {cost !== null && <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{P2.costPerKgEst(fmtBaht(cost))}</span>}
     </div>
   );
 }
@@ -409,7 +415,7 @@ function RequestDialog({ target, onClose }: { target: Target; onClose: () => voi
       </>}
     >
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{P2.requestBody}</p>
-      <CostLine cost={target.cost} />
+      <CostLine cost={target.cost} costPcs={target.costPcs} />
       <PriceField value={price} onChange={setPrice} cost={target.cost} />
       {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
     </Modal>
@@ -491,7 +497,7 @@ function SetPriceDialog({ target, current, onClose }: { target: Target; current:
       </>}
     >
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{P2.setBody}</p>
-      <CostLine cost={target.cost} />
+      <CostLine cost={target.cost} costPcs={target.costPcs} />
       <PriceField value={price} onChange={setPrice} cost={target.cost} hint={current !== null ? `${P.currentPrice}: ${fmtBaht(current)}` : undefined} />
       <Field label={P.setReason}>
         <textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} />
