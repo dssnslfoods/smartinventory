@@ -4,7 +4,7 @@ import type { FulfilmentRow, PoolGroupRow } from '@/hooks/useFishDashboardV2';
 
 const g = (o: Partial<PoolGroupRow>): PoolGroupRow => ({
   lot_group_id: 'g', lot_id: 'l', lot_no: 'LOT', species_id: 's1', species: 'ทูน่า', weight_class: 'A', class_sort: 1,
-  on_hand_pcs: 0, held_pcs: 0, available_pcs: 0, on_hand_kg: 0, cost_per_kg: 10, stock_value: 0, received_at: null, age_days: 0, ...o,
+  on_hand_pcs: 0, held_pcs: 0, available_pcs: 0, min_kg: 1, max_kg: 2, cost_per_pcs: 10, stock_value: 0, received_at: null, age_days: 0, ...o,
 });
 const f = (o: Partial<FulfilmentRow>): FulfilmentRow => ({
   schedule_id: 'x', doc_id: 'd', doc_no: 'SO-1', customer_name: 'c', site_name: 's', delivery_date: '2026-12-07', pcs: 1,
@@ -14,12 +14,12 @@ const f = (o: Partial<FulfilmentRow>): FulfilmentRow => ({
 describe('bySpeciesV2', () => {
   it('totals pieces, kg and value per species, largest value first', () => {
     const out = bySpeciesV2([
-      g({ species_id: 's1', on_hand_pcs: 10, held_pcs: 4, available_pcs: 6, on_hand_kg: 25, stock_value: 1000, age_days: 3 }),
-      g({ species_id: 's1', on_hand_pcs: 2, held_pcs: 0, available_pcs: 2, on_hand_kg: 5, stock_value: 200, age_days: 9 }),
-      g({ species_id: 's2', species: 'กะพง', on_hand_pcs: 1, available_pcs: 1, on_hand_kg: 2, stock_value: 5000, age_days: 1 }),
+      g({ species_id: 's1', on_hand_pcs: 10, held_pcs: 4, available_pcs: 6, stock_value: 1000, age_days: 3 }),
+      g({ species_id: 's1', on_hand_pcs: 2, held_pcs: 0, available_pcs: 2, stock_value: 200, age_days: 9 }),
+      g({ species_id: 's2', species: 'กะพง', on_hand_pcs: 1, available_pcs: 1, stock_value: 5000, age_days: 1 }),
     ]);
     expect(out.map(s => s.species_id)).toEqual(['s2', 's1']);
-    expect(out[1]).toMatchObject({ groups: 2, on_hand_pcs: 12, held_pcs: 4, available_pcs: 8, on_hand_kg: 30, value: 1200, oldest: 9 });
+    expect(out[1]).toMatchObject({ groups: 2, on_hand_pcs: 12, held_pcs: 4, available_pcs: 8, value: 1200, oldest: 9 });
   });
   it('treats a missing cost as no value', () => {
     expect(bySpeciesV2([g({ stock_value: null, on_hand_pcs: 1 })])[0].value).toBe(0);

@@ -4,6 +4,7 @@ import { Plus, Search, Loader2, Boxes, Download } from 'lucide-react';
 import { useFishRole, useFishSpecies } from '@/hooks/useFishQuery';
 import { useFishFlowVersion } from '@/hooks/useFishMasterV2';
 import { useAuctionLots, usePoolBalance, type AuctionLot, type LotStatus } from '@/hooks/useFishLots';
+import { usePoolGroupBalance } from '@/hooks/useFishLotsV2';
 import { fmtKg, fmtBaht, fmtDate, toCsv, downloadCsv } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { LotStatusBadge, SortHeader, Pager, DepletedBadge } from '@/components/fish/FishUi';
@@ -25,9 +26,11 @@ export function FishLotsPage() {
   const navigate = useNavigate();
   const role = useFishRole();
   const canCreate = role === 'purchase' || role === 'admin';
-  // Flow v2 (R2): lots also count whole fish.
+  // Flow v2 (R2): lots count whole fish. Since v66 they are bought by the
+  // piece and never weighed as a lot, so v2 shows pieces and no kg columns.
   const { data: flow = 'v1' } = useFishFlowVersion();
   const showPcs = flow === 'v2';
+  const { data: groupPool = [] } = usePoolGroupBalance();
 
   const { data: lots = [], isLoading } = useAuctionLots();
   const { data: balances = [] } = usePoolBalance();
@@ -45,7 +48,15 @@ export function FishLotsPage() {
     () => new Map(balances.map(b => [b.lot_id, b.on_hand_kg])),
     [balances],
   );
-  const balanceOf = (l: AuctionLot) => (l.status === 'IN_POOL' ? balanceByLot.get(l.id) ?? 0 : null);
+  const pcsByLot = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const g of groupPool) m.set(g.lot_id, (m.get(g.lot_id) ?? 0) + g.on_hand_pcs);
+    return m;
+  }, [groupPool]);
+  const isV2Lot = (l: AuctionLot) => l.total_pcs !== null && l.total_pcs !== undefined;
+  // kg for a v1 lot, pieces for a v2 lot.
+  const balanceOf = (l: AuctionLot) => (l.status !== 'IN_POOL' ? null
+    : isV2Lot(l) ? pcsByLot.get(l.id) ?? 0 : balanceByLot.get(l.id) ?? 0);
   // A lot in the pool with nothing left on hand has been used up (all booked, sold or produced).
   const isDepleted = (l: AuctionLot) => isDepletedKg(balanceOf(l));
 
@@ -67,11 +78,12 @@ export function FishLotsPage() {
       received_qty_kg:  l => l.received_qty_kg,
       total_cost:       l => l.total_cost,
       cost_per_kg:      l => l.cost_per_kg,
-      balance:          l => (l.status === 'IN_POOL' ? balanceByLot.get(l.id) ?? 0 : null),
+      balance:          l => balanceOf(l),
       status:           l => l.status,
     };
     return [...filtered].sort(compareBy(getters[sort.col], sort.dir));
-  }, [lots, q, speciesId, status, from, to, sort, balanceByLot]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- balanceOf reads the two maps below
+  }, [lots, q, speciesId, status, from, to, sort, balanceByLot, pcsByLot]);
 
   const pages = Math.ceil(rows.length / PAGE_SIZE);
   const current = Math.min(page, Math.max(pages, 1));
@@ -84,6 +96,16 @@ export function FishLotsPage() {
   const L = th.fish.lots;
 
   const exportCsv = () => {
+    if (showPcs) {
+      const h2 = [L.lotNo, L.auctionDate, L.species, L.source, th.fish.lotsV2.totalPcs, L.totalCost,
+        th.fish.lotsV2.onHandPcs, L.status, L.note];
+      const d2 = rows.map(l => [
+        l.lot_no, fmtDate(l.auction_date), l.species?.name_th ?? '', l.source_name ?? '',
+        String(l.total_pcs ?? ''), l.total_cost.toFixed(2), String(balanceOf(l) ?? ''), th.fish.lotStatus[l.status], l.note ?? '',
+      ]);
+      downloadCsv('fish_lots', toCsv(h2, d2));
+      return;
+    }
     const headers = [L.lotNo, L.auctionDate, L.species, L.source, L.auctionedQty, L.unitPrice,
       L.otherCost, L.totalCost, L.receivedQty, L.costPerKg, L.balance, L.status, L.note];
     const data = rows.map(l => [
@@ -176,11 +198,11 @@ export function FishLotsPage() {
                     <SortHeader label={L.auctionDate}  col="auction_date"     sort={sort} onSort={onSort} />
                     <SortHeader label={L.species}      col="species"          sort={sort} onSort={onSort} />
                     {showPcs && <SortHeader label={th.fish.lotsV2.totalPcs} col="total_pcs" sort={sort} onSort={onSort} align="right" />}
-                    <SortHeader label={L.auctionedQty} col="auctioned_qty_kg" sort={sort} onSort={onSort} align="right" />
-                    <SortHeader label={L.receivedQty}  col="received_qty_kg"  sort={sort} onSort={onSort} align="right" />
+                    {!showPcs && <SortHeader label={L.auctionedQty} col="auctioned_qty_kg" sort={sort} onSort={onSort} align="right" />}
+                    {!showPcs && <SortHeader label={L.receivedQty}  col="received_qty_kg"  sort={sort} onSort={onSort} align="right" />}
                     <SortHeader label={L.totalCost}    col="total_cost"       sort={sort} onSort={onSort} align="right" />
-                    <SortHeader label={L.costPerKg}    col="cost_per_kg"      sort={sort} onSort={onSort} align="right" />
-                    <SortHeader label={L.balance}      col="balance"          sort={sort} onSort={onSort} align="right" />
+                    {!showPcs && <SortHeader label={L.costPerKg}    col="cost_per_kg"      sort={sort} onSort={onSort} align="right" />}
+                    <SortHeader label={showPcs ? th.fish.lotsV2.onHandPcs : L.balance} col="balance" sort={sort} onSort={onSort} align="right" />
                     <SortHeader label={L.status}       col="status"           sort={sort} onSort={onSort} />
                   </tr>
                 </thead>
@@ -202,13 +224,13 @@ export function FishLotsPage() {
                       {showPcs && (
                         <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{l.total_pcs?.toLocaleString('th-TH') ?? '–'}</td>
                       )}
-                      <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(l.auctioned_qty_kg)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(l.received_qty_kg)}</td>
+                      {!showPcs && <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(l.auctioned_qty_kg)}</td>}
+                      {!showPcs && <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(l.received_qty_kg)}</td>}
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(l.total_cost)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(l.cost_per_kg)}</td>
+                      {!showPcs && <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(l.cost_per_kg)}</td>}
                       <td className="px-3 py-2.5 text-right tabular-nums font-medium whitespace-nowrap" style={{ color: isDepleted(l) ? 'var(--text-muted)' : 'var(--text)' }}>
                         {isDepleted(l) && <DepletedBadge className="mr-2" />}
-                        {fmtKg(balanceOf(l))}
+                        {isV2Lot(l) ? (balanceOf(l)?.toLocaleString('th-TH') ?? '–') : fmtKg(balanceOf(l))}
                       </td>
                       <td className="px-3 py-2.5"><LotStatusBadge status={l.status} /></td>
                     </tr>

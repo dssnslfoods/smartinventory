@@ -2,9 +2,9 @@ import { expect, test } from '@playwright/test';
 import { closedOrder, login } from './fishV2';
 
 // v63 (SmartFishFlow v2, R8): the golden path ends on the executive
-// dashboard. A closed order for ร้านแดชบอร์ด (5 kg issued at 48 baht/kg from a
-// lot that cost 1,000 baht for 25 kg received) shows as 240.00 sales against
-// 200.00 cost on the margin by customer, its lot's price round is listed, and
+// dashboard. A closed order for ร้านแดชบอร์ด (2 pieces weighing 5 kg issued at
+// 48 baht/kg from a lot bought at 100 baht a piece, v66) shows as 240.00 sales
+// against 200.00 cost on the margin by customer, its lot's price round is listed, and
 // its schedule is ready to ship. The Fish admin cannot switch the company back
 // to v1 while v2 work is open, and sees what is open.
 
@@ -32,9 +32,9 @@ test('executive dashboard v2 and the guarded flow switch', async ({ browser }) =
   const fulfil = e.getByRole('region', { name: 'สถานะผลิตและขนส่ง' });
   await expect(fulfil).toContainText('ผลิตเสร็จ รอออกใบจัดส่ง');
 
-  // 10 received, 2 issued: 8 on hand, none held, 20 kg worth 800.00 at cost.
+  // 10 received, 2 issued: 8 on hand, none held, at 100.00 a piece worth 800.00.
   const stock = e.getByRole('region', { name: 'สต๊อกปลา' });
-  await expect(stock.getByRole('row', { name: new RegExp(`${lotNo}.* 8 0 8 20\\.000 800\\.00`) })).toBeVisible();
+  await expect(stock.getByRole('row', { name: new RegExp(`${lotNo}.* 8 0 8 100\\.00 800\\.00`) })).toBeVisible();
 
   // The executive reads; only the Fish admin switches the flow.
   const a = await login(browser, 'admin2');
