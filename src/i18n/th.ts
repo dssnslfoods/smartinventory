@@ -368,6 +368,12 @@ export const th = {
       noSap:        'ไม่มีรหัส SAP',
       importBtn:    'นำเข้า Excel',
       sitesBtn:     'สถานที่ส่ง',
+      deleteBtn:    'ลบ',
+      deleteTitle:  'ลบลูกค้า',
+      deleteBody:   (name: string) => `ลบลูกค้า "${name}" และสถานที่ส่งทั้งหมดของลูกค้านี้ การลบย้อนกลับไม่ได้`,
+      deleteInUse:  'ลบไม่ได้ ลูกค้านี้ถูกใช้ในความต้องการปลา การจอง ใบสั่งขาย หรือแผนส่งแล้ว ให้ปิดใช้งานแทน',
+      deleteDenied: 'ลบลูกค้าได้เฉพาะผู้ดูแลระบบ',
+      deleted:      (name: string) => `ลบลูกค้า "${name}" แล้ว`,
     },
     customerImport: {
       title:         'นำเข้าลูกค้าจาก Excel',

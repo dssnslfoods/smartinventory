@@ -238,6 +238,21 @@ export function useFishCustomers() {
   });
 }
 
+/** A Fish admin deletes a customer (v65). RLS hides the row from anyone
+ *  else, so a delete that removes nothing is refused here rather than
+ *  reported as done. A customer a document names fails with 23503. */
+export function useDeleteCustomer() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const { data, error } = await supabase.from('customers').delete().eq('id', id).select('id');
+      if (error) throw error;
+      if (!data || data.length === 0) throw { code: '42501', message: 'not deleted' };
+    },
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['fish', 'customers'] }); },
+  });
+}
+
 export function useSaveCustomer() {
   const qc = useQueryClient();
   const { profile } = useAuthStore();

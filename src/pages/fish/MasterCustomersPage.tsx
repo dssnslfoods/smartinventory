@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Plus, Pencil, Search, Loader2, Users, X, MapPin, FileSpreadsheet, MapPinned } from 'lucide-react';
-import { useFishCustomers, useFishRole, useSaveCustomer, type FishCustomer } from '@/hooks/useFishQuery';
+import { Plus, Pencil, Search, Loader2, Users, X, MapPin, FileSpreadsheet, MapPinned, Trash2 } from 'lucide-react';
+import { useDeleteCustomer, useFishCustomers, useFishRole, useSaveCustomer, type FishCustomer } from '@/hooks/useFishQuery';
 import { CustomerImportModal } from '@/components/fish/CustomerImportModal';
 import { CustomerSitesModal } from '@/components/fish/CustomerSitesModal';
 import { errorMessage } from '@/lib/errors';
@@ -38,6 +38,21 @@ export function MasterCustomersPage() {
   const [importing, setImporting] = useState(false);
   const [sitesOf, setSitesOf]     = useState<FishCustomer | null>(null);
   const [notice, setNotice]       = useState<string | null>(null);
+  const [deleting, setDeleting]   = useState<FishCustomer | null>(null);
+  const [delError, setDelError]   = useState<string | null>(null);
+  const remove = useDeleteCustomer();
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    try {
+      await remove.mutateAsync(deleting.id);
+      setNotice(C2.deleted(deleting.name));
+      setDeleting(null);
+    } catch (e) {
+      const code = (e as { code?: string })?.code;
+      setDelError(code === '23503' ? C2.deleteInUse : code === '42501' ? C2.deleteDenied : errorMessage(e));
+    }
+  };
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -247,6 +262,16 @@ export function MasterCustomersPage() {
                       >
                         <Pencil size={14} />
                       </button>
+                      {isAdmin && (
+                        <button
+                          onClick={() => { setDeleting(r); setDelError(null); setNotice(null); }}
+                          className="p-1.5 rounded-md transition-colors hover:bg-red-50 text-red-500 [.dark_&]:hover:bg-red-900/30"
+                          title={C2.deleteBtn}
+                          aria-label={`${C2.deleteBtn} ${r.name}`}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -264,6 +289,41 @@ export function MasterCustomersPage() {
         />
       )}
       {sitesOf && <CustomerSitesModal customer={sitesOf} onClose={() => setSitesOf(null)} />}
+
+      {deleting && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label={C2.deleteTitle}
+            className="w-full max-w-md rounded-xl border shadow-xl"
+            style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
+          >
+            <div className="px-5 py-4 space-y-2">
+              <h2 className="font-semibold" style={{ color: 'var(--text)' }}>{C2.deleteTitle}</h2>
+              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{C2.deleteBody(deleting.name)}</p>
+              {delError && <p className="text-sm text-red-500" role="alert">{delError}</p>}
+            </div>
+            <div className="flex justify-end gap-2 px-5 py-3.5 border-t" style={{ borderColor: 'var(--border)' }}>
+              <button
+                onClick={() => setDeleting(null)}
+                className="px-3.5 py-2 rounded-lg text-sm border transition-colors hover:bg-[var(--bg-alt)]"
+                style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
+              >
+                {th.common.cancel}
+              </button>
+              <button
+                onClick={confirmDelete}
+                disabled={remove.isPending}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-red-600 hover:bg-red-700 disabled:opacity-50"
+              >
+                {remove.isPending && <Loader2 size={14} className="animate-spin" />}
+                {C2.deleteBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Editor ── */}
       {draft && (
