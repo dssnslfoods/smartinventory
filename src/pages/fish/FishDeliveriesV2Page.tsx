@@ -11,7 +11,7 @@ import { cn } from '@/utils/format';
 import { DeliveryStatusBadge, SortHeader, Pager } from '@/components/fish/FishUi';
 import { PlanDeliveryV2Dialog } from '@/components/fish/PlanDeliveryV2Dialog';
 import { DeliveryRoutePanel } from '@/components/fish/DeliveryRoutePanel';
-import { ACCENT, inputCls, compareBy, type SortDir } from '@/components/fish/fishUiShared';
+import { ACCENT, inputCls, compareBy, type SortDir, openDatePicker } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-6.1 / FR2-6.5 — closed schedules waiting for a delivery,
 // grouped by date, then every delivery with its live status. Sales see only
@@ -126,9 +126,9 @@ export function FishDeliveriesV2Page() {
             {STATUSES.map(s => <option key={s} value={s}>{th.fish.deliveryStatus[s]}</option>)}
           </select>
           <div className="flex gap-1.5 items-center">
-            <input type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={D.dateFrom} title={D.dateFrom} />
+            <input type="date" onClick={openDatePicker} value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={D.dateFrom} title={D.dateFrom} />
             <span style={{ color: 'var(--text-muted)' }}>–</span>
-            <input type="date" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={D.dateTo} title={D.dateTo} />
+            <input type="date" onClick={openDatePicker} value={to} onChange={e => { setTo(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={D.dateTo} title={D.dateTo} />
           </div>
         </div>
 

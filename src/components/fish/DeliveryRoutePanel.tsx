@@ -9,7 +9,7 @@ import { hasGoogleMaps } from '@/lib/googleRoutes';
 import { todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { DeliveryStatusBadge, PrimaryButton } from '@/components/fish/FishUi';
-import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { inputCls, inputStyle, openDatePicker } from '@/components/fish/fishUiShared';
 import { RouteMap, type RouteStop } from '@/components/fish/FishMap';
 import { GoogleRouteMap } from '@/components/fish/GoogleRouteMap';
 
@@ -86,7 +86,7 @@ export function DeliveryRoutePanel({ flow = 'v1' }: { flow?: RouteFlow }) {
         <div className="flex flex-wrap items-end gap-2">
           <label className="block">
             <span className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>{D.routeDate}</span>
-            <input type="date" value={date} onChange={e => { setDate(e.target.value); setRoute(''); setDone(null); }} className={inputCls} style={inputStyle} />
+            <input type="date" onClick={openDatePicker} value={date} onChange={e => { setDate(e.target.value); setRoute(''); setDone(null); }} className={inputCls} style={inputStyle} />
           </label>
           <label className="block">
             <span className="block text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>{D.routeName}</span>

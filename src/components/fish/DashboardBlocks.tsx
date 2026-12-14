@@ -4,7 +4,7 @@ import { fmtDate } from '@/lib/fishFormat';
 import type { DateRange, RangePreset } from '@/lib/fishReport';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { inputCls } from './fishUiShared';
+import { inputCls, openDatePicker } from './fishUiShared';
 import { fieldStyle, ink, muted } from './dashboardStyles';
 
 // Building blocks shared by the v1 and v2 executive dashboards.
@@ -26,9 +26,9 @@ export function RangePicker({ preset, range, onPreset, onRange }: {
       </div>
       {preset === 'custom' ? (
         <span className="flex items-center gap-1.5">
-          <input type="date" aria-label={B.from} value={range.from} onChange={e => onRange({ ...range, from: e.target.value })} className={inputCls} style={fieldStyle} />
+          <input type="date" onClick={openDatePicker} aria-label={B.from} value={range.from} onChange={e => onRange({ ...range, from: e.target.value })} className={inputCls} style={fieldStyle} />
           <span style={muted}>–</span>
-          <input type="date" aria-label={B.to} value={range.to} onChange={e => onRange({ ...range, to: e.target.value })} className={inputCls} style={fieldStyle} />
+          <input type="date" onClick={openDatePicker} aria-label={B.to} value={range.to} onChange={e => onRange({ ...range, to: e.target.value })} className={inputCls} style={fieldStyle} />
         </span>
       ) : <span className="text-sm tabular-nums" style={muted}>{fmtDate(range.from)} – {fmtDate(range.to)}</span>}
     </div>
