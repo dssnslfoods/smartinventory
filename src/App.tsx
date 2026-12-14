@@ -98,6 +98,7 @@ const FishDeliveryPrintPage  = lazy(() => import('@/pages/fish/FishDeliveryPrint
 const FishDeliveriesV2Page      = lazy(() => import('@/pages/fish/FishDeliveriesV2Page'));
 const FishDeliveryDetailV2Page  = lazy(() => import('@/pages/fish/FishDeliveryDetailV2Page'));
 const FishDeliveryPrintV2Page   = lazy(() => import('@/pages/fish/FishDeliveryPrintV2Page'));
+const FishInvoicePrintPage      = lazy(() => import('@/pages/fish/FishInvoicePrintPage'));
 const FishDeliveryLabelsV2Page  = lazy(() => import('@/pages/fish/FishDeliveryLabelsV2Page'));
 
 import type { PermissionKey } from '@/types/auth';
@@ -295,6 +296,25 @@ function App() {
                       <RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}>
                         <Suspense fallback={<PageLoader />}>
                           <FlowSwitch v1={<FishDeliveryPrintPage />} v2={<FishDeliveryPrintV2Page />} />
+                        </Suspense>
+                      </RequireFishRole>
+                    </RequireModule>
+                  </ForcedPasswordChangeGate>
+                </ActiveUserRoute>
+              </ProtectedRoute>
+            }
+          />
+          {/* Flow v2 invoice (FR2-6.7, v68) — no shell: only the A4 sheet prints */}
+          <Route
+            path="/fish/invoices/:id/print"
+            element={
+              <ProtectedRoute>
+                <ActiveUserRoute>
+                  <ForcedPasswordChangeGate>
+                    <RequireModule module="fish_mrp">
+                      <RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}>
+                        <Suspense fallback={<PageLoader />}>
+                          <FlowSwitch v1={<Navigate to="/fish" replace />} v2={<FishInvoicePrintPage />} />
                         </Suspense>
                       </RequireFishRole>
                     </RequireModule>

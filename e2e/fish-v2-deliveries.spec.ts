@@ -80,4 +80,42 @@ test('plan a delivery per schedule, print box labels and confirm delivery', asyn
   await s.reload();
   await expect(s.getByText('ส่งมอบแล้ว', { exact: true }).first()).toBeVisible();
   await expect(s.getByText(dlNo)).toBeVisible();
+
+  // v68 (R12): an invoice on the weighed kg (5.000 × 48 = 240.00) + VAT 7 %.
+  const inv = l.getByRole('region', { name: 'ใบแจ้งหนี้' });
+  await expect(inv).toContainText('ยังไม่ได้ออกใบแจ้งหนี้');
+  await inv.getByRole('button', { name: 'ออกใบแจ้งหนี้' }).click();
+  await expect(dialog(l)).toContainText('2 ตัว รวม 5.000 กก.');
+  await dialog(l).getByRole('button', { name: 'ออกใบแจ้งหนี้' }).click();
+  await l.waitForURL(/\/fish\/invoices\/[0-9a-f-]{36}\/print$/);
+  const paper = l.getByRole('region', { name: 'ใบแจ้งหนี้' });
+  await expect(paper).toContainText(/INV-\d{8}-\d{3}/);
+  await expect(paper).toContainText(dlNo);
+  await expect(paper).toContainText(soNo);
+  await expect(paper).toContainText('5.000');
+  await expect(paper).toContainText('48.00');
+  await expect(paper).toContainText('240.00');
+  await expect(paper).toContainText('ภาษีมูลค่าเพิ่ม 7%');
+  await expect(paper).toContainText('16.80');
+  await expect(paper).toContainText('256.80');
+  await expect(l.getByTestId('invoice-words')).toHaveText('(สองร้อยห้าสิบหกบาทแปดสิบสตางค์)');
+
+  // One live invoice per delivery; logistics cannot void it.
+  await l.goto(detailUrl);
+  await expect(inv.getByRole('button', { name: 'ออกใบแจ้งหนี้' })).toHaveCount(0);
+  await expect(inv.getByRole('button', { name: 'ยกเลิกใบแจ้งหนี้' })).toHaveCount(0);
+  await expect(inv).toContainText('256.80');
+
+  // Admin voids it with a reason; it can then be issued again.
+  const a = await login(browser, 'admin2');
+  await a.goto(detailUrl);
+  const invA = a.getByRole('region', { name: 'ใบแจ้งหนี้' });
+  await invA.getByRole('button', { name: 'ยกเลิกใบแจ้งหนี้' }).click();
+  await dialog(a).getByRole('button', { name: 'ยกเลิกใบแจ้งหนี้' }).click();
+  await expect(dialog(a).getByRole('alert')).toHaveText('กรุณาระบุเหตุผล');
+  await dialog(a).getByLabel('เหตุผลที่ยกเลิก').fill('ออกผิดใบ');
+  await dialog(a).getByRole('button', { name: 'ยกเลิกใบแจ้งหนี้' }).click();
+  await expect(dialog(a)).toBeHidden();
+  await expect(invA).toContainText('ยกเลิกแล้ว: ออกผิดใบ');
+  await expect(invA.getByRole('button', { name: 'ออกใบแจ้งหนี้' })).toBeVisible();
 });
