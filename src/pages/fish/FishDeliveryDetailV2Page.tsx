@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, Pencil, Printer, Tags, Truck, Navigation, CheckCircle2, XCircle, Image as ImageIcon } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Loader2, Pencil, Printer, Tags, Truck, Navigation, CheckCircle2, XCircle, Image as ImageIcon, FileText, Ban } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { proofUrl, isValidProof, ProofUploadError } from '@/hooks/useFishDeliveries';
 import {
@@ -8,21 +8,25 @@ import {
   useUpdateDeliveryStatusV2, useConfirmDeliveryV2, useFailDeliveryV2, type DeliveryV2,
 } from '@/hooks/useFishDeliveriesV2';
 import { errorMessage } from '@/lib/errors';
-import { fmtDate, fmtDateTime, fmtKg } from '@/lib/fishFormat';
+import { fmtBaht, fmtDate, fmtDateTime, fmtKg } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { Modal, Field, PrimaryButton, SecondaryButton, DeliveryStatusBadge } from '@/components/fish/FishUi';
 import { PlanDeliveryV2Dialog } from '@/components/fish/PlanDeliveryV2Dialog';
 import { SpecChips } from '@/components/fish/SpecChips';
 import { usePoSpecRows } from '@/hooks/useFishProductionV2';
+import { useDeliveryInvoices, useIssueInvoice, useVoidInvoice, type FishInvoice } from '@/hooks/useFishInvoices';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-6.3–6.5 on one delivery (one schedule), with large buttons for
 // a phone or tablet. The status chain is enforced by the RPCs; only the next
 // step is offered here. Labels and the note print from their own pages.
+// v68 (FR2-6.7): logistics, the order's salesperson or admin issues an
+// invoice priced on the weighed fish; admin voids one with a reason.
 
 const D = th.fish.deliveries;
 const V = th.fish.deliveriesV2;
-type Dialog = 'edit' | 'DISPATCHED' | 'IN_TRANSIT' | 'confirm' | 'fail' | null;
+const I = th.fish.invoices;
+type Dialog = 'edit' | 'DISPATCHED' | 'IN_TRANSIT' | 'confirm' | 'fail' | 'invoice' | { voidInvoice: FishInvoice } | null;
 
 const linkBtn = 'flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm border hover:bg-[var(--bg-alt)]';
 
@@ -34,6 +38,8 @@ export function FishDeliveryDetailV2Page() {
   const { data: d, isLoading } = useDeliveryV2(id);
   const { data: events = [] } = useDeliveryEventsV2(id);
   const { data: specRows = [] } = usePoSpecRows(d ? [d.po_id] : []);
+  const { data: invoices = [] } = useDeliveryInvoices(id);
+  const canInvoice = role === 'logistics' || role === 'admin' || role === 'sales';
   const [dialog, setDialog] = useState<Dialog>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -135,6 +141,34 @@ export function FishDeliveryDetailV2Page() {
         <SpecChips className="col-span-2 sm:col-span-4" rows={specRows} />
       </section>
 
+      <section className="rounded-xl border p-4 space-y-3" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }} aria-label={I.section}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{I.section}</h2>
+          {canInvoice && d.status !== 'FAILED' && !invoices.some(v => v.status === 'ISSUED') && (
+            <PrimaryButton onClick={() => setDialog('invoice')}><FileText size={14} />{I.actIssue}</PrimaryButton>
+          )}
+        </div>
+        {invoices.length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{I.none}</p>}
+        {invoices.map(v => (
+          <div key={v.id} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <div style={{ color: v.status === 'VOID' ? 'var(--text-muted)' : 'var(--text)' }}>
+              <span className="font-mono">{v.invoice_no}</span>
+              <span> · {fmtDate(v.issue_date)} · {v.pcs} {I.pcsUnit} · {fmtKg(v.weight_kg)} {I.kgUnit} · </span>
+              <span className={v.status === 'VOID' ? 'line-through' : 'font-semibold'}>{fmtBaht(v.total)}</span>
+              {v.status === 'VOID' && <span className="block text-xs">{I.voided(v.void_reason ?? '')}</span>}
+            </div>
+            <div className="flex gap-2">
+              <Link to={`/fish/invoices/${v.id}/print`} className={linkBtn} style={{ borderColor: 'var(--border)', color: 'var(--text)' }}>
+                <Printer size={14} />{I.actPrint}
+              </Link>
+              {role === 'admin' && v.status === 'ISSUED' && (
+                <SecondaryButton onClick={() => setDialog({ voidInvoice: v })}><Ban size={14} />{I.actVoid}</SecondaryButton>
+              )}
+            </div>
+          </div>
+        ))}
+      </section>
+
       <div className="rounded-xl border p-4" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         <h2 className="text-sm font-semibold mb-3" style={{ color: 'var(--text)' }}>{D.timeline}</h2>
         <ol className="space-y-2.5">
@@ -152,6 +186,8 @@ export function FishDeliveryDetailV2Page() {
       {(dialog === 'DISPATCHED' || dialog === 'IN_TRANSIT') && <StatusDialog delivery={d} status={dialog} onClose={() => setDialog(null)} />}
       {dialog === 'confirm' && <ConfirmDialog delivery={d} onClose={() => setDialog(null)} />}
       {dialog === 'fail' && <FailDialog delivery={d} onClose={() => setDialog(null)} />}
+      {dialog === 'invoice' && <IssueInvoiceDialog delivery={d} onClose={() => setDialog(null)} />}
+      {dialog && typeof dialog === 'object' && <VoidInvoiceDialog invoice={dialog.voidInvoice} onClose={() => setDialog(null)} />}
       {photo && <Modal title={D.viewProof} onClose={() => setPhoto(null)} width="max-w-2xl"><img src={photo} alt={D.viewProof} className="w-full rounded-lg" /></Modal>}
     </div>
   );
@@ -194,6 +230,45 @@ function ConfirmDialog({ delivery, onClose }: { delivery: DeliveryV2; onClose: (
       <Field label={D.proof} hint={D.proofHint}>
         <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { setProof(e.target.files?.[0] ?? null); setError(null); }} className={inputCls} style={inputStyle} />
       </Field>
+      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+    </Modal>
+  );
+}
+
+function IssueInvoiceDialog({ delivery, onClose }: { delivery: DeliveryV2; onClose: () => void }) {
+  const issue = useIssueInvoice();
+  const navigate = useNavigate();
+  const [error, setError] = useState<string | null>(null);
+  const submit = async () => {
+    setError(null);
+    try {
+      const inv = await issue.mutateAsync({ deliveryId: delivery.id });
+      navigate(`/fish/invoices/${inv.id}/print`);
+    } catch (e) { setError(errorMessage(e)); }
+  };
+  return (
+    <Modal title={`${I.issueTitle} · ${delivery.delivery_no}`} onClose={onClose}
+      footer={<><SecondaryButton onClick={onClose}>{th.common.close}</SecondaryButton><PrimaryButton onClick={submit} busy={issue.isPending}>{I.actIssue}</PrimaryButton></>}>
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{I.issueBody(delivery.pcs, fmtKg(delivery.issued_kg))}</p>
+      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+    </Modal>
+  );
+}
+
+function VoidInvoiceDialog({ invoice, onClose }: { invoice: FishInvoice; onClose: () => void }) {
+  const voidInv = useVoidInvoice();
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const submit = async () => {
+    if (!reason.trim()) { setError(I.reasonRequired); return; }
+    try { await voidInv.mutateAsync({ id: invoice.id, reason: reason.trim() }); onClose(); }
+    catch (e) { setError(errorMessage(e)); }
+  };
+  return (
+    <Modal title={`${I.voidTitle} · ${invoice.invoice_no}`} onClose={onClose}
+      footer={<><SecondaryButton onClick={onClose}>{th.common.close}</SecondaryButton><PrimaryButton tone="danger" onClick={submit} busy={voidInv.isPending}>{I.actVoid}</PrimaryButton></>}>
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{I.voidBody}</p>
+      <Field label={I.voidReason}><textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus /></Field>
       {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
     </Modal>
   );
