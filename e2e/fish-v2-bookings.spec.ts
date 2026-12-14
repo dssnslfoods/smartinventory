@@ -16,6 +16,19 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   await expect(s.getByRole('heading', { level: 1 })).toHaveText('การจองปลา');
   await expect(s.getByRole('link', { name: 'ความต้องการปลา' })).toHaveCount(0);
 
+  // Live board: hosales2 watches while salesv2 books.
+  const w = await login(browser, 'hosales2');
+  await w.goto('/fish/bookings');
+  const tileOf = (p: typeof s) => p.getByRole('article', { name: new RegExp(`ทูน่า 3–6 กก\\. ${lotNo}`) });
+  await expect(tileOf(w).getByTestId('left')).toHaveText('10');
+  await expect(tileOf(w)).toContainText('จองแล้ว 0 จาก 10 ตัว');
+  await expect(tileOf(w).getByRole('link', { name: 'จองเลย' })).toHaveCount(0);
+
+  // "จองเลย" opens the form with the group picked.
+  await tileOf(s).getByRole('link', { name: 'จองเลย' }).click();
+  await s.waitForURL(/\/fish\/bookings\/new\?group=[0-9a-f-]{36}$/);
+  await expect(s.getByRole('combobox', { name: 'รายการ 1', exact: true })).toHaveValue(/^[0-9a-f-]{36}$/);
+  await s.goto('/fish/bookings');
   await s.getByRole('link', { name: 'จองปลา', exact: true }).click();
   await s.waitForURL(/\/fish\/bookings\/new$/);
   await s.getByLabel('ลูกค้า', { exact: true }).fill('ร้านจอง');
@@ -24,6 +37,13 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
 
   const line = s.getByRole('combobox', { name: 'รายการ 1', exact: true });
   await line.selectOption({ label: `${lotNo} · ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 10 ตัว · 48.00 บ./กก.` });
+  await s.getByRole('button', { name: 'เพิ่มจำนวน 1' }).click();
+  await s.getByRole('button', { name: 'เพิ่มจำนวน 1' }).click();
+  await expect(s.getByLabel('จำนวน (ตัว) 1', { exact: true })).toHaveValue('2');
+  await s.getByRole('button', { name: 'จองทั้งหมดที่ว่าง' }).click();
+  await expect(s.getByLabel('จำนวน (ตัว) 1', { exact: true })).toHaveValue('10');
+  await s.getByLabel('จำนวน (ตัว) 1', { exact: true }).fill('11');
+  await expect(s.getByText('มีคนจองตัดหน้า ตอนนี้เหลือ 10 ตัว')).toBeVisible();
   await s.getByLabel('จำนวน (ตัว) 1', { exact: true }).fill('4');
   await expect(s.getByText('ว่าง 10 ตัว', { exact: true })).toBeVisible();
 
@@ -49,6 +69,13 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   await s.waitForURL(/\/fish\/bookings\/[0-9a-f-]{36}/);
   await expect(s.getByRole('heading', { level: 1 })).toHaveText(/^BKG-\d{8}-\d{3}$/);
   const bkgNo = (await s.getByRole('heading', { level: 1 }).innerText()).trim();
+
+  // The test backend has no realtime: the watcher's board picks the booking up
+  // on its 10 s fallback poll and shows the move.
+  await expect(tileOf(w).getByTestId('left')).toHaveText('6', { timeout: 20_000 });
+  await expect(tileOf(w)).toContainText('จองแล้ว 4 จาก 10 ตัว');
+  await expect(w.getByRole('complementary', { name: 'ความเคลื่อนไหวล่าสุด' })).toContainText('ถูกจอง 4 ตัว');
+  await w.context().close();
   await expect(s.getByText('จองอยู่', { exact: true }).first()).toBeVisible();
   const section = s.getByRole('region', { name: new RegExp(lotNo) });
   await expect(section).toContainText('48.00');
