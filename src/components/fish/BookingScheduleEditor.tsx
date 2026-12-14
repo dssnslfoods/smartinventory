@@ -2,7 +2,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { th } from '@/i18n/th';
 import type { CustomerSite } from '@/hooks/useFishMasterV2';
 import { plannedPcs, type ScheduleDraft } from '@/lib/fishBookingDraft';
-import { inputCls, inputStyle } from './fishUiShared';
+import { inputCls, inputStyle, openDatePicker } from './fishUiShared';
 
 // The delivery plan of one booking line (BR2-06): rows of date × site ×
 // pieces. Used by the new-booking form and by the re-plan dialog.
@@ -40,7 +40,8 @@ export function BookingScheduleEditor({
         <div key={i} className="grid grid-cols-[1fr_1.4fr_5.5rem_auto] gap-2 items-center">
           <input
             type="date" value={r.date} min={today} onChange={e => set(i, { date: e.target.value })}
-            className={inputCls} style={inputStyle} aria-label={`${B.deliveryDate} ${i + 1}`}
+            onClick={openDatePicker}
+            className={`${inputCls} cursor-pointer`} style={inputStyle} aria-label={`${B.deliveryDate} ${i + 1}`}
           />
           <select value={r.siteId} onChange={e => set(i, { siteId: e.target.value })} className={inputCls} style={inputStyle} aria-label={`${B.site} ${i + 1}`}>
             <option value="">{B.pickSite}</option>

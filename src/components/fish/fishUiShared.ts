@@ -11,6 +11,15 @@ export const inputStyle = {
   color: 'var(--text)',
 } as const;
 
+/**
+ * Open the browser's calendar when a date field is clicked anywhere, not only
+ * on its small icon. Typing the date still works; a browser that refuses
+ * showPicker (or lacks it) just keeps the focused field.
+ */
+export function openDatePicker(e: { currentTarget: HTMLInputElement }) {
+  try { e.currentTarget.showPicker?.(); } catch { /* not allowed here: typing still works */ }
+}
+
 export type SortDir = 'asc' | 'desc';
 
 /** Generic comparator for the sortable tables. Nulls sort last either way. */
