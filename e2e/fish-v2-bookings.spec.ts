@@ -30,6 +30,14 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   // Plan: 3 to the shop, 1 to the warehouse.
   await s.getByRole('button', { name: 'เพิ่มวันส่ง' }).click();
   await s.getByLabel('แผนส่ง จำนวน (ตัว) 1').fill('3');
+  // A click anywhere on the date field opens the calendar, not only its icon.
+  await s.evaluate(() => {
+    const w = window as unknown as { pickerOpened: number };
+    w.pickerOpened = 0;
+    HTMLInputElement.prototype.showPicker = function () { w.pickerOpened += 1; };
+  });
+  await s.getByLabel('วันที่ส่ง 1', { exact: true }).click({ position: { x: 12, y: 10 } });
+  await expect.poll(() => s.evaluate(() => (window as unknown as { pickerOpened: number }).pickerOpened)).toBe(1);
   await s.getByRole('button', { name: 'เพิ่มวันส่ง' }).click();
   await s.getByLabel('สาขา 2').selectOption({ label: 'โกดังลาดพร้าว' });
   await expect(s.getByLabel('แผนส่ง จำนวน (ตัว) 2')).toHaveValue('1');
