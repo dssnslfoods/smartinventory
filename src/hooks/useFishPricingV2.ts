@@ -117,13 +117,14 @@ export function useV2GroupCosts() {
 
 /**
  * What sales may offer: priced groups with pieces available, cost-free. Live
- * through the price broadcast, polled every 30 s and on focus as a fallback.
+ * through the price broadcast, polled every 30 s (or pollMs: the live booking
+ * board asks for 10 s) and on focus as a fallback.
  */
-export function useSellableGroups() {
+export function useSellableGroups(pollMs = 30_000) {
   usePriceBroadcast();
   return useQuery({
     queryKey: [...KEY, 'sellable'],
-    refetchInterval: 30_000,
+    refetchInterval: pollMs,
     refetchOnWindowFocus: true,
     queryFn: async () => {
       const data = await fetchAllRows((from, to) => supabase
