@@ -1,34 +1,40 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2, Tag, Search, Send, Check, X as XIcon, Gavel, History } from 'lucide-react';
+import {
+  Loader2, Tag, Search, Send, Check, X as XIcon, Gavel, History, Clock, CheckCircle2, Users, TrendingUp, TrendingDown,
+} from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { usePoolGroupBalance, type PoolGroupBalance } from '@/hooks/useFishLotsV2';
 import { usePriceBroadcast } from '@/hooks/useFishPricing';
-import { useBookingLines } from '@/hooks/useFishBookingsV2';
+import { useBookingLines, useBookings, type BookingLine } from '@/hooks/useFishBookingsV2';
 import { useUserDirectory } from '@/hooks/useFishAllocations';
 import {
   usePriceRounds, useV2GroupCosts, useRequestPriceV2, useDecidePriceV2, useSetGroupPrice,
   type PriceRoundRow,
 } from '@/hooks/useFishPricingV2';
-import { roundsByGroup, marginPct, parsePrice } from '@/lib/fishPriceRounds';
+import { roundsByGroup, marginPct, parsePrice, groupCardStatus, bookingTotals, type GroupCardStatus } from '@/lib/fishPriceRounds';
 import { errorMessage } from '@/lib/errors';
 import { fmtKg, fmtBaht, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Modal, Field, PrimaryButton, SecondaryButton, PriceStatusBadge, Pager } from '@/components/fish/FishUi';
-import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { Modal, Field, PrimaryButton, SecondaryButton, PriceStatusBadge, BookingStatusBadge, Pager } from '@/components/fish/FishUi';
+import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-2.1–2.5 — prices per weight-class group, in rounds. purchase
 // asks; ho_sales / executive / admin decide; executive / admin may set a
 // group's price directly. Buttons follow SRS v2 3.2; the fn2_* RPCs enforce
 // the same rules. Every reader here is a cost role (route guard + RLS).
+// One card per group (2026-12-14): its status (waiting for a price, waiting
+// for approval, ready to sell) stands out, its recent rounds are listed, and
+// each round opens who booked at that price.
 
-type Tab = 'noprice' | 'pending' | 'groups' | 'history';
+type View = 'all' | GroupCardStatus | 'history';
 type Target = { groupId: string; label: string; cost: number | null; costPcs: number | null };
 type Dialog =
   | ({ kind: 'request' } & Target)
   | ({ kind: 'set'; current: number | null } & Target)
   | ({ kind: 'history' } & Target)
+  | ({ kind: 'track'; roundId: string | null } & Target)
   | { kind: 'approve' | 'reject'; round: PriceRoundRow; label: string }
   | null;
 
@@ -37,6 +43,14 @@ const P2 = th.fish.pricingV2;
 const PAGE_SIZE = 25;
 const fmtPcs = (n: number) => n.toLocaleString('th-TH');
 const filterStyle = { backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--text)' } as const;
+
+// One look per card status: the colour band, the pill and its icon.
+const STATUS_LOOK: Record<GroupCardStatus, { band: string; pill: string; Icon: typeof Clock }> = {
+  pending: { band: '#f59e0b', pill: 'bg-amber-100 text-amber-800 [.dark_&]:bg-amber-900/40 [.dark_&]:text-amber-300', Icon: Clock },
+  noprice: { band: '#f43f5e', pill: 'bg-rose-100 text-rose-700 [.dark_&]:bg-rose-900/40 [.dark_&]:text-rose-300', Icon: Tag },
+  priced:  { band: '#10b981', pill: 'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-900/40 [.dark_&]:text-emerald-300', Icon: CheckCircle2 },
+};
+const ORDER: Record<GroupCardStatus, number> = { pending: 0, noprice: 1, priced: 2 };
 
 function Th({ children, right }: { children: React.ReactNode; right?: boolean }) {
   return (
@@ -54,29 +68,32 @@ function Td({ children, right, muted, className }: { children: React.ReactNode; 
   );
 }
 
-function IconBtn({ onClick, children, title, tone }: { onClick: () => void; children: React.ReactNode; title: string; tone?: 'ok' | 'bad' }) {
+function ActBtn({ onClick, children, tone, solid }: { onClick: () => void; children: React.ReactNode; tone?: 'ok' | 'bad'; solid?: boolean }) {
   return (
     <button
+      type="button"
       onClick={onClick}
-      title={title}
       className={cn(
-        'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-md text-xs font-medium border transition-colors hover:bg-[var(--bg-alt)]',
-        tone === 'ok' && 'text-emerald-700 border-emerald-300 dark:text-emerald-400 dark:border-emerald-800',
-        tone === 'bad' && 'text-red-600 border-red-300 dark:text-red-400 dark:border-red-800',
+        'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors',
+        solid ? 'text-white border-transparent hover:opacity-90' : 'hover:bg-[var(--bg-alt)]',
+        !solid && tone === 'ok' && 'text-emerald-700 border-emerald-300 [.dark_&]:text-emerald-400 [.dark_&]:border-emerald-800',
+        !solid && tone === 'bad' && 'text-red-600 border-red-300 [.dark_&]:text-red-400 [.dark_&]:border-red-800',
       )}
-      style={tone ? undefined : { borderColor: 'var(--border)', color: 'var(--text)' }}
+      style={solid ? { backgroundColor: tone === 'ok' ? '#059669' : ACCENT } : tone ? undefined : { borderColor: 'var(--border)', color: 'var(--text)' }}
     >
       {children}
     </button>
   );
 }
 
-function Margin({ price, cost }: { price: number | null; cost: number | null }) {
+function MarginPill({ price, cost }: { price: number | null; cost: number | null }) {
   const m = marginPct(price, cost);
   if (m === null) return null;
   return (
-    <span className="block text-[11px] tabular-nums" style={{ color: m >= 0 ? '#059669' : '#dc2626' }}>
-      {P2.margin} {P2.marginPct(m.toFixed(1))}
+    <span className={cn('inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md text-[11px] font-semibold tabular-nums',
+      m >= 0 ? 'bg-emerald-50 text-emerald-700 [.dark_&]:bg-emerald-900/30 [.dark_&]:text-emerald-300'
+             : 'bg-red-50 text-red-700 [.dark_&]:bg-red-900/30 [.dark_&]:text-red-300')}>
+      {m >= 0 ? <TrendingUp size={11} /> : <TrendingDown size={11} />}{P2.marginPct(m.toFixed(1))}
     </span>
   );
 }
@@ -95,7 +112,7 @@ export function FishPricingV2Page() {
   const { data: costs } = useV2GroupCosts();
   const { data: users = [] } = useUserDirectory();
 
-  const [tab, setTab] = useState<Tab>(canDecide ? 'pending' : 'noprice');
+  const [view, setView] = useState<View>('all');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -109,21 +126,21 @@ export function FishPricingV2Page() {
     for (const l of bookingLines) m.set(l.price_round_id, (m.get(l.price_round_id) ?? 0) + l.open_pcs);
     return m;
   }, [bookingLines]);
-  const poolById = useMemo(() => new Map(pool.map(g => [g.lot_group_id, g])), [pool]);
   const costOf = (groupId: string) => costs?.get(groupId) ?? { pcs: null, kg: null };
 
   const needle = q.trim().toLowerCase();
   const matches = (lotNo: string | null, species: string | null, cls: string | null) =>
     !needle || [lotNo, species, cls].some(v => (v ?? '').toLowerCase().includes(needle));
 
-  // FR2-2.1: the groups still on hand, unpriced ones first in their own tab.
-  const live = pool.filter(g => g.on_hand_pcs > 0);
-  const groups = live
-    .filter(g => matches(g.lot_no, g.species, g.weight_class))
-    .sort((a, b) => a.lot_no.localeCompare(b.lot_no) || a.min_kg - b.min_kg);
-  const noPriceAll = live.filter(g => !byGroup.get(g.lot_group_id)?.current);
-  const noPrice = groups.filter(g => !byGroup.get(g.lot_group_id)?.current);
-  const pending = rounds.filter(r => r.status === 'PENDING');
+  // FR2-2.1: the groups still on hand, plus any with an open request.
+  const cards = pool
+    .filter(g => g.on_hand_pcs > 0 || byGroup.get(g.lot_group_id)?.pending)
+    .map(g => ({ g, state: byGroup.get(g.lot_group_id), status: groupCardStatus(byGroup.get(g.lot_group_id)) }));
+  const counts = { all: cards.length, noprice: 0, pending: 0, priced: 0 } as Record<'all' | GroupCardStatus, number>;
+  for (const c of cards) counts[c.status] += 1;
+  const shown = cards
+    .filter(c => (view === 'all' || c.status === view) && matches(c.g.lot_no, c.g.species, c.g.weight_class))
+    .sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.g.lot_no.localeCompare(b.g.lot_no) || a.g.min_kg - b.g.min_kg);
   const history = rounds.filter(r => matches(r.lot_no, r.species, r.weight_class));
   const pages = Math.ceil(history.length / PAGE_SIZE);
   const current = Math.min(page, Math.max(pages, 1));
@@ -133,85 +150,138 @@ export function FishPricingV2Page() {
     cost: costOf(g.lot_group_id).kg, costPcs: costOf(g.lot_group_id).pcs,
   });
 
-  const tabs: { id: Tab; label: string; count?: number }[] = [
-    { id: 'noprice', label: P2.tabNoPrice, count: noPriceAll.length },
-    { id: 'pending', label: P2.tabPending, count: pending.length },
-    { id: 'groups',  label: P2.tabGroups },
+  const views: { id: View; label: string; count?: number; dot?: string }[] = [
+    { id: 'all',     label: P2.filterAll,     count: counts.all },
+    { id: 'noprice', label: P2.filterNoPrice, count: counts.noprice, dot: STATUS_LOOK.noprice.band },
+    { id: 'pending', label: P2.filterPending, count: counts.pending, dot: STATUS_LOOK.pending.band },
+    { id: 'priced',  label: P2.filterPriced,  count: counts.priced,  dot: STATUS_LOOK.priced.band },
     { id: 'history', label: P2.tabHistory },
   ];
 
-  const groupTable = (list: PoolGroupBalance[], empty: string, hint?: string) => (
-    list.length === 0 ? <Empty text={empty} /> : (
-      <div className="overflow-x-auto">
-        {hint && <p className="px-3 py-2 text-xs" style={{ color: 'var(--text-muted)', backgroundColor: 'var(--bg-alt)' }}>{hint}</p>}
-        <table className="w-full text-sm">
-          <thead><tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-            <Th>{P.lot}</Th><Th>{P.species}</Th><Th>{P2.weightClass}</Th><Th right>{P2.availPcs}</Th>
-            <Th right>{P2.onHandKg}</Th><Th right>{P2.avgKg}</Th><Th right>{th.fish.lotsV2.costPerPcs}</Th>
-            <Th right>{P2.currentPrice}</Th><Th>{P.status}</Th><Th>{''}</Th>
-          </tr></thead>
-          <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
-            {list.map(g => {
-              const st = byGroup.get(g.lot_group_id);
-              const cur = st?.current ?? null;
-              const pend = st?.pending ?? null;
-              const gc = costOf(g.lot_group_id);
-              const cost = gc.kg;
-              return (
-                <tr key={g.lot_group_id} data-testid={`group-${g.lot_group_id}`}>
-                  <Td className="font-mono text-xs whitespace-nowrap">
-                    <Link to={`/fish/lots/${g.lot_id}`} className="hover:underline">{g.lot_no}</Link>
-                  </Td>
-                  <Td>{g.species}</Td>
-                  <Td>{g.weight_class}</Td>
-                  <Td right>{fmtPcs(g.available_pcs)}</Td>
-                  <Td right>{fmtKg(g.on_hand_kg)}</Td>
-                  <Td right>{g.avg_kg === null ? '–' : fmtKg(g.avg_kg)}</Td>
-                  <Td right>
-                    {fmtBaht(gc.pcs)}
-                    {gc.kg !== null && <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{P2.costPerKgEst(fmtBaht(gc.kg))}</span>}
-                  </Td>
-                  <Td right>
-                    {cur ? (
-                      <>
-                        <span className="font-semibold">{fmtBaht(cur.approved_price_per_kg)}</span>
-                        <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                          {P2.roundNo(cur.round_no ?? 0)} · {cur.source === 'DIRECT' ? P.sourceDirect : P.sourceRequest}
-                        </span>
-                        <Margin price={cur.approved_price_per_kg} cost={cost} />
-                      </>
-                    ) : <span style={{ color: 'var(--text-muted)' }}>{P.noPrice}</span>}
-                  </Td>
-                  <Td>
-                    {pend ? (
-                      <span className="inline-flex flex-col gap-0.5">
-                        <PriceStatusBadge status="PENDING" />
-                        <span className="text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>{P2.pendingAt(fmtBaht(pend.requested_price_per_kg))}</span>
+  const card = ({ g, state, status }: (typeof cards)[number]) => {
+    const look = STATUS_LOOK[status];
+    const cur = state?.current ?? null;
+    const pend = state?.pending ?? null;
+    const gc = costOf(g.lot_group_id);
+    const label = groupLabel(g.lot_no, g.weight_class);
+    // Newest first; requests not yet decided have no round number.
+    const recent = [...(state?.rounds ?? [])].reverse();
+    return (
+      <article key={g.lot_group_id} aria-label={`${g.lot_no} · ${g.species} ${g.weight_class}`} data-status={status}
+        className="rounded-2xl border overflow-hidden flex flex-col shadow-sm hover:shadow-md transition-shadow"
+        style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
+        <div className="h-1.5" style={{ backgroundColor: look.band }} />
+        <div className="p-4 flex flex-col gap-3 flex-1">
+          {/* Who and where */}
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <Link to={`/fish/lots/${g.lot_id}`} className="font-mono text-xs hover:underline" style={{ color: 'var(--text-muted)' }}>{g.lot_no}</Link>
+              <h3 className="text-base font-bold leading-tight" style={{ color: 'var(--text)' }}>{g.species} <span style={{ color: ACCENT }}>{g.weight_class}</span></h3>
+            </div>
+            <span className={cn('inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap', look.pill)} title={P2.cardStatusHint[status]}>
+              <look.Icon size={13} />{P2.cardStatus[status]}
+            </span>
+          </div>
+
+          {/* Stock and cost */}
+          <div className="grid grid-cols-3 gap-2 text-center">
+            <Tile label={P2.availPcs} value={fmtPcs(g.available_pcs)} sub={P2.stock(fmtPcs(g.available_pcs), fmtPcs(g.on_hand_pcs))} />
+            <Tile label={P2.onHandKg} value={fmtKg(g.on_hand_kg)} sub={g.avg_kg === null ? undefined : `${fmtKg(g.avg_kg)} ${P2.avgKg}`} />
+            <Tile label={th.fish.lotsV2.costPerPcs} value={fmtBaht(gc.pcs)} sub={gc.kg === null ? undefined : `≈ ${fmtBaht(gc.kg)}/กก.`} />
+          </div>
+
+          {/* The price in force */}
+          <div className="rounded-xl px-3 py-2.5 flex items-end justify-between gap-2" style={{ backgroundColor: 'var(--bg-alt)' }}>
+            {cur ? (
+              <>
+                <div>
+                  <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{P2.currentPrice}</span>
+                  <span className="text-2xl font-extrabold tabular-nums" style={{ color: 'var(--text)' }} data-testid="current-price">{fmtBaht(cur.approved_price_per_kg)}</span>
+                  <span className="ml-1 text-xs" style={{ color: 'var(--text-muted)' }}>{P2.perKg}</span>
+                </div>
+                <div className="text-right space-y-1">
+                  <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{P2.roundNo(cur.round_no ?? 0)} · {cur.source === 'DIRECT' ? P.sourceDirect : P.sourceRequest}</span>
+                  <MarginPill price={cur.approved_price_per_kg} cost={gc.kg} />
+                </div>
+              </>
+            ) : (
+              <span className="text-sm font-medium" style={{ color: 'var(--text-muted)' }}>{P2.noPriceYet}</span>
+            )}
+          </div>
+
+          {/* An open request */}
+          {pend && (
+            <div className="rounded-xl border border-amber-300 bg-amber-50 [.dark_&]:bg-amber-900/20 [.dark_&]:border-amber-800 px-3 py-2.5 space-y-2">
+              <div className="flex items-start justify-between gap-2">
+                <div className="text-sm" style={{ color: 'var(--text)' }}>
+                  <span className="font-semibold">{P2.pendingBox(fmtBaht(pend.requested_price_per_kg), pend.requested_by ? names.get(pend.requested_by) ?? '–' : '–')}</span>
+                  <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
+                    {fmtDateTime(pend.created_at)}{cur ? ` · ${P2.pendingOver}` : ''}
+                  </span>
+                </div>
+                <MarginPill price={pend.requested_price_per_kg} cost={pend.cost_per_kg_snapshot} />
+              </div>
+              {canDecide && (
+                <div className="grid grid-cols-2 gap-2">
+                  <ActBtn solid tone="ok" onClick={() => setDialog({ kind: 'approve', round: pend, label })}><Check size={13} />{P.actApprove}</ActBtn>
+                  <ActBtn tone="bad" onClick={() => setDialog({ kind: 'reject', round: pend, label })}><XIcon size={13} />{P.actReject}</ActBtn>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Price history, each round with its bookings */}
+          <div>
+            <h4 className="text-xs font-semibold mb-1.5 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}><History size={12} />{P2.historyMini}</h4>
+            {recent.length === 0 ? (
+              <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{P2.historyNone}</p>
+            ) : (
+              <ol className="space-y-1" aria-label={P2.historyMini}>
+                {recent.slice(0, 4).map(r => {
+                  const n = booked.get(r.id) ?? 0;
+                  return (
+                    <li key={r.id} className="flex items-center gap-2 text-xs">
+                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: r.status === 'APPROVED' ? '#10b981' : r.status === 'PENDING' ? '#f59e0b' : r.status === 'REJECTED' ? '#ef4444' : '#9ca3af' }} />
+                      <span className="w-12 shrink-0" style={{ color: 'var(--text-muted)' }}>{r.round_no === null ? '–' : P2.roundNo(r.round_no)}</span>
+                      <span className="w-16 shrink-0 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>
+                        {fmtBaht(r.approved_price_per_kg ?? r.requested_price_per_kg)}
                       </span>
-                    ) : null}
-                  </Td>
-                  <Td className="text-right whitespace-nowrap">
-                    <span className="inline-flex gap-1.5">
-                      {canRequest && !pend && (
-                        <IconBtn title={P.actRequest} onClick={() => setDialog({ kind: 'request', ...target(g) })}><Send size={13} />{P.actRequest}</IconBtn>
+                      <PriceStatusBadge status={r.status} />
+                      <span className="hidden sm:inline truncate" style={{ color: 'var(--text-muted)' }}>{fmtDateTime(r.decided_at ?? r.created_at)}</span>
+                      {r.round_no !== null && (
+                        <button type="button" onClick={() => setDialog({ kind: 'track', roundId: r.id, ...target(g) })}
+                          className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium hover:bg-[var(--bg-alt)] whitespace-nowrap"
+                          style={{ borderColor: 'var(--border)', color: n > 0 ? ACCENT : 'var(--text-muted)' }}>
+                          <Users size={11} />{P2.bookedBtn(fmtPcs(n))}
+                        </button>
                       )}
-                      {canDecide && pend && (
-                        <IconBtn tone="ok" title={P.actApprove} onClick={() => setDialog({ kind: 'approve', round: pend, label: groupLabel(g.lot_no, g.weight_class) })}><Check size={13} />{P.actApprove}</IconBtn>
-                      )}
-                      {canSet && (
-                        <IconBtn title={P.actSetPrice} onClick={() => setDialog({ kind: 'set', current: cur?.approved_price_per_kg ?? null, ...target(g) })}><Gavel size={13} />{P.actSetPrice}</IconBtn>
-                      )}
-                      <IconBtn title={P.actHistory} onClick={() => setDialog({ kind: 'history', ...target(g) })}><History size={13} /></IconBtn>
-                    </span>
-                  </Td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-    )
-  );
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+            {recent.length > 4 && (
+              <button type="button" onClick={() => setDialog({ kind: 'history', ...target(g) })} className="mt-1 text-[11px] hover:underline" style={{ color: ACCENT }}>
+                {P2.moreHistory(recent.length)}
+              </button>
+            )}
+          </div>
+
+          {/* Actions */}
+          <div className="mt-auto pt-2 flex flex-wrap gap-2 border-t" style={{ borderColor: 'var(--border)' }}>
+            {canRequest && !pend && (
+              <ActBtn solid={status === 'noprice'} onClick={() => setDialog({ kind: 'request', ...target(g) })}><Send size={13} />{P.actRequest}</ActBtn>
+            )}
+            {canSet && (
+              <ActBtn onClick={() => setDialog({ kind: 'set', current: cur?.approved_price_per_kg ?? null, ...target(g) })}><Gavel size={13} />{P.actSetPrice}</ActBtn>
+            )}
+            <ActBtn onClick={() => setDialog({ kind: 'track', roundId: null, ...target(g) })}><Users size={13} />{P2.trackBtn}</ActBtn>
+            <ActBtn onClick={() => setDialog({ kind: 'history', ...target(g) })}><History size={13} />{P.actHistory}</ActBtn>
+          </div>
+        </div>
+      </article>
+    );
+  };
 
   return (
     <div className="space-y-5">
@@ -221,86 +291,50 @@ export function FishPricingV2Page() {
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex rounded-lg border p-0.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}>
-          {tabs.map(t => (
+        <div className="flex flex-wrap rounded-xl border p-1 gap-0.5" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }} role="tablist">
+          {views.map(t => (
             <button
               key={t.id}
-              onClick={() => { setTab(t.id); setPage(1); }}
-              className={cn('px-3 py-1.5 rounded-md text-sm transition-colors', tab === t.id ? 'text-white font-medium' : 'hover:bg-[var(--bg-alt)]')}
-              style={tab === t.id ? { backgroundColor: '#0891b2' } : { color: 'var(--text)' }}
+              role="tab"
+              aria-selected={view === t.id}
+              onClick={() => { setView(t.id); setPage(1); }}
+              className={cn('inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm transition-colors', view === t.id ? 'text-white font-semibold' : 'hover:bg-[var(--bg-alt)]')}
+              style={view === t.id ? { backgroundColor: ACCENT } : { color: 'var(--text)' }}
             >
+              {t.dot && <span className="w-2 h-2 rounded-full" style={{ backgroundColor: t.dot }} />}
               {t.label}
-              {t.count !== undefined && t.count > 0 && (
-                <span className={cn('ml-1.5 text-[11px] px-1.5 rounded-full', tab === t.id ? 'bg-white/25' : 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300')}>{t.count}</span>
+              {t.count !== undefined && (
+                <span className={cn('text-[11px] px-1.5 rounded-full tabular-nums', view === t.id ? 'bg-white/25' : 'bg-[var(--bg-alt)]')}>{t.count}</span>
               )}
             </button>
           ))}
         </div>
-        {tab !== 'pending' && (
-          <div className="relative w-full sm:w-64 ml-auto">
-            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
-            <input value={q} onChange={e => { setQ(e.target.value); setPage(1); }} placeholder={th.fish.lots.lotNo} className={`${inputCls} pl-9`} style={filterStyle} />
-          </div>
-        )}
+        <div className="relative w-full sm:w-72 ml-auto">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
+          <input value={q} onChange={e => { setQ(e.target.value); setPage(1); }} placeholder={P2.searchPh} className={`${inputCls} pl-9`} style={filterStyle} />
+        </div>
       </div>
 
-      <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
-        {isLoading || poolLoading ? (
-          <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
-        ) : tab === 'noprice' ? (
-          groupTable(noPrice, P2.emptyNoPrice, P2.noPriceHint)
-        ) : tab === 'groups' ? (
-          groupTable(groups, P2.emptyGroups)
-        ) : tab === 'pending' ? (
-          pending.length === 0 ? <Empty text={P.emptyPending} /> : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                  <Th>{P.lot}</Th><Th>{P.species}</Th><Th>{P2.weightClass}</Th><Th right>{P2.availPcs}</Th>
-                  <Th right>{P.costSnapshot}</Th><Th right>{P2.proposed}</Th><Th right>{P2.currentPrice}</Th>
-                  <Th>{P2.requestedBy}</Th><Th>{P.requestedAt}</Th><Th>{''}</Th>
-                </tr></thead>
-                <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
-                  {pending.map(r => {
-                    const g = poolById.get(r.lot_group_id);
-                    const cur = byGroup.get(r.lot_group_id)?.current ?? null;
-                    const label = groupLabel(r.lot_no, r.weight_class);
-                    return (
-                      <tr key={r.id}>
-                        <Td className="font-mono text-xs whitespace-nowrap">{r.lot_no ?? '–'}</Td>
-                        <Td>{r.species ?? '–'}</Td>
-                        <Td>{r.weight_class ?? '–'}</Td>
-                        <Td right>{g ? fmtPcs(g.available_pcs) : '–'}</Td>
-                        <Td right>{fmtBaht(r.cost_per_kg_snapshot)}</Td>
-                        <Td right>
-                          <span className="font-semibold">{fmtBaht(r.requested_price_per_kg)}</span>
-                          <Margin price={r.requested_price_per_kg} cost={r.cost_per_kg_snapshot} />
-                        </Td>
-                        <Td right>{cur ? `${fmtBaht(cur.approved_price_per_kg)} (${P2.roundNo(cur.round_no ?? 0)})` : P.noPrice}</Td>
-                        <Td muted>{r.requested_by ? names.get(r.requested_by) ?? '–' : '–'}</Td>
-                        <Td className="whitespace-nowrap">{fmtDateTime(r.created_at)}</Td>
-                        <Td className="text-right whitespace-nowrap">
-                          {canDecide && (
-                            <span className="inline-flex gap-1.5">
-                              <IconBtn tone="ok" title={P.actApprove} onClick={() => setDialog({ kind: 'approve', round: r, label })}><Check size={13} />{P.actApprove}</IconBtn>
-                              <IconBtn tone="bad" title={P.actReject} onClick={() => setDialog({ kind: 'reject', round: r, label })}><XIcon size={13} />{P.actReject}</IconBtn>
-                            </span>
-                          )}
-                        </Td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )
-        ) : history.length === 0 ? <Empty text={P.emptyHistory} /> : (
-          <>
-            <RoundTable rows={history.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)} names={names} booked={booked} withGroup />
-            <Pager page={current} pages={pages} total={history.length} onPage={setPage} />
-          </>
-        )}
-      </div>
+      {isLoading || poolLoading ? (
+        <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+      ) : view !== 'history' ? (
+        shown.length === 0 ? (
+          <div className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
+            <Empty text={cards.length === 0 ? P2.emptyGroups : P2.emptyFilter} />
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-4">{shown.map(card)}</div>
+        )
+      ) : (
+        <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
+          {history.length === 0 ? <Empty text={P.emptyHistory} /> : (
+            <>
+              <RoundTable rows={history.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)} names={names} booked={booked} withGroup />
+              <Pager page={current} pages={pages} total={history.length} onPage={setPage} />
+            </>
+          )}
+        </div>
+      )}
 
       {dialog?.kind === 'request' && <RequestDialog target={dialog} onClose={() => setDialog(null)} />}
       {(dialog?.kind === 'approve' || dialog?.kind === 'reject') && (
@@ -311,10 +345,99 @@ export function FishPricingV2Page() {
         <Modal title={`${P2.historyTitle} · ${dialog.label}`} onClose={() => setDialog(null)} width="max-w-5xl">
           {(byGroup.get(dialog.groupId)?.rounds.length ?? 0) === 0
             ? <p className="text-sm py-4" style={{ color: 'var(--text-muted)' }}>{P.emptyHistory}</p>
-            : <RoundTable rows={byGroup.get(dialog.groupId)!.rounds} names={names} booked={booked} />}
+            : <RoundTable rows={[...byGroup.get(dialog.groupId)!.rounds].reverse()} names={names} booked={booked} />}
         </Modal>
       )}
+      {dialog?.kind === 'track' && (
+        <BookingTrackDialog
+          label={dialog.label}
+          rounds={(byGroup.get(dialog.groupId)?.rounds ?? []).filter(r => r.round_no !== null)}
+          lines={bookingLines.filter(l => l.lot_group_id === dialog.groupId)}
+          initialRound={dialog.roundId}
+          names={names}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
+  );
+}
+
+function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-lg px-2 py-2 border" style={{ borderColor: 'var(--border)' }}>
+      <span className="block text-[10px] leading-tight" style={{ color: 'var(--text-muted)' }}>{label}</span>
+      <span className="block text-sm font-bold tabular-nums" style={{ color: 'var(--text)' }}>{value}</span>
+      {sub && <span className="block text-[10px] leading-tight tabular-nums" style={{ color: 'var(--text-muted)' }}>{sub}</span>}
+    </div>
+  );
+}
+
+/** Who booked at each price round of a group: bookings, pieces, what went into sales orders. */
+function BookingTrackDialog({ label, rounds, lines, initialRound, names, onClose }: {
+  label: string; rounds: PriceRoundRow[]; lines: BookingLine[]; initialRound: string | null;
+  names: Map<string, string>; onClose: () => void;
+}) {
+  const { data: bookings = [] } = useBookings();
+  const [roundId, setRoundId] = useState<string | null>(initialRound);
+  const byBooking = useMemo(() => new Map(bookings.map(b => [b.id, b])), [bookings]);
+  const roundById = useMemo(() => new Map(rounds.map(r => [r.id, r])), [rounds]);
+  const rows = lines
+    .filter(l => roundId === null || l.price_round_id === roundId)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const sum = bookingTotals(rows);
+  const newest = [...rounds].reverse();
+
+  return (
+    <Modal title={`${P2.trackTitle} · ${label}`} onClose={onClose} width="max-w-5xl">
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={P2.round}>
+        {[{ id: null as string | null, text: P2.allRounds }, ...newest.map(r => ({ id: r.id as string | null, text: `${P2.roundNo(r.round_no ?? 0)} · ${fmtBaht(r.approved_price_per_kg)}` }))].map(c => (
+          <button key={c.id ?? 'all'} type="button" role="tab" aria-selected={roundId === c.id} onClick={() => setRoundId(c.id)}
+            className={cn('px-3 py-1 rounded-full text-xs font-medium border transition-colors', roundId === c.id ? 'text-white border-transparent' : 'hover:bg-[var(--bg-alt)]')}
+            style={roundId === c.id ? { backgroundColor: ACCENT } : { borderColor: 'var(--border)', color: 'var(--text)' }}>
+            {c.text}
+          </button>
+        ))}
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-5 gap-2" aria-label={P2.trackTitle}>
+        <Tile label={P2.sumBookings} value={fmtPcs(sum.bookings)} />
+        <Tile label={P2.sumPcs} value={fmtPcs(sum.pcs)} />
+        <Tile label={P2.sumInSo} value={fmtPcs(sum.inSo)} />
+        <Tile label={P2.sumOpen} value={fmtPcs(sum.open)} />
+        <Tile label={P2.sumReleased} value={fmtPcs(sum.released)} />
+      </div>
+      {rows.length === 0 ? (
+        <p className="text-sm py-6 text-center" style={{ color: 'var(--text-muted)' }}>{P2.trackEmpty}</p>
+      ) : (
+        <div className="overflow-x-auto rounded-lg border" style={{ borderColor: 'var(--border)' }}>
+          <table className="w-full text-sm">
+            <thead><tr style={{ backgroundColor: 'var(--bg-alt)' }}>
+              <Th>{P2.colBooking}</Th><Th>{P2.colCustomer}</Th><Th>{P2.colSales}</Th><Th>{P2.colBookedAt}</Th><Th>{P2.colRound}</Th>
+              <Th right>{P2.colPcs}</Th><Th right>{P2.colReleased}</Th><Th right>{P2.colInSo}</Th><Th right>{P2.colOpen}</Th><Th>{P2.colStatus}</Th>
+            </tr></thead>
+            <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              {rows.map(l => {
+                const b = byBooking.get(l.booking_id);
+                const r = roundById.get(l.price_round_id);
+                return (
+                  <tr key={l.line_id}>
+                    <Td className="font-mono text-xs whitespace-nowrap"><Link to={`/fish/bookings/${l.booking_id}`} className="hover:underline" style={{ color: ACCENT }}>{l.booking_no}</Link></Td>
+                    <Td>{b?.customer?.name ?? '–'}</Td>
+                    <Td muted>{l.sales_user_id ? names.get(l.sales_user_id) ?? '–' : '–'}</Td>
+                    <Td className="whitespace-nowrap">{fmtDateTime(l.created_at)}</Td>
+                    <Td className="whitespace-nowrap">{r ? P2.roundNo(r.round_no ?? 0) : P2.roundNo(l.round_no)} · {fmtBaht(l.price_per_kg)}</Td>
+                    <Td right>{fmtPcs(l.pcs)}</Td>
+                    <Td right muted>{fmtPcs(l.released_pcs)}</Td>
+                    <Td right>{fmtPcs(l.in_so_pcs)}</Td>
+                    <Td right><span className="font-semibold">{fmtPcs(l.open_pcs)}</span></Td>
+                    <Td><BookingStatusBadge status={l.booking_status} /></Td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Modal>
   );
 }
 

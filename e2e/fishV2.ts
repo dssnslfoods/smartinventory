@@ -35,7 +35,7 @@ export async function pricedLot(browser: Browser): Promise<string> {
   await expect(dialog(p)).toBeHidden();
 
   await p.goto('/fish/pricing');
-  const row = p.getByRole('row', { name: new RegExp(`${lotNo}.*ทูน่า 3–6`) });
+  const row = p.getByRole('article', { name: new RegExp(`${lotNo}.*ทูน่า 3–6`) });
   await row.getByRole('button', { name: 'ขอราคา' }).click();
   await dialog(p).getByLabel('ราคา/กก. (บาท)').fill('48');
   await dialog(p).getByRole('button', { name: 'ขอราคา' }).click();
@@ -44,7 +44,7 @@ export async function pricedLot(browser: Browser): Promise<string> {
 
   const h = await login(browser, 'hosales2');
   await h.goto('/fish/pricing');
-  await h.getByRole('row', { name: new RegExp(lotNo) }).getByRole('button', { name: 'อนุมัติ' }).click();
+  await h.getByRole('article', { name: new RegExp(lotNo) }).getByRole('button', { name: 'อนุมัติ' }).click();
   await dialog(h).getByLabel('ราคา/กก. (บาท)').fill('48');
   await dialog(h).getByRole('button', { name: 'อนุมัติ' }).click();
   await expect(dialog(h)).toBeHidden();
