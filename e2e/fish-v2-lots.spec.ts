@@ -107,3 +107,25 @@ test('a v1 company still gets the v1 lot form', async ({ browser }) => {
   await expect(p.getByLabel('น้ำหนักประมูล (กก.)')).toBeVisible();
   await expect(p.getByLabel('จำนวนตัวรวม', { exact: true })).toHaveCount(0);
 });
+
+test('a click anywhere on a fish date field opens the calendar', async ({ browser }) => {
+  const p = await login(browser, 'purchase2');
+  await p.goto('/fish/lots');
+  const spy = () => p.evaluate(() => {
+    const w = window as unknown as { pickerOpened: number };
+    w.pickerOpened = 0;
+    HTMLInputElement.prototype.showPicker = function () { w.pickerOpened += 1; };
+  });
+  const opened = () => p.evaluate(() => (window as unknown as { pickerOpened: number }).pickerOpened);
+
+  // A list filter.
+  await spy();
+  await p.getByLabel('ตั้งแต่วันที่', { exact: true }).click({ position: { x: 12, y: 10 } });
+  await expect.poll(opened).toBe(1);
+
+  // A form field (DateField), clicked on its text rather than its icon.
+  await p.goto('/fish/lots/new');
+  await spy();
+  await p.getByLabel('วันที่ประมูล', { exact: true }).click({ position: { x: 12, y: 10 } });
+  await expect.poll(opened).toBe(1);
+});

@@ -9,7 +9,7 @@ import type { SoStatus } from '@/hooks/useFishOrders';
 import type { ProdStatus } from '@/hooks/useFishProduction';
 import type { DeliveryStatus } from '@/hooks/useFishDeliveries';
 import type { BookingStatus } from '@/hooks/useFishBookingsV2';
-import { ACCENT, inputCls, inputStyle, type SortDir } from './fishUiShared';
+import { ACCENT, inputCls, inputStyle, openDatePicker, type SortDir } from './fishUiShared';
 
 // ── Shared building blocks for Fish MRP pages ────────────────────────────────
 // Same look as the P1 master pages (CSS variables, cyan accent), pulled out so
@@ -56,7 +56,8 @@ export function DateField({
           min={min}
           max={max}
           onChange={e => onChange(e.target.value)}
-          className={cn(inputCls, 'pr-10 [&::-webkit-calendar-picker-indicator]:hidden')}
+          onClick={openDatePicker}
+          className={cn(inputCls, 'pr-10 cursor-pointer [&::-webkit-calendar-picker-indicator]:hidden')}
           style={inputStyle}
         />
         <button

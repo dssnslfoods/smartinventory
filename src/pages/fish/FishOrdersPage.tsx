@@ -8,7 +8,7 @@ import { fmtBaht, fmtDate, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { SoStatusBadge, Pager } from '@/components/fish/FishUi';
-import { ACCENT, inputCls } from '@/components/fish/fishUiShared';
+import { ACCENT, inputCls, openDatePicker } from '@/components/fish/fishUiShared';
 
 // FR-4.5 — SO list: search, filter by status / customer / delivery date.
 // Sales sees its own; ho_sales / executive / admin see the company's (RLS).
@@ -77,9 +77,9 @@ export function FishOrdersPage() {
           {STATUSES.map(s => <option key={s} value={s}>{th.fish.soStatus[s]}</option>)}
         </select>
         <div className="flex gap-1.5 items-center">
-          <input type="date" value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={O.dateFrom} title={O.dateFrom} />
+          <input type="date" onClick={openDatePicker} value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={O.dateFrom} title={O.dateFrom} />
           <span style={{ color: 'var(--text-muted)' }}>–</span>
-          <input type="date" value={to} onChange={e => { setTo(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={O.dateTo} title={O.dateTo} />
+          <input type="date" onClick={openDatePicker} value={to} onChange={e => { setTo(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={O.dateTo} title={O.dateTo} />
         </div>
       </div>
 

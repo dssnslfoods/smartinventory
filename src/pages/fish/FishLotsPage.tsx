@@ -9,7 +9,7 @@ import { fmtKg, fmtBaht, fmtDate, toCsv, downloadCsv } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { LotStatusBadge, SortHeader, Pager, DepletedBadge } from '@/components/fish/FishUi';
 import { isDepletedKg } from '@/lib/lotInsights';
-import { ACCENT, inputCls, compareBy, type SortDir } from '@/components/fish/fishUiShared';
+import { ACCENT, inputCls, compareBy, type SortDir, openDatePicker } from '@/components/fish/fishUiShared';
 
 // FR-1.5 — lot list: search, filter (date, species, status), sort, page, CSV.
 // Readable by purchase, ho_sales, executive, admin (auction_lots RLS).
@@ -169,9 +169,9 @@ export function FishLotsPage() {
           {STATUSES.map(s => <option key={s} value={s}>{th.fish.lotStatus[s]}</option>)}
         </select>
         <div className="flex gap-1.5 items-center">
-          <input type="date" value={from} onChange={e => resetPage(setFrom)(e.target.value)} className={inputCls} style={filterStyle} title={L.dateFrom} aria-label={L.dateFrom} />
+          <input type="date" onClick={openDatePicker} value={from} onChange={e => resetPage(setFrom)(e.target.value)} className={inputCls} style={filterStyle} title={L.dateFrom} aria-label={L.dateFrom} />
           <span style={{ color: 'var(--text-muted)' }}>–</span>
-          <input type="date" value={to} onChange={e => resetPage(setTo)(e.target.value)} className={inputCls} style={filterStyle} title={L.dateTo} aria-label={L.dateTo} />
+          <input type="date" onClick={openDatePicker} value={to} onChange={e => resetPage(setTo)(e.target.value)} className={inputCls} style={filterStyle} title={L.dateTo} aria-label={L.dateTo} />
         </div>
       </div>
 
