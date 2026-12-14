@@ -38,12 +38,12 @@ async function receivedLot(p: Page): Promise<string> {
   return lotNo;
 }
 
-const groupRow = (p: Page, lotNo: string) => p.getByRole('row', { name: new RegExp(`${lotNo}.*ทูน่า 3–6`) });
+const groupRow = (p: Page, lotNo: string) => p.getByRole('article', { name: new RegExp(`${lotNo}.*ทูน่า 3–6`) });
 
 async function approve(browser: Browser, lotNo: string, price: string) {
   const h = await login(browser, 'hosales2');
   await h.goto('/fish/pricing');
-  await h.getByRole('row', { name: new RegExp(lotNo) }).getByRole('button', { name: 'อนุมัติ' }).click();
+  await h.getByRole('article', { name: new RegExp(lotNo) }).getByRole('button', { name: 'อนุมัติ' }).click();
   await dialog(h).getByLabel('ราคา/กก. (บาท)').fill(price);
   await dialog(h).getByRole('button', { name: 'อนุมัติ' }).click();
   await expect(dialog(h)).toBeHidden();
@@ -59,12 +59,22 @@ test('a group is priced in rounds: request, approve, seen by sales, replaced by 
   const row = groupRow(p, lotNo);
   await expect(row).toContainText('180.00');
   await expect(row).toContainText('≈ 40.00/กก.');
+  await expect(row).toHaveAttribute('data-status', 'noprice');
+  await expect(row).toContainText('รอตั้งราคา');
+  await expect(row).toContainText('ยังไม่มีราคาขาย');
   await row.getByRole('button', { name: 'ขอราคา' }).click();
   await dialog(p).getByLabel('ราคา/กก. (บาท)').fill('50');
   await expect(dialog(p).getByText('ส่วนต่างจากต้นทุน 25.0%')).toBeVisible();
   await dialog(p).getByRole('button', { name: 'ขอราคา' }).click();
   await expect(dialog(p)).toBeHidden();
-  await expect(row).toContainText('ขอ 50.00 รออนุมัติ');
+  await expect(row).toHaveAttribute('data-status', 'pending');
+  await expect(row).toContainText('ขอราคา 50.00 บาท/กก. โดย purchase2');
+  // The status filters count the card where it is now.
+  await p.getByRole('tab', { name: /รออนุมัติ/ }).click();
+  await expect(row).toBeVisible();
+  await p.getByRole('tab', { name: /รอตั้งราคา/ }).click();
+  await expect(row).toHaveCount(0);
+  await p.getByRole('tab', { name: /ทั้งหมด/ }).click();
   await expect(row.getByRole('button', { name: 'ขอราคา' })).toHaveCount(0);
 
   // Not sellable before approval.
@@ -83,8 +93,9 @@ test('a group is priced in rounds: request, approve, seen by sales, replaced by 
 
   // Round 2 replaces round 1; the booking price rule (R4) builds on this.
   await p.reload();
-  await p.getByRole('button', { name: 'ราคาต่อกลุ่ม' }).click();
-  await expect(groupRow(p, lotNo)).toContainText('48.00');
+  await expect(groupRow(p, lotNo)).toHaveAttribute('data-status', 'priced');
+  await expect(groupRow(p, lotNo).getByTestId('current-price')).toHaveText('48.00');
+  await expect(groupRow(p, lotNo)).toContainText('พร้อมขาย');
   await groupRow(p, lotNo).getByRole('button', { name: 'ขอราคา' }).click();
   await dialog(p).getByLabel('ราคา/กก. (บาท)').fill('45');
   await dialog(p).getByRole('button', { name: 'ขอราคา' }).click();
@@ -97,8 +108,11 @@ test('a group is priced in rounds: request, approve, seen by sales, replaced by 
   await expect(sold).toContainText('รอบ 2');
 
   await p.reload();
-  await p.getByRole('button', { name: 'ราคาต่อกลุ่ม' }).click();
-  await groupRow(p, lotNo).getByRole('button', { name: 'ประวัติ' }).click();
+  // The card's own history lists both rounds, newest first.
+  const mini = groupRow(p, lotNo).getByRole('list', { name: 'ประวัติการตั้งราคา' });
+  await expect(mini.getByRole('listitem').first()).toContainText('รอบ 2');
+  await expect(mini.getByRole('listitem').nth(1)).toContainText('รอบ 1');
+  await groupRow(p, lotNo).getByRole('button', { name: 'ประวัติ', exact: true }).click();
   const hist = dialog(p);
   await expect(hist.getByRole('row', { name: /รอบ 1/ })).toContainText('ถูกแทนที่');
   await expect(hist.getByRole('row', { name: /รอบ 2/ })).toContainText('อนุมัติแล้ว');
@@ -109,5 +123,5 @@ test('a v1 company still gets the v1 pricing page', async ({ browser }) => {
   const p = await login(browser, 'purchase');
   await p.goto('/fish/pricing');
   await expect(p.getByRole('link', { name: 'หลักเกณฑ์ราคา' })).toBeVisible();
-  await expect(p.getByRole('button', { name: 'ราคาต่อกลุ่ม' })).toHaveCount(0);
+  await expect(p.getByRole('tab', { name: /พร้อมขาย/ })).toHaveCount(0);
 });

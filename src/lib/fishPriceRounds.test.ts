@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parsePrice, roundsByGroup, marginPct, type PriceRound } from './fishPriceRounds';
+import { parsePrice, roundsByGroup, marginPct, groupCardStatus, bookingTotals, type PriceRound } from './fishPriceRounds';
 
 const round = (over: Partial<PriceRound>): PriceRound => ({
   id: 'r', company_id: 'c', lot_group_id: 'g', round_no: null, source: 'REQUEST', status: 'PENDING',
@@ -43,5 +43,30 @@ describe('marginPct', () => {
     expect(marginPct(null, 100)).toBeNull();
     expect(marginPct(100, 0)).toBeNull();
     expect(marginPct(100, null)).toBeNull();
+  });
+});
+
+describe('groupCardStatus', () => {
+  const r = (status: PriceRound['status']) => round({ status });
+  it('an open request wins, even over a current price', () => {
+    expect(groupCardStatus({ current: r('APPROVED'), pending: r('PENDING') })).toBe('pending');
+    expect(groupCardStatus({ current: null, pending: r('PENDING') })).toBe('pending');
+  });
+  it('priced or not', () => {
+    expect(groupCardStatus({ current: r('APPROVED'), pending: null })).toBe('priced');
+    expect(groupCardStatus({ current: null, pending: null })).toBe('noprice');
+    expect(groupCardStatus(undefined)).toBe('noprice');
+  });
+});
+
+describe('bookingTotals', () => {
+  const l = (booking_id: string, booking_status: string, pcs: number, released_pcs: number, in_so_pcs: number) =>
+    ({ booking_id, booking_status, pcs, released_pcs, open_pcs: pcs - released_pcs, in_so_pcs });
+  it('sums the live lines and counts bookings once', () => {
+    expect(bookingTotals([l('b1', 'OPEN', 5, 1, 2), l('b1', 'OPEN', 3, 0, 3), l('b2', 'CLOSED', 4, 0, 4), l('b3', 'CANCELLED', 9, 9, 0)]))
+      .toEqual({ bookings: 2, pcs: 12, released: 1, inSo: 9, open: 11 });
+  });
+  it('nothing booked', () => {
+    expect(bookingTotals([])).toEqual({ bookings: 0, pcs: 0, released: 0, inSo: 0, open: 0 });
   });
 });
