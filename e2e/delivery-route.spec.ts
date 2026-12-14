@@ -43,6 +43,16 @@ test('admin adds a depot by clicking the map and puts a customer on it', async (
   const row = admin.getByRole('row', { name: /E2E-DC/ });
   await expect(row).toContainText('ต้นทางหลัก');   // the first depot becomes the default
   await expect(row).toContainText('13.809400, 100.537400');
+  // No origin code on the default depot: the page says labels cannot print and where to fix it.
+  await expect(row).toContainText('ยังไม่ได้กรอก — พิมพ์ label ไม่ได้');
+  const banner = admin.getByRole('alert').filter({ hasText: 'ยังพิมพ์ label หน้ากล่องไม่ได้' });
+  await expect(banner).toContainText('ต้นทางหลัก "คลัง E2E" ยังไม่มี "รหัสต้นทาง"');
+  await banner.getByRole('button', { name: 'ตั้งรหัสต้นทาง' }).click();
+  await expect(d.getByLabel('รหัสต้นทาง')).toBeFocused();
+  await expect(d.getByText('ต้นทางหลักยังไม่มีรหัสต้นทาง: กรอกช่องนี้แล้วบันทึก')).toBeVisible();
+  await d.getByLabel('รหัสต้นทาง').fill('E2E');
+  await expect(d.getByText('ต้นทางหลักยังไม่มีรหัสต้นทาง: กรอกช่องนี้แล้วบันทึก')).toHaveCount(0);
+  await d.getByRole('button', { name: 'ยกเลิก' }).click();
 
   // A customer gets a point the same way.
   await admin.goto('/fish/master/customers');

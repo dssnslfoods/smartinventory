@@ -1,10 +1,11 @@
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Printer } from 'lucide-react';
+import { ArrowLeft, Printer, AlertTriangle, RotateCw, Settings } from 'lucide-react';
 import { useLabelRows } from '@/hooks/useFishDeliveriesV2';
 import { errorMessage } from '@/lib/errors';
 import { fmtDate } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { PrimaryButton } from '@/components/fish/FishUi';
+import { PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { useFishRole } from '@/hooks/useFishQuery';
 
 // Flow v2, FR2-6.4 — /fish/deliveries/:id/labels: one sticker per box with
 // the origin code, the customer (and site) and the delivery date, at the
@@ -15,9 +16,14 @@ import { PrimaryButton } from '@/components/fish/FishUi';
 const D = th.fish.deliveries;
 const V = th.fish.deliveriesV2;
 
+/** fn2_label_rows raises E_NOT_FOUND with DETAIL 'origin code' when the default depot has none (v62). */
+const isNoOrigin = (e: unknown) =>
+  !!e && typeof e === 'object' && String((e as { details?: unknown }).details ?? '') === 'origin code';
+
 export function FishDeliveryLabelsV2Page() {
   const { id } = useParams<{ id: string }>();
-  const { data: rows = [], isLoading, error } = useLabelRows(id);
+  const { data: rows = [], isLoading, error, refetch, isFetching } = useLabelRows(id);
+  const isAdmin = useFishRole() === 'admin';
 
   const toolbar = (
     <div className="lb-noprint flex flex-wrap items-center gap-2" style={{ marginBottom: 16 }}>
@@ -30,6 +36,25 @@ export function FishDeliveryLabelsV2Page() {
   );
 
   if (isLoading) return <p className="p-8 text-sm">{th.common.loading}</p>;
+  if (error && isNoOrigin(error)) {
+    return (
+      <div className="p-8 max-w-2xl">
+        {toolbar}
+        <div role="alert" className="rounded-xl border border-amber-300 bg-amber-50 px-5 py-4 space-y-3">
+          <p className="flex items-center gap-2 text-base font-semibold text-amber-900"><AlertTriangle size={18} className="text-amber-600" />{V.labelsNoOrigin}</p>
+          <ol className="list-decimal pl-5 space-y-1 text-sm text-amber-900">
+            {V.labelsSteps.map(step => <li key={step}>{step}</li>)}
+          </ol>
+          <div className="flex flex-wrap gap-2 pt-1">
+            {isAdmin
+              ? <Link to="/fish/master/depots" className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-cyan-600 hover:bg-cyan-700"><Settings size={15} />{V.labelsGoFix}</Link>
+              : <span className="text-sm font-medium text-amber-900">{V.labelsAskAdmin}</span>}
+            <SecondaryButton onClick={() => { void refetch(); }} disabled={isFetching}><RotateCw size={14} className={isFetching ? 'animate-spin' : undefined} />{V.labelsRetry}</SecondaryButton>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (error) {
     const msg = errorMessage(error);
     return <div className="p-8">{toolbar}<p className="text-sm text-red-600" role="alert">{V.labelsFailed}</p><p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>{msg}</p></div>;
