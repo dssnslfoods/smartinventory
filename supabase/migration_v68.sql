@@ -120,12 +120,22 @@ BEGIN
   IF v_d.status = 'FAILED' THEN
     RAISE EXCEPTION USING MESSAGE = 'E_INVALID_STATE', DETAIL = 'delivery failed';
   END IF;
-  IF EXISTS (SELECT 1 FROM public.fish_invoices i WHERE i.delivery_id = v_d.id AND i.status = 'ISSUED') THEN
-    RAISE EXCEPTION USING MESSAGE = 'E_ALREADY_PROCESSED';
-  END IF;
 
-  -- Lock the weights so none changes between the sum and the insert.
+  -- Lock the weights so none changes between the sum and the insert. The lock
+  -- also serialises two issues for the same production order, so the check
+  -- below sees an invoice the other one just committed.
   PERFORM 1 FROM public.fish_piece_weights w WHERE w.po_id = v_d.po_id FOR UPDATE;
+
+  -- One live invoice per production order, not only per delivery: a failed
+  -- delivery keeps its invoice, and the replacement delivery for the same
+  -- order (fn2_plan_delivery allows one) bills the same weighed fish. Void
+  -- the first invoice before issuing on the replacement.
+  IF EXISTS (SELECT 1 FROM public.fish_invoices i
+               JOIN public.fish_deliveries d ON d.id = i.delivery_id
+              WHERE d.po_id = v_d.po_id AND i.status = 'ISSUED') THEN
+    RAISE EXCEPTION USING MESSAGE = 'E_ALREADY_PROCESSED',
+      DETAIL = 'this production order is already invoiced: void that invoice first';
+  END IF;
   SELECT count(*)::INTEGER, COALESCE(SUM(w.weight_kg), 0)
     INTO v_pcs, v_kg
     FROM public.fish_piece_weights w WHERE w.po_id = v_d.po_id;

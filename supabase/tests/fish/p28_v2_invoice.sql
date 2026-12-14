@@ -131,4 +131,25 @@ SELECT t_ok('V68 the order''s salesperson re-invoices at the corrected weight wi
 RESET ROLE;
 SELECT t_ok('V68 the table refuses a second live invoice for one delivery',
   (SELECT count(*) FROM fish_invoices WHERE delivery_id = :'dl' AND status = 'ISSUED') = 1);
+
+-- ── A failed delivery's invoice blocks the replacement until voided ──
+SET ROLE authenticated;
+SELECT t_as('logistics');
+SELECT fn2_update_delivery_status(:'dl', 'DISPATCHED', NULL);
+SELECT fn2_fail_delivery(:'dl', 'ลูกค้าปิดร้าน');
+CREATE TEMP TABLE idl2 AS SELECT * FROM fn2_plan_delivery(:'po', :'d1', 1);
+SELECT id AS dl2 FROM idl2 \gset
+SELECT t_err('V68 a replacement delivery is not invoiced while the failed one''s invoice stands',
+  format('SELECT fn2_issue_invoice(%L)', :'dl2'), 'E_ALREADY_PROCESSED');
+SELECT t_as('admin');
+SELECT fn2_void_invoice((SELECT id FROM inv2), 'ส่งใหม่ ออกใบใหม่');
+SELECT t_as('logistics');
+CREATE TEMP TABLE inv3 AS SELECT * FROM fn2_issue_invoice(:'dl2');
+SELECT t_ok('V68 after the void the replacement delivery is invoiced at the same amount',
+  delivery_id = :'dl2' AND weight_kg = 2.8 AND total = 913.78, format('%s %s', weight_kg, total))
+  FROM inv3;
+RESET ROLE;
+SELECT t_ok('V68 one live invoice for the production order',
+  (SELECT count(*) FROM fish_invoices i JOIN fish_deliveries d ON d.id = i.delivery_id
+    WHERE d.po_id = :'po' AND i.status = 'ISSUED') = 1);
 RESET ROLE;
