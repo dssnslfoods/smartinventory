@@ -75,9 +75,11 @@ test('weigh each piece, issue, record output and close a production order', asyn
   await expect(p.getByLabel('น้ำหนักตัวที่ชั่ง (กก.)')).toHaveCount(0);
   await expect(p.getByText(/ชั่งแล้ว 2 ตัว รวม 5\.000 กก\./)).toBeVisible();
 
-  // Sales already see the real amount.
+  // Sales already see the real amount, and no estimate once every piece is weighed.
   await s.goto(orderUrl);
   await expect(s.getByLabel('ยอดจริง (จากน้ำหนักที่ชั่ง)')).toHaveText('240.00');
+  await expect(s.getByText('รวมประมาณการ', { exact: true })).toHaveCount(0);
+  await expect(s.getByText('ยอดประมาณการ (บาท)', { exact: true })).toHaveCount(0);
 
   // Issue the weighed pieces.
   await p.getByRole('button', { name: 'เบิก 2 ตัวที่ชั่งแล้ว' }).click();
