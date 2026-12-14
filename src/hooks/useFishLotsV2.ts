@@ -172,3 +172,13 @@ export function useCancelLotV2() {
     if (error) throw error;
   });
 }
+
+/** FR2-1.5 (v67) — admin only; signed pieces on one group, with a reason. */
+export function useAdjustPoolV2() {
+  return useLotMutation(async ({ groupId, pcs, reason }: { groupId: string; pcs: number; reason: string }) => {
+    const { error } = await supabase.rpc('fn2_adjust_pool', {
+      p_lot_group_id: groupId, p_pcs: pcs, p_reason: reason,
+    });
+    if (error) throw error;
+  });
+}

@@ -578,6 +578,21 @@ export const th = {
       onHandPcs:     'ตัวคงคลัง',
       ledgerPcs:     'จำนวน (ตัว)',
       flowBadge:     'Flow v2 · นับเป็นตัว',
+      adjustAct:     'ปรับยอด',
+      adjustTitle:   'ปรับยอดตัวคงคลัง',
+      adjustBody:    'ใช้เมื่อปลาตาย เสียหาย หรือนับผิด เอาออกได้เฉพาะตัวที่ยังไม่ถูกจอง และคืนได้เฉพาะตัวที่เคยเอาออกด้วยการปรับยอด ต้นทุน/ตัวไม่เปลี่ยน มูลค่าสต็อกลดตามจำนวนตัวที่เอาออก',
+      adjustOut:     'เอาออก',
+      adjustBack:    'คืนเข้า',
+      adjustPcs:     'จำนวน (ตัว)',
+      adjustReason:  'เหตุผล',
+      adjustReasonPh:'เช่น ปลาตาย 1 ตัว, ปลาเสียหายระหว่างเก็บ, นับผิด',
+      adjustLimits:  (onHand: number, held: number, available: number, takenOut: number) =>
+        `คงคลัง ${onHand} ตัว · จองแล้ว ${held} · เอาออกได้ ${available} · คืนได้ ${takenOut}`,
+      adjustErr: {
+        pcs:     'จำนวนตัวต้องเป็นจำนวนเต็มมากกว่า 0',
+        tooMany: 'จำนวนเกินที่ทำได้ (เอาออกได้เฉพาะตัวที่ยังไม่ถูกจอง คืนได้เฉพาะตัวที่เคยเอาออก)',
+        reason:  'กรุณาระบุเหตุผล',
+      },
     },
 
     poolV2: {

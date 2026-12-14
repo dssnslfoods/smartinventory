@@ -1,28 +1,29 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, Pencil, PackageCheck, Ban, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Loader2, Pencil, PackageCheck, Ban, AlertTriangle, SlidersHorizontal } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { useAuctionLot, useLotLedger, type AuctionLot } from '@/hooks/useFishLots';
 import {
-  useLotGroups, usePoolGroupBalance, useUpdateLotV2, useReceiveLotV2, useCancelLotV2, type LotGroup,
+  useLotGroups, usePoolGroupBalance, useUpdateLotV2, useReceiveLotV2, useCancelLotV2, useAdjustPoolV2,
+  type LotGroup, type PoolGroupBalance,
 } from '@/hooks/useFishLotsV2';
 import { errorMessage } from '@/lib/errors';
-import { costPerPcs, parseReceive, type ReceiveDraft } from '@/lib/fishLotGroups';
+import { costPerPcs, parseAdjust, parseReceive, type AdjustMode, type ReceiveDraft } from '@/lib/fishLotGroups';
 import { fmtKg, fmtBaht, fmtDate, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { LotV2Form } from '@/components/fish/LotV2Form';
 import { lotOtherCost, v2DraftFromLot, parseV2Draft, type LotV2Draft } from '@/components/fish/lotV2Draft';
 import { Modal, Field, PrimaryButton, SecondaryButton, LotStatusBadge } from '@/components/fish/FishUi';
-import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 import { PriceHistory } from '@/components/fish/PriceHistory';
 import { FishLotDetailPage } from './FishLotDetailPage';
 
-// Flow v2, FR2-1.2–1.4 on one lot: its weight-class groups, the receipt per
+// Flow v2, FR2-1.2–1.5 on one lot: its weight-class groups, the receipt per
 // group and the pool per group, all in pieces (v66: bought by the piece; kg
-// comes only from production weighing each piece). A v2 lot is edited only while AUCTIONED and
-// has no manual pool adjustment yet (that comes with the v2 stock phases).
+// comes only from production weighing each piece). A v2 lot is edited only
+// while AUCTIONED; once in the pool an admin adjusts a group by the piece (v67).
 
-type Dialog = 'edit' | 'receive' | 'cancel' | null;
+type Dialog = 'edit' | 'receive' | 'cancel' | { adjust: string } | null;
 
 const L  = th.fish.lots;
 const L2 = th.fish.lotsV2;
@@ -84,6 +85,16 @@ export function FishLotDetailV2Page() {
   const receivedPcs = groups.reduce((n, g) => n + (g.received_pcs ?? 0), 0);
   const received = lot.status === 'IN_POOL';
   const groupById = new Map(groups.map(g => [g.id, g]));
+  const canAdjust = received && role === 'admin';
+  // Pieces each group's earlier adjustments took out: the most it can get back.
+  const takenOut = new Map<string, number>();
+  for (const e of ledger) {
+    const row = e as typeof e & { lot_group_id?: string | null; qty_pcs?: number | null };
+    if (e.movement === 'ADJUST' && row.lot_group_id) {
+      takenOut.set(row.lot_group_id, (takenOut.get(row.lot_group_id) ?? 0) - Number(row.qty_pcs ?? 0));
+    }
+  }
+  const adjustGroup = dialog && typeof dialog === 'object' ? groupById.get(dialog.adjust) : undefined;
 
   return (
     <div className="space-y-5">
@@ -147,6 +158,7 @@ export function FishLotDetailV2Page() {
                 <th colSpan={3} className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{L2.auctioned}</th>
                 <th colSpan={2} className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{L2.received}</th>
                 {received && <th className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{th.fish.terms.onHand}</th>}
+                {canAdjust && <th rowSpan={2} />}
               </tr>
               <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
                 {[L2.pcs, L2.pricePerPcs, L2.purchase, L2.pcs, L2.costPerPcs, ...(received ? [L2.pcs] : [])].map((h, i) => (
@@ -156,7 +168,7 @@ export function FishLotDetailV2Page() {
             </thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
               {groups.length === 0 ? (
-                <tr><td colSpan={8} className="px-4 py-6 text-sm text-center" style={{ color: 'var(--text-muted)' }}>{th.common.noData}</td></tr>
+                <tr><td colSpan={9} className="px-4 py-6 text-sm text-center" style={{ color: 'var(--text-muted)' }}>{th.common.noData}</td></tr>
               ) : groups.map(g => {
                 const p = poolOf.get(g.id);
                 return (
@@ -176,6 +188,15 @@ export function FishLotDetailV2Page() {
                     <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(g.cost_per_pcs)}</td>
                     {received && (
                       <td className="px-4 py-2 text-right tabular-nums font-medium" style={{ color: 'var(--text)' }}>{fmtPcs(p?.on_hand_pcs ?? 0)}</td>
+                    )}
+                    {canAdjust && (
+                      <td className="px-4 py-2 text-right">
+                        {(g.received_pcs ?? 0) > 0 && (
+                          <SecondaryButton onClick={() => setDialog({ adjust: g.id })}>
+                            <SlidersHorizontal size={13} />{L2.adjustAct}
+                          </SecondaryButton>
+                        )}
+                      </td>
                     )}
                   </tr>
                 );
@@ -237,6 +258,10 @@ export function FishLotDetailV2Page() {
       {dialog === 'edit'    && <EditDialog    lot={lot} groups={groups} onClose={() => setDialog(null)} />}
       {dialog === 'receive' && <ReceiveDialog lot={lot} groups={groups} onClose={() => setDialog(null)} />}
       {dialog === 'cancel'  && <CancelDialog  lot={lot} onClose={() => setDialog(null)} />}
+      {adjustGroup && (
+        <AdjustDialog lot={lot} group={adjustGroup} pool={poolOf.get(adjustGroup.id)}
+          takenOut={Math.max(0, takenOut.get(adjustGroup.id) ?? 0)} onClose={() => setDialog(null)} />
+      )}
     </div>
   );
 }
@@ -390,6 +415,67 @@ function CancelDialog({ lot, onClose }: { lot: AuctionLot; onClose: () => void }
         <textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus />
       </Field>
       {error && <p className="text-xs text-red-500">{error}</p>}
+    </Modal>
+  );
+}
+
+function AdjustDialog({ lot, group, pool, takenOut, onClose }: {
+  lot: AuctionLot; group: LotGroup; pool: PoolGroupBalance | undefined; takenOut: number; onClose: () => void;
+}) {
+  const adjust = useAdjustPoolV2();
+  const [mode, setMode] = useState<AdjustMode>('out');
+  const [pcs, setPcs] = useState('');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const onHand = pool?.on_hand_pcs ?? 0;
+  const held = pool?.held_pcs ?? 0;
+  const available = pool?.available_pcs ?? 0;
+
+  const submit = async () => {
+    const parsed = parseAdjust(mode, pcs, reason, { available, takenOut });
+    if ('error' in parsed) { setError(L2.adjustErr[parsed.error]); return; }
+    try {
+      await adjust.mutateAsync({ groupId: group.id, pcs: parsed.pcs, reason: parsed.reason });
+      onClose();
+    } catch (e) { setError(errorMessage(e)); }
+  };
+
+  const modeBtn = (m: AdjustMode, label: string) => (
+    <button type="button" onClick={() => { setMode(m); setError(null); }} aria-pressed={mode === m}
+      className="flex-1 px-3 py-1.5 text-sm rounded-lg border"
+      style={mode === m
+        ? { backgroundColor: ACCENT, color: '#fff', borderColor: 'transparent' }
+        : { color: 'var(--text)', borderColor: 'var(--border)' }}>
+      {label}
+    </button>
+  );
+
+  return (
+    <Modal
+      title={`${L2.adjustTitle} · ${lot.lot_no} · ${group.weight_class?.name ?? ''}`}
+      onClose={onClose}
+      footer={<>
+        <SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton>
+        <PrimaryButton tone={mode === 'out' ? 'danger' : 'accent'} onClick={submit} busy={adjust.isPending}>{th.common.confirm}</PrimaryButton>
+      </>}
+    >
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{L2.adjustBody}</p>
+      <p className="text-xs tabular-nums" style={{ color: 'var(--text-muted)' }} role="status">
+        {L2.adjustLimits(onHand, held, available, takenOut)}
+      </p>
+      <div className="flex gap-2">
+        {modeBtn('out', L2.adjustOut)}
+        {modeBtn('back', L2.adjustBack)}
+      </div>
+      <Field label={L2.adjustPcs}>
+        <input type="number" inputMode="numeric" min="1" step="1" value={pcs} onChange={e => setPcs(e.target.value)}
+          className={inputCls} style={inputStyle} autoFocus />
+      </Field>
+      <Field label={L2.adjustReason}>
+        <textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} placeholder={L2.adjustReasonPh}
+          className={inputCls} style={inputStyle} />
+      </Field>
+      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
     </Modal>
   );
 }
