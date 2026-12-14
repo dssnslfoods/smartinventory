@@ -109,3 +109,29 @@ export function kgRange(pcs: number, min: number, max: number): [number, number]
 export function avgKg(kg: number, pcs: number): number | null {
   return pcs > 0 ? Math.round((kg / pcs) * 1000) / 1000 : null;
 }
+
+export type AdjustMode = 'out' | 'back';
+export type AdjustError =
+  | 'pcs'         // pieces not a whole number > 0
+  | 'tooMany'     // more than the limit for the mode
+  | 'reason';     // no reason given
+
+/**
+ * FR2-1.5 (v67): an admin adjustment of one group, as the signed pieces
+ * fn2_adjust_pool takes. 'out' may take at most the group's free pieces
+ * (on hand − held); 'back' may return at most what earlier adjustments took.
+ * The RPC re-checks both limits under a lock.
+ */
+export function parseAdjust(
+  mode: AdjustMode,
+  pcsText: string,
+  reason: string,
+  limits: { available: number; takenOut: number },
+): { pcs: number; reason: string } | { error: AdjustError } {
+  const n = parsePcs(pcsText);
+  if (n === null) return { error: 'pcs' };
+  if (n > (mode === 'out' ? limits.available : limits.takenOut)) return { error: 'tooMany' };
+  const r = reason.trim();
+  if (!r) return { error: 'reason' };
+  return { pcs: mode === 'out' ? -n : n, reason: r };
+}

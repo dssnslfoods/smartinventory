@@ -46,6 +46,7 @@ test('a v2 lot is bought by the piece per weight class, received by count and sh
 
   await p.getByRole('button', { name: 'บันทึก', exact: true }).click();
   await p.waitForURL(/\/fish\/lots\/[0-9a-f-]{36}/);
+  const lotUrl = p.url();
   const h1 = p.getByRole('heading', { level: 1 });
   await expect(h1).toHaveText(/^LOT-\d{8}-\d{3}$/);
   const lotNo = (await h1.innerText()).trim();
@@ -71,6 +72,33 @@ test('a v2 lot is bought by the piece per weight class, received by count and sh
   await expect(row).toContainText('19');
   await expect(row).toContainText('38.000');
   await expect(row).toContainText('2.000');
+
+  // v67 (R11): purchase has no adjustment; admin2 writes one fish off, with a
+  // reason, and cannot give back more than it took.
+  await p.goto(lotUrl);
+  await expect(p.getByRole('button', { name: 'ปรับยอด' })).toHaveCount(0);
+
+  const a = await login(browser, 'admin2');
+  await a.goto(lotUrl);
+  const smallA = a.getByRole('table', { name: 'กลุ่มน้ำหนัก' }).getByRole('row', { name: /ทูน่า 1–3 กก\./ });
+  await smallA.getByRole('button', { name: 'ปรับยอด' }).click();
+  const ad = dialog(a);
+  await expect(ad.getByRole('status')).toContainText('คงคลัง 19 ตัว');
+  await ad.getByLabel('จำนวน (ตัว)').fill('1');
+  await ad.getByRole('button', { name: 'ยืนยัน' }).click();
+  await expect(ad.getByRole('alert')).toContainText('กรุณาระบุเหตุผล');
+  await ad.getByLabel('เหตุผล').fill('ปลาตาย 1 ตัว');
+  await ad.getByRole('button', { name: 'ยืนยัน' }).click();
+  await expect(ad).toBeHidden();
+  await expect(smallA).toContainText('18');
+  await expect(a.getByRole('row', { name: /ปรับปรุง.*-1.*ปลาตาย 1 ตัว/ })).toBeVisible();
+
+  await smallA.getByRole('button', { name: 'ปรับยอด' }).click();
+  await dialog(a).getByRole('button', { name: 'คืนเข้า' }).click();
+  await dialog(a).getByLabel('จำนวน (ตัว)').fill('2');
+  await dialog(a).getByLabel('เหตุผล').fill('นับผิด');
+  await dialog(a).getByRole('button', { name: 'ยืนยัน' }).click();
+  await expect(dialog(a).getByRole('alert')).toContainText('จำนวนเกินที่ทำได้');
 });
 
 test('a v1 company still gets the v1 lot form', async ({ browser }) => {

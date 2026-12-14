@@ -172,3 +172,39 @@ export function useCancelLotV2() {
     if (error) throw error;
   });
 }
+
+/**
+ * FR2-1.6 (v67): pieces each group's adjustments took out, net of give-backs —
+ * the most a give-back may return. Reads every ADJUST row of the lot (paged),
+ * not the ledger list on screen, which may be cut at the response cap.
+ */
+export function useAdjustedOut(lotId: string | undefined) {
+  return useQuery({
+    queryKey: ['fish', 'lots', 'adjusted-out', lotId],
+    enabled: !!lotId,
+    queryFn: async () => {
+      const rows = await fetchAllRows<{ lot_group_id: string | null; qty_pcs: number | null }>((from, to) => supabase
+        .from('pool_ledger')
+        .select('lot_group_id, qty_pcs')
+        .eq('lot_id', lotId!)
+        .eq('movement', 'ADJUST')
+        .order('id', { ascending: true })
+        .range(from, to));
+      const out = new Map<string, number>();
+      for (const r of rows) {
+        if (r.lot_group_id) out.set(r.lot_group_id, (out.get(r.lot_group_id) ?? 0) - Number(r.qty_pcs ?? 0));
+      }
+      return out;
+    },
+  });
+}
+
+/** FR2-1.6 (v67) — admin only; signed pieces on one group, with a reason. */
+export function useAdjustPoolV2() {
+  return useLotMutation(async ({ groupId, pcs, reason }: { groupId: string; pcs: number; reason: string }) => {
+    const { error } = await supabase.rpc('fn2_adjust_pool', {
+      p_lot_group_id: groupId, p_pcs: pcs, p_reason: reason,
+    });
+    if (error) throw error;
+  });
+}

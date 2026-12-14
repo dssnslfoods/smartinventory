@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseGroups, parseReceive, groupTotals, parsePcs, costPerPcs, kgRange, avgKg } from './fishLotGroups';
+import { parseGroups, parseReceive, groupTotals, parsePcs, costPerPcs, kgRange, avgKg, parseAdjust } from './fishLotGroups';
 
 const g = (weight_class_id: string, pcs: string, price: string) => ({ weight_class_id, pcs, price });
 const r = (lot_group_id: string, pcs: string) => ({ lot_group_id, pcs });
@@ -81,5 +81,28 @@ describe('kgRange / avgKg', () => {
   it('averages kg per piece', () => {
     expect(avgKg(4.5, 3)).toBe(1.5);
     expect(avgKg(1, 0)).toBeNull();
+  });
+});
+
+describe('parseAdjust', () => {
+  const lim = { available: 3, takenOut: 1 };
+  it('takes pieces out as a negative count', () => {
+    expect(parseAdjust('out', ' 2 ', ' ปลาตาย ', lim)).toEqual({ pcs: -2, reason: 'ปลาตาย' });
+  });
+  it('gives pieces back as a positive count', () => {
+    expect(parseAdjust('back', '1', 'นับผิด', lim)).toEqual({ pcs: 1, reason: 'นับผิด' });
+  });
+  it('wants whole pieces above zero', () => {
+    expect(parseAdjust('out', '0', 'x', lim)).toEqual({ error: 'pcs' });
+    expect(parseAdjust('out', '1.5', 'x', lim)).toEqual({ error: 'pcs' });
+    expect(parseAdjust('out', '-1', 'x', lim)).toEqual({ error: 'pcs' });
+  });
+  it('never takes booked pieces nor returns more than was taken', () => {
+    expect(parseAdjust('out', '4', 'x', lim)).toEqual({ error: 'tooMany' });
+    expect(parseAdjust('back', '2', 'x', lim)).toEqual({ error: 'tooMany' });
+    expect(parseAdjust('back', '1', 'x', { available: 3, takenOut: 0 })).toEqual({ error: 'tooMany' });
+  });
+  it('needs a reason', () => {
+    expect(parseAdjust('out', '1', '   ', lim)).toEqual({ error: 'reason' });
   });
 });
