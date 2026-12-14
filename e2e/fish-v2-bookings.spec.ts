@@ -48,6 +48,7 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   await s.getByRole('button', { name: 'ยืนยันการจอง' }).click();
   await s.waitForURL(/\/fish\/bookings\/[0-9a-f-]{36}/);
   await expect(s.getByRole('heading', { level: 1 })).toHaveText(/^BKG-\d{8}-\d{3}$/);
+  const bkgNo = (await s.getByRole('heading', { level: 1 }).innerText()).trim();
   await expect(s.getByText('จองอยู่', { exact: true }).first()).toBeVisible();
   const section = s.getByRole('region', { name: new RegExp(lotNo) });
   await expect(section).toContainText('48.00');
@@ -75,6 +76,25 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   await expect(dialog(s)).toBeHidden();
   await expect(section).toContainText('ลูกค้าลดจำนวน');
   await expect(section.getByRole('row', { name: /โกดังลาดพร้าว/ })).toHaveCount(0);
+
+  // Pricing: the card tracks who booked at round 1 (4 booked, 1 given back, 3 held).
+  const h = await login(browser, 'hosales2');
+  await h.goto('/fish/pricing');
+  const card = h.getByRole('article', { name: new RegExp(`${lotNo}.*ทูน่า 3–6`) });
+  await card.getByRole('button', { name: 'จอง 3 ตัว' }).click();
+  const track = dialog(h);
+  await expect(track).toContainText('ติดตามการจอง');
+  await expect(track.getByRole('tab', { name: /รอบ 1 · 48.00/ })).toHaveAttribute('aria-selected', 'true');
+  const bookedLine = track.getByRole('row', { name: new RegExp(bkgNo) });
+  await expect(bookedLine).toContainText('ร้านจองตัว');
+  await expect(bookedLine).toContainText('salesv2');
+  await expect(bookedLine).toContainText('จองอยู่');
+  await expect(bookedLine.getByRole('cell').nth(5)).toHaveText('4');
+  await expect(bookedLine.getByRole('cell').nth(6)).toHaveText('1');
+  await expect(bookedLine.getByRole('cell').nth(8)).toHaveText('3');
+  await track.getByRole('link', { name: bkgNo }).click();
+  await h.waitForURL(/\/fish\/bookings\/[0-9a-f-]{36}/);
+  await h.context().close();
 
   // Cancel: every piece goes back.
   await s.getByRole('button', { name: 'ยกเลิกการจอง' }).click();

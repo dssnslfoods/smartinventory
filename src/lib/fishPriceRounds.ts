@@ -58,3 +58,25 @@ export function marginPct(price: number | null, cost: number | null): number | n
   if (price === null || cost === null || !(cost > 0)) return null;
   return Math.round(((price - cost) / cost) * 1000) / 10;
 }
+
+/** The pricing card's status: an open request first, then whether a price is in force. */
+export type GroupCardStatus = 'pending' | 'noprice' | 'priced';
+
+export function groupCardStatus(state: Pick<GroupPriceState, 'current' | 'pending'> | undefined): GroupCardStatus {
+  if (state?.pending) return 'pending';
+  return state?.current ? 'priced' : 'noprice';
+}
+
+/** Totals of the booking lines taken at one or more price rounds (cancelled bookings left out). */
+export function bookingTotals(lines: readonly {
+  booking_id: string; booking_status: string; pcs: number; released_pcs: number; open_pcs: number; in_so_pcs: number;
+}[]): { bookings: number; pcs: number; released: number; inSo: number; open: number } {
+  const live = lines.filter(l => l.booking_status !== 'CANCELLED');
+  return {
+    bookings: new Set(live.map(l => l.booking_id)).size,
+    pcs:      live.reduce((s, l) => s + l.pcs, 0),
+    released: live.reduce((s, l) => s + l.released_pcs, 0),
+    inSo:     live.reduce((s, l) => s + l.in_so_pcs, 0),
+    open:     live.reduce((s, l) => s + l.open_pcs, 0),
+  };
+}
