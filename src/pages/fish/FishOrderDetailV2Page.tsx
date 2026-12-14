@@ -108,6 +108,9 @@ export function FishOrderDetailV2Page() {
   const totalEst = lines.reduce<number | null>((s, l) => (s === null || l.est_amount === null ? null : s + l.est_amount), 0);
   const weighedPcs = lines.reduce((s, l) => s + l.weighed_pcs, 0);
   const totalReal = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
+  // Once production has weighed every piece, the weighed amount is the price:
+  // the estimate is no longer shown, per line and for the order.
+  const allWeighed = lines.length > 0 && lines.every(l => l.weighed_pcs >= l.pcs);
 
   const removeLine = async (lineId: string) => {
     setError(null);
@@ -184,7 +187,7 @@ export function FishOrderDetailV2Page() {
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-5 py-3 text-sm">
               <Stat label={O.pcs}       value={fmtPcs(l.pcs)} />
               <Stat label={O.price}     value={fmtBaht(l.price_per_kg)} />
-              <Stat label={O.estAmount} value={l.est_amount === null ? '–' : fmtBaht(l.est_amount)} />
+              {l.weighed_pcs < l.pcs && <Stat label={O.estAmount} value={l.est_amount === null ? '–' : fmtBaht(l.est_amount)} />}
               {l.weighed_pcs > 0 && <>
                 <Stat label={O.weighed} value={O.weighedOf(l.weighed_pcs, l.pcs, fmtKg(l.weighed_kg))} />
                 <Stat label={O.amount}  value={fmtBaht(l.amount)} />
@@ -204,11 +207,13 @@ export function FishOrderDetailV2Page() {
         </button>
       )}
 
-      <div className="flex items-baseline justify-end gap-3">
-        <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.total}</span>
-        <span className="text-lg font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{totalEst === null ? '–' : fmtBaht(totalEst)}</span>
-      </div>
-      <p className="text-[11px] text-right" style={{ color: 'var(--text-muted)' }}>{O.estNote}</p>
+      {!allWeighed && <>
+        <div className="flex items-baseline justify-end gap-3">
+          <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.total}</span>
+          <span className="text-lg font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{totalEst === null ? '–' : fmtBaht(totalEst)}</span>
+        </div>
+        <p className="text-[11px] text-right" style={{ color: 'var(--text-muted)' }}>{O.estNote}</p>
+      </>}
       {weighedPcs > 0 && <>
         <div className="flex items-baseline justify-end gap-3">
           <span className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.totalReal}</span>
