@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Plus, Pencil, Loader2, Warehouse } from 'lucide-react';
+import { Plus, Pencil, Loader2, Warehouse, AlertTriangle } from 'lucide-react';
 import { useFishDepots, useSaveDepot, type FishDepot } from '@/hooks/useFishQuery';
 import { errorMessage } from '@/lib/errors';
 import { fmtCoord, type LatLng } from '@/lib/geo';
@@ -11,6 +11,8 @@ import { PointPicker } from '@/components/fish/FishMap';
 
 // v54 — where deliveries leave from (ต้นทางจัดส่ง). Routing starts at the
 // default depot. admin keeps the list; RLS allows only admin to write.
+// Box labels print the default depot's origin code (fn2_label_rows, v62),
+// so a default depot without one is flagged here.
 
 const M = th.fish.depotMaster;
 
@@ -24,6 +26,8 @@ export function MasterDepotsPage() {
   const save = useSaveDepot();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const defaultDepot = rows.find(r => r.is_default && r.is_active) ?? null;
+  const labelBlocked = !isLoading && rows.length > 0 && !defaultDepot?.origin_code;
 
   const openNew = () => {
     setDraft({ code: '', name: '', address: '', origin_code: '', point: null, is_default: rows.length === 0, is_active: true });
@@ -70,6 +74,17 @@ export function MasterDepotsPage() {
         <PrimaryButton onClick={openNew}><Plus size={16} />{M.add}</PrimaryButton>
       </div>
 
+      {labelBlocked && (
+        <div role="alert" className="mb-4 rounded-xl border border-amber-300 bg-amber-50 [.dark_&]:bg-amber-900/20 [.dark_&]:border-amber-800 px-4 py-3 flex flex-wrap items-center gap-3">
+          <AlertTriangle size={18} className="text-amber-600 shrink-0" />
+          <div className="flex-1 min-w-[16rem]">
+            <p className="text-sm font-semibold text-amber-800 [.dark_&]:text-amber-200">{M.bannerTitle}</p>
+            <p className="text-xs text-amber-800/90 [.dark_&]:text-amber-200/90">{defaultDepot ? M.bannerBody(defaultDepot.name) : M.bannerNoDefault}</p>
+          </div>
+          {defaultDepot && <PrimaryButton onClick={() => openEdit(defaultDepot)}>{M.bannerFix}</PrimaryButton>}
+        </div>
+      )}
+
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
           <div className="flex items-center justify-center py-16">
@@ -94,7 +109,11 @@ export function MasterDepotsPage() {
                 {rows.map(r => (
                   <tr key={r.id} className="hover:bg-[var(--bg-alt)] transition-colors">
                     <td className="px-4 py-2.5 font-mono text-xs" style={{ color: 'var(--text)' }}>{r.code}</td>
-                    <td className="px-4 py-2.5 font-mono text-xs" style={{ color: r.origin_code ? 'var(--text)' : 'var(--text-muted)' }}>{r.origin_code ?? '—'}</td>
+                    <td className="px-4 py-2.5 font-mono text-xs" style={{ color: r.origin_code ? 'var(--text)' : 'var(--text-muted)' }}>
+                      {r.origin_code ?? (r.is_default
+                        ? <span className="font-sans px-2 py-0.5 rounded-full text-[11px] font-medium bg-rose-100 text-rose-700 [.dark_&]:bg-rose-900/40 [.dark_&]:text-rose-300 whitespace-nowrap">{th.fish.originMissing}</span>
+                        : '—')}
+                    </td>
                     <td className="px-4 py-2.5" style={{ color: 'var(--text)' }}>
                       {r.name}
                       {r.is_default && (
@@ -145,9 +164,15 @@ export function MasterDepotsPage() {
               </Field>
             </div>
           </div>
+          <p className="-mt-2 text-[11px]" style={{ color: 'var(--text-muted)' }}>{M.code}: {M.codeHint}</p>
           <Field label={th.fish.originCode} hint={th.fish.originCodeHint}>
-            <input value={draft.origin_code} onChange={e => setDraft({ ...draft, origin_code: e.target.value })} placeholder="เช่น NSL-BKK" className={cn(inputCls, 'font-mono')} style={inputStyle} />
+            <input value={draft.origin_code} onChange={e => setDraft({ ...draft, origin_code: e.target.value })} placeholder={th.fish.originCodePh}
+              className={cn(inputCls, 'font-mono', draft.is_default && !draft.origin_code.trim() && 'ring-2 ring-amber-400')} style={inputStyle}
+              autoFocus={draft.is_default && !!draft.id && !draft.origin_code} />
           </Field>
+          {draft.is_default && !draft.origin_code.trim() && (
+            <p className="-mt-2 text-xs font-medium text-amber-700 [.dark_&]:text-amber-300 flex items-center gap-1"><AlertTriangle size={13} />{th.fish.originNeeded}</p>
+          )}
           <Field label={M.address}>
             <input value={draft.address} onChange={e => setDraft({ ...draft, address: e.target.value })} className={inputCls} style={inputStyle} />
           </Field>

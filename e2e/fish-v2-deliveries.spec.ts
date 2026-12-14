@@ -119,3 +119,28 @@ test('plan a delivery per schedule, print box labels and confirm delivery', asyn
   await expect(invA).toContainText('ยกเลิกแล้ว: ออกผิดใบ');
   await expect(invA.getByRole('button', { name: 'ออกใบแจ้งหนี้' })).toBeVisible();
 });
+
+test('labels without an origin code say how to fix it', async ({ browser }) => {
+  // fn2_label_rows refuses with DETAIL 'origin code' (v62); stubbed so the
+  // shared depot keeps its code for the other specs.
+  const stub = { code: 'P0001', message: 'E_NOT_FOUND', details: 'origin code', hint: null };
+  const url = '/fish/deliveries/00000000-0000-0000-0000-0000000000aa/labels';
+  for (const [who, admin] of [['logistics2', false], ['admin2', true]] as const) {
+    const p = await login(browser, who);
+    await p.route('**/rpc/fn2_label_rows', r => r.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify(stub) }));
+    await p.goto(url);
+    const box = p.getByRole('alert');
+    await expect(box).toContainText('พิมพ์ label ไม่ได้: ต้นทางหลักยังไม่มี "รหัสต้นทาง"');
+    await expect(box).toContainText('กรอกช่อง "รหัสต้นทาง" (ช่องที่สอง ไม่ใช่ช่อง "รหัส")');
+    await expect(box).not.toContainText('ไม่พบข้อมูลที่ต้องการ');
+    if (admin) {
+      await box.getByRole('link', { name: 'ไปตั้งรหัสต้นทาง' }).click();
+      await p.waitForURL(/\/fish\/master\/depots$/);
+    } else {
+      await expect(box).toContainText('แจ้ง admin ให้ตั้งรหัสต้นทาง');
+      await expect(box.getByRole('link', { name: 'ไปตั้งรหัสต้นทาง' })).toHaveCount(0);
+      await expect(box.getByRole('button', { name: 'ลองอีกครั้ง' })).toBeVisible();
+    }
+    await p.context().close();
+  }
+});
