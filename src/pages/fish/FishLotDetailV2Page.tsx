@@ -4,7 +4,7 @@ import { ArrowLeft, Loader2, Pencil, PackageCheck, Ban, AlertTriangle, SlidersHo
 import { useFishRole } from '@/hooks/useFishQuery';
 import { useAuctionLot, useLotLedger, type AuctionLot } from '@/hooks/useFishLots';
 import {
-  useLotGroups, usePoolGroupBalance, useUpdateLotV2, useReceiveLotV2, useCancelLotV2, useAdjustPoolV2,
+  useLotGroups, usePoolGroupBalance, useUpdateLotV2, useReceiveLotV2, useCancelLotV2, useAdjustPoolV2, useAdjustedOut,
   type LotGroup, type PoolGroupBalance,
 } from '@/hooks/useFishLotsV2';
 import { errorMessage } from '@/lib/errors';
@@ -54,6 +54,7 @@ export function FishLotDetailV2Page() {
   const { data: groups = [] } = useLotGroups(lot ? id : undefined);
   const { data: ledger = [] } = useLotLedger(lot?.status === 'IN_POOL' ? id : undefined);
   const { data: pool = [] } = usePoolGroupBalance();
+  const adjustedOut = useAdjustedOut(lot?.status === 'IN_POOL' && role === 'admin' ? id : undefined);
   const [dialog, setDialog] = useState<Dialog>(null);
 
   if (isLoading) {
@@ -87,13 +88,7 @@ export function FishLotDetailV2Page() {
   const groupById = new Map(groups.map(g => [g.id, g]));
   const canAdjust = received && role === 'admin';
   // Pieces each group's earlier adjustments took out: the most it can get back.
-  const takenOut = new Map<string, number>();
-  for (const e of ledger) {
-    const row = e as typeof e & { lot_group_id?: string | null; qty_pcs?: number | null };
-    if (e.movement === 'ADJUST' && row.lot_group_id) {
-      takenOut.set(row.lot_group_id, (takenOut.get(row.lot_group_id) ?? 0) - Number(row.qty_pcs ?? 0));
-    }
-  }
+  const takenOut = adjustedOut.data ?? new Map<string, number>();
   const adjustGroup = dialog && typeof dialog === 'object' ? groupById.get(dialog.adjust) : undefined;
 
   return (
