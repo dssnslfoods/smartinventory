@@ -4,10 +4,10 @@ import { useFishRole } from '@/hooks/useFishQuery';
 import { usePoolBalance, type PoolBalance } from '@/hooks/useFishLots';
 import { fmtKg, fmtDate, daysSince } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { SortHeader, Pager, DepletedBadge, TableSkeleton } from '@/components/fish/FishUi';
+import { SortHeader, Pager, DepletedBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
 import { PoolLotDashboard } from '@/components/fish/PoolLotDashboard';
 import { isDepletedKg } from '@/lib/lotInsights';
-import { inputCls, compareBy, type SortDir } from '@/components/fish/fishUiShared';
+import { inputCls, compareBy, type SortDir, ACCENT_INK } from '@/components/fish/fishUiShared';
 import { cn } from '@/utils/format';
 
 // D2 pool balance (BR-02), read from v_pool_balance — no cost columns, so
@@ -74,8 +74,8 @@ export function FishPoolPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{P.title}</h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{P.subtitle}</p>
+        <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{P.title}</h1>
+        <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{P.subtitle}</p>
       </div>
 
       {/* ── Totals ── */}
@@ -87,7 +87,7 @@ export function FishPoolPage() {
         ].map(c => (
           <div key={c.label} className="rounded-xl border p-4" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
             <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{c.label} ({P.unitKg})</span>
-            <span className={cn('block text-2xl tabular-nums', c.strong ? 'font-bold' : 'font-semibold')} style={{ color: c.strong ? '#0891b2' : 'var(--text)' }}>
+            <span className={cn('block text-2xl tabular-nums', c.strong ? 'font-bold' : 'font-semibold')} style={{ color: c.strong ? ACCENT_INK : 'var(--text)' }}>
               {fmtKg(c.value)}
             </span>
           </div>
@@ -148,10 +148,7 @@ export function FishPoolPage() {
           {isLoading ? (
             <TableSkeleton />
           ) : list.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 gap-2">
-              <Fish size={30} style={{ color: 'var(--text-muted)' }} />
-              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{rows.length === 0 ? P.empty : th.common.noData}</p>
-            </div>
+            <EmptyState icon={Fish} variant={rows.length === 0 ? 'empty' : 'noMatch'} title={rows.length === 0 ? P.empty : undefined} />
           ) : (
             <>
               <div className="overflow-x-auto">

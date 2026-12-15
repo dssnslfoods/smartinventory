@@ -7,9 +7,9 @@ import { useAuctionLots, usePoolBalance, type AuctionLot, type LotStatus } from 
 import { usePoolGroupBalance } from '@/hooks/useFishLotsV2';
 import { fmtKg, fmtBaht, fmtDate, toCsv, downloadCsv } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { LotStatusBadge, SortHeader, Pager, DepletedBadge, TableSkeleton } from '@/components/fish/FishUi';
+import { LotStatusBadge, SortHeader, Pager, DepletedBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
 import { isDepletedKg } from '@/lib/lotInsights';
-import { ACCENT, inputCls, compareBy, type SortDir, openDatePicker } from '@/components/fish/fishUiShared';
+import { inputCls, compareBy, type SortDir, openDatePicker, focusRing } from '@/components/fish/fishUiShared';
 
 // FR-1.5 — lot list: search, filter (date, species, status), sort, page, CSV.
 // Readable by purchase, ho_sales, executive, admin (auction_lots RLS).
@@ -120,10 +120,10 @@ export function FishLotsPage() {
   return (
     <div>
       {/* ── Heading ── */}
-      <div className="flex items-start justify-between gap-4 mb-5">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{L.title}</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{L.subtitle}</p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 mb-5">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{L.title}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{L.subtitle}</p>
         </div>
         <div className="flex gap-2 shrink-0">
           <button
@@ -138,8 +138,7 @@ export function FishLotsPage() {
           {canCreate && (
             <Link
               to="/fish/lots/new"
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90"
-              style={{ backgroundColor: ACCENT }}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-fish-accent transition duration-150 ease-out hover:brightness-110 motion-safe:active:scale-[0.98] ${focusRing}`}
             >
               <Plus size={16} />
               {L.newLot}
@@ -149,7 +148,7 @@ export function FishLotsPage() {
       </div>
 
       {/* ── Filters ── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 mb-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 mb-4">
         <div className="relative lg:col-span-2">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
           <input
@@ -168,7 +167,7 @@ export function FishLotsPage() {
           <option value="">{L.allStatus}</option>
           {STATUSES.map(s => <option key={s} value={s}>{th.fish.lotStatus[s]}</option>)}
         </select>
-        <div className="flex gap-1.5 items-center">
+        <div className="flex gap-1.5 items-center min-w-0 lg:col-span-2 [&>input]:min-w-0">
           <input type="date" onClick={openDatePicker} value={from} onChange={e => resetPage(setFrom)(e.target.value)} className={inputCls} style={filterStyle} title={L.dateFrom} aria-label={L.dateFrom} />
           <span style={{ color: 'var(--text-muted)' }}>–</span>
           <input type="date" onClick={openDatePicker} value={to} onChange={e => resetPage(setTo)(e.target.value)} className={inputCls} style={filterStyle} title={L.dateTo} aria-label={L.dateTo} />
@@ -180,12 +179,7 @@ export function FishLotsPage() {
         {isLoading ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2">
-            <Boxes size={30} style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-              {lots.length === 0 ? L.empty : th.common.noData}
-            </p>
-          </div>
+          <EmptyState icon={Boxes} variant={lots.length === 0 ? 'empty' : 'noMatch'} title={lots.length === 0 ? L.empty : undefined} />
         ) : (
           <>
             <div className="overflow-x-auto">

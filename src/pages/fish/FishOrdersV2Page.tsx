@@ -6,8 +6,8 @@ import type { SoStatus } from '@/hooks/useFishOrders';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { fmtBaht, fmtDate } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { SortHeader, Pager, SoStatusBadge, TableSkeleton } from '@/components/fish/FishUi';
-import { ACCENT, inputCls, compareBy, type SortDir } from '@/components/fish/fishUiShared';
+import { SortHeader, Pager, SoStatusBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { inputCls, compareBy, type SortDir, focusRing, ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-4.1 — the v2 sales orders the caller may read: sales its own,
 // ho_sales, executive and admin all of them (RLS). Totals from v2_so_lines.
@@ -77,16 +77,15 @@ export function FishOrdersV2Page() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{O.title}</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{role === 'sales' ? O.subtitleSales : O.subtitleAll}</p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{O.title}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{role === 'sales' ? O.subtitleSales : O.subtitleAll}</p>
         </div>
         {canCreate && (
           <Link
             to="/fish/orders/new"
-            className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90"
-            style={{ backgroundColor: ACCENT }}
+            className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-fish-accent transition duration-150 ease-out hover:brightness-110 motion-safe:active:scale-[0.98] ${focusRing}`}
           >
             <Plus size={16} />{O.newOrder}
           </Link>
@@ -108,10 +107,7 @@ export function FishOrdersV2Page() {
         {isLoading ? (
           <TableSkeleton />
         ) : list.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2">
-            <ShoppingCart size={30} style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{rows.length === 0 ? O.empty : th.common.noData}</p>
-          </div>
+          <EmptyState icon={ShoppingCart} variant={rows.length === 0 ? 'empty' : 'noMatch'} title={rows.length === 0 ? O.empty : undefined} />
         ) : (
           <>
             <div className="overflow-x-auto">
@@ -132,7 +128,7 @@ export function FishOrdersV2Page() {
                   {list.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE).map(r => (
                     <tr key={r.id}>
                       <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap">
-                        <Link to={`/fish/orders/${r.id}`} className="hover:underline" style={{ color: ACCENT }}>{r.so_no}</Link>
+                        <Link to={`/fish/orders/${r.id}`} className="hover:underline" style={{ color: ACCENT_INK }}>{r.so_no}</Link>
                       </td>
                       <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>
                         {r.customer?.name ?? '–'}

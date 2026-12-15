@@ -2,7 +2,8 @@ import { Link } from 'react-router-dom';
 import { Bell, BellOff, CheckCheck, Loader2 } from 'lucide-react';
 import { useFishNotifications, useMarkNotificationRead } from '@/hooks/useFishQuery';
 import { cn } from '@/utils/format';
-import { TableSkeleton } from '@/components/fish/FishUi';
+import { TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { ACCENT_INK } from '@/components/fish/fishUiShared';
 
 /** Relative Thai time; falls back to an absolute Asia/Bangkok timestamp. */
 function timeAgo(iso: string): string {
@@ -29,10 +30,10 @@ export function FishNotificationsPage() {
 
   return (
     <div className="max-w-3xl">
-      <div className="flex items-start justify-between gap-4 mb-5">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>การแจ้งเตือน</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 mb-5">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>การแจ้งเตือน</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
             {unreadIds.length > 0
               ? `ยังไม่อ่าน ${unreadIds.length} รายการ`
               : 'อ่านครบทุกรายการแล้ว'}
@@ -60,15 +61,11 @@ export function FishNotificationsPage() {
         {isLoading ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2">
-            <BellOff size={30} style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-              ยังไม่มีการแจ้งเตือน
-            </p>
-            <p className="text-xs max-w-xs text-center" style={{ color: 'var(--text-muted)' }}>
-              การแจ้งเตือนจะเกิดขึ้นเมื่อมีคำขอราคา การจัดสรรสิทธิ ใบสั่งผลิต หรือการส่งมอบ
-            </p>
-          </div>
+          <EmptyState
+            icon={BellOff}
+            title="ยังไม่มีการแจ้งเตือน"
+            hint="การแจ้งเตือนจะเกิดขึ้นเมื่อมีคำขอราคา การจัดสรรสิทธิ ใบสั่งผลิต หรือการส่งมอบ"
+          />
         ) : (
           <ul className="divide-y" style={{ borderColor: 'var(--border)' }}>
             {rows.map(n => {
@@ -82,7 +79,7 @@ export function FishNotificationsPage() {
                     )}
                     style={{ backgroundColor: unread ? 'rgba(8,145,178,0.12)' : 'var(--bg-alt)' }}
                   >
-                    <Bell size={15} style={{ color: unread ? '#0891b2' : 'var(--text-muted)' }} />
+                    <Bell size={15} style={{ color: unread ? ACCENT_INK : 'var(--text-muted)' }} />
                   </span>
 
                   <div className="min-w-0 flex-1">

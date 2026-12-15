@@ -3,7 +3,7 @@ import { ChevronDown, ChevronRight, Shield, Search } from 'lucide-react';
 import { useFishAuditLog, type FishAuditRow } from '@/hooks/useFishQuery';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
-import { TableSkeleton } from '@/components/fish/FishUi';
+import { TableSkeleton, EmptyState } from '@/components/fish/FishUi';
 
 const ACTION_STYLE: Record<string, string> = {
   INSERT: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
@@ -75,8 +75,8 @@ export function FishAuditLogPage() {
   return (
     <div>
       <div className="mb-5">
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>Audit Log</h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+        <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>Audit Log</h1>
+        <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
           ทุกการเปลี่ยนแปลงข้อมูลในโมดูล {th.fish.moduleName} (SRS BR-12) — เห็นได้เฉพาะผู้ดูแลระบบ
         </p>
       </div>
@@ -109,12 +109,7 @@ export function FishAuditLogPage() {
         {isLoading ? (
           <TableSkeleton />
         ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2">
-            <Shield size={30} style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-              {rows.length === 0 ? 'ยังไม่มีรายการ Audit' : th.common.noData}
-            </p>
-          </div>
+          <EmptyState icon={Shield} variant={rows.length === 0 ? 'empty' : 'noMatch'} title={rows.length === 0 ? 'ยังไม่มีรายการ Audit' : undefined} />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">

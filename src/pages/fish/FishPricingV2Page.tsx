@@ -17,8 +17,8 @@ import { errorMessage } from '@/lib/errors';
 import { fmtKg, fmtBaht, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Modal, Field, PrimaryButton, SecondaryButton, PriceStatusBadge, BookingStatusBadge, Pager, TableSkeleton } from '@/components/fish/FishUi';
-import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { Modal, Field, PrimaryButton, SecondaryButton, PriceStatusBadge, BookingStatusBadge, Pager, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { ACCENT, inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-2.1–2.5 — prices per weight-class group, in rounds. purchase
 // asks; ho_sales / executive / admin decide; executive / admin may set a
@@ -176,7 +176,7 @@ export function FishPricingV2Page() {
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
               <Link to={`/fish/lots/${g.lot_id}`} className="font-mono text-xs hover:underline" style={{ color: 'var(--text-muted)' }}>{g.lot_no}</Link>
-              <h3 className="text-base font-bold leading-tight" style={{ color: 'var(--text)' }}>{g.species} <span style={{ color: ACCENT }}>{g.weight_class}</span></h3>
+              <h3 className="text-base font-bold leading-tight" style={{ color: 'var(--text)' }}>{g.species} <span style={{ color: ACCENT_INK }}>{g.weight_class}</span></h3>
             </div>
             <span className={cn('inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap', look.pill)} title={P2.cardStatusHint[status]}>
               <look.Icon size={13} />{P2.cardStatus[status]}
@@ -261,7 +261,7 @@ export function FishPricingV2Page() {
               </ol>
             )}
             {recent.length > 4 && (
-              <button type="button" onClick={() => setDialog({ kind: 'history', ...target(g) })} className="mt-1 text-[11px] hover:underline" style={{ color: ACCENT }}>
+              <button type="button" onClick={() => setDialog({ kind: 'history', ...target(g) })} className="mt-1 text-[11px] hover:underline" style={{ color: ACCENT_INK }}>
                 {P2.moreHistory(recent.length)}
               </button>
             )}
@@ -286,8 +286,8 @@ export function FishPricingV2Page() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{P.title}</h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{P2.subtitle}</p>
+        <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{P.title}</h1>
+        <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{P2.subtitle}</p>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
@@ -420,7 +420,7 @@ function BookingTrackDialog({ label, rounds, lines, initialRound, names, onClose
                 const r = roundById.get(l.price_round_id);
                 return (
                   <tr key={l.line_id}>
-                    <Td className="font-mono text-xs whitespace-nowrap"><Link to={`/fish/bookings/${l.booking_id}`} className="hover:underline" style={{ color: ACCENT }}>{l.booking_no}</Link></Td>
+                    <Td className="font-mono text-xs whitespace-nowrap"><Link to={`/fish/bookings/${l.booking_id}`} className="hover:underline" style={{ color: ACCENT_INK }}>{l.booking_no}</Link></Td>
                     <Td>{b?.customer?.name ?? '–'}</Td>
                     <Td muted>{l.sales_user_id ? names.get(l.sales_user_id) ?? '–' : '–'}</Td>
                     <Td className="whitespace-nowrap">{fmtDateTime(l.created_at)}</Td>
@@ -483,10 +483,7 @@ function RoundTable({ rows, names, booked, withGroup }: {
 
 function Empty({ text }: { text: string }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 gap-2">
-      <Tag size={30} style={{ color: 'var(--text-muted)' }} />
-      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{text}</p>
-    </div>
+    <EmptyState icon={Tag} title={text} />
   );
 }
 

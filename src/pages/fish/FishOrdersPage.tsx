@@ -7,8 +7,8 @@ import { useUserDirectory } from '@/hooks/useFishAllocations';
 import { fmtBaht, fmtDate, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { SoStatusBadge, Pager, TableSkeleton } from '@/components/fish/FishUi';
-import { ACCENT, inputCls, openDatePicker } from '@/components/fish/fishUiShared';
+import { SoStatusBadge, Pager, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { inputCls, openDatePicker, focusRing } from '@/components/fish/fishUiShared';
 
 // FR-4.5 — SO list: search, filter by status / customer / delivery date.
 // Sales sees its own; ho_sales / executive / admin see the company's (RLS).
@@ -51,23 +51,22 @@ export function FishOrdersPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{O.title}</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{isSales ? O.subtitleSales : O.subtitleAll}</p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{O.title}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{isSales ? O.subtitleSales : O.subtitleAll}</p>
         </div>
         {canCreate && (
           <Link
             to="/fish/orders/new"
-            className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90"
-            style={{ backgroundColor: ACCENT }}
+            className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-fish-accent transition duration-150 ease-out hover:brightness-110 motion-safe:active:scale-[0.98] ${focusRing}`}
           >
             <Plus size={16} />{O.newOrder}
           </Link>
         )}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
         <div className="relative lg:col-span-2">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
           <input value={q} onChange={e => { setQ(e.target.value); setPage(1); }} placeholder={`${O.soNo} / ${O.customer}`} className={`${inputCls} pl-9`} style={filterStyle} />
@@ -76,7 +75,7 @@ export function FishOrdersPage() {
           <option value="">{O.allStatus}</option>
           {STATUSES.map(s => <option key={s} value={s}>{th.fish.soStatus[s]}</option>)}
         </select>
-        <div className="flex gap-1.5 items-center">
+        <div className="flex gap-1.5 items-center min-w-0 lg:col-span-2 [&>input]:min-w-0">
           <input type="date" onClick={openDatePicker} value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={O.dateFrom} title={O.dateFrom} />
           <span style={{ color: 'var(--text-muted)' }}>–</span>
           <input type="date" onClick={openDatePicker} value={to} onChange={e => { setTo(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={O.dateTo} title={O.dateTo} />
@@ -87,10 +86,7 @@ export function FishOrdersPage() {
         {isLoading ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2">
-            <ClipboardList size={30} style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{orders.length === 0 ? O.empty : th.common.noData}</p>
-          </div>
+          <EmptyState icon={ClipboardList} variant={orders.length === 0 ? 'empty' : 'noMatch'} title={orders.length === 0 ? O.empty : undefined} />
         ) : (
           <>
             <div className="overflow-x-auto">

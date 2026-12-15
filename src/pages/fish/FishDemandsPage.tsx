@@ -14,8 +14,8 @@ import { toGrams, fromGrams } from '@/lib/lotPlan';
 import { BookLotsDialog, type BookMode } from '@/components/fish/BookLotsDialog';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Modal, Field, PrimaryButton, SecondaryButton, DemandStatusBadge, Pager, TableSkeleton } from '@/components/fish/FishUi';
-import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { Modal, Field, PrimaryButton, SecondaryButton, DemandStatusBadge, Pager, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { ACCENT, inputCls, inputStyle, focusRing } from '@/components/fish/fishUiShared';
 
 // FR-3.1 — sales records demand; FR-3.6 — what is still not allocated.
 // Sales sees its own (RLS); purchase / ho_sales / executive / admin see all
@@ -70,16 +70,15 @@ export function FishDemandsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{D.title}</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{isSales ? D.subtitleSales : D.subtitleAll}</p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{D.title}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{isSales ? D.subtitleSales : D.subtitleAll}</p>
         </div>
         {isSales && (
           <button
             onClick={() => setBooking({ kind: 'new' })}
-            className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90"
-            style={{ backgroundColor: ACCENT }}
+            className={`shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-fish-accent transition duration-150 ease-out hover:brightness-110 motion-safe:active:scale-[0.98] ${focusRing}`}
           >
             <Plus size={16} />{D.newDemand}
           </button>
@@ -101,10 +100,7 @@ export function FishDemandsPage() {
         {isLoading ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2">
-            <ClipboardList size={30} style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{demands.length === 0 ? D.empty : th.common.noData}</p>
-          </div>
+          <EmptyState icon={ClipboardList} variant={demands.length === 0 ? 'empty' : 'noMatch'} title={demands.length === 0 ? D.empty : undefined} />
         ) : (
           <>
             <div className="overflow-x-auto">

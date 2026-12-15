@@ -3,8 +3,8 @@ import { Search, Store, Radio } from 'lucide-react';
 import { useSellableGroups, type SellableGroup } from '@/hooks/useFishPricingV2';
 import { fmtKg, fmtBaht, fmtDate, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { SortHeader, Pager, TableSkeleton } from '@/components/fish/FishUi';
-import { inputCls, compareBy, type SortDir } from '@/components/fish/fishUiShared';
+import { SortHeader, Pager, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { inputCls, compareBy, type SortDir, ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-2.5 / SRS 3.1 — what sales may offer: weight-class groups with
 // an approved round and pieces available. v2_sellable_groups has no cost
@@ -63,10 +63,10 @@ export function FishSellableV2Page() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{S2.title}</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{S2.subtitle}</p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{S2.title}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{S2.subtitle}</p>
         </div>
         {dataUpdatedAt > 0 && (
           <span className="shrink-0 inline-flex items-center gap-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
@@ -95,10 +95,7 @@ export function FishSellableV2Page() {
         {isLoading ? (
           <TableSkeleton />
         ) : list.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2">
-            <Store size={30} style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{rows.length === 0 ? S2.empty : th.common.noData}</p>
-          </div>
+          <EmptyState icon={Store} variant={rows.length === 0 ? 'empty' : 'noMatch'} title={rows.length === 0 ? S2.empty : undefined} />
         ) : (
           <>
             <div className="overflow-x-auto">
@@ -126,7 +123,7 @@ export function FishSellableV2Page() {
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(r.available_pcs)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(r.on_hand_kg)}</td>
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>{r.avg_kg === null ? '–' : fmtKg(r.avg_kg)}</td>
-                      <td className="px-3 py-2.5 text-right tabular-nums font-semibold" style={{ color: '#0891b2' }}>{fmtBaht(r.price_per_kg)}</td>
+                      <td className="px-3 py-2.5 text-right tabular-nums font-semibold" style={{ color: ACCENT_INK }}>{fmtBaht(r.price_per_kg)}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text)' }}>{P2.roundNo(r.round_no)}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text)' }}>{fmtDateTime(r.price_approved_at)}</td>
                       <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text)' }}>{fmtDate(r.received_at)}</td>
