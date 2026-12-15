@@ -19,8 +19,8 @@ export function FishManualV2Page() {
       <div className="flex items-start gap-3">
         <BookOpen size={24} className="shrink-0 mt-0.5" style={muted} />
         <div>
-          <h1 className="text-xl font-bold" style={ink}>{M.title}</h1>
-          <p className="text-sm mt-0.5" style={muted}>{V.subtitle}</p>
+          <h1 className="text-xl font-bold leading-snug" style={ink}>{M.title}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={muted}>{V.subtitle}</p>
         </div>
       </div>
 
