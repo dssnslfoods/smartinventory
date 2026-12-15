@@ -5,8 +5,8 @@ import { useBookings, useBookingLines } from '@/hooks/useFishBookingsV2';
 import { useCreateOrderV2 } from '@/hooks/useFishOrdersV2';
 import { errorMessage } from '@/lib/errors';
 import { th } from '@/i18n/th';
-import { PrimaryButton, TableSkeleton } from '@/components/fish/FishUi';
-import { ACCENT } from '@/components/fish/fishUiShared';
+import { PrimaryButton, TableSkeleton, FormError } from '@/components/fish/FishUi';
+import { ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-4.1 — pick an open booking that still has free pieces; the
 // order opens for its customer and sales user, and lines are added on the
@@ -65,10 +65,10 @@ export function FishOrderNewV2Page() {
         <ArrowLeft size={14} /> {O.back}
       </Link>
       <div>
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{O.pickTitle}</h1>
+        <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{O.pickTitle}</h1>
         <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{O.pickHint}</p>
       </div>
-      {error && <p className="text-sm text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
           <TableSkeleton />
@@ -90,7 +90,7 @@ export function FishOrderNewV2Page() {
               {picks.map(p => (
                 <tr key={p.booking_id}>
                   <td className="px-4 py-2.5 font-mono text-xs whitespace-nowrap">
-                    <Link to={`/fish/bookings/${p.booking_id}`} className="hover:underline" style={{ color: ACCENT }}>{p.booking_no}</Link>
+                    <Link to={`/fish/bookings/${p.booking_id}`} className="hover:underline" style={{ color: ACCENT_INK }}>{p.booking_no}</Link>
                   </td>
                   <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{customerOf.get(p.booking_id)?.name ?? '–'}</td>
                   <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{p.lines.join(', ')}</td>

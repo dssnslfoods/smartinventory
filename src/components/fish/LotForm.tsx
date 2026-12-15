@@ -38,7 +38,7 @@ export function LotForm({
   return (
     <div className="space-y-3.5">
       {options.length === 0 && (
-        <p className="text-xs text-amber-600 dark:text-amber-500">{L.noSpecies}</p>
+        <p className="text-xs text-fish-warning-ink">{L.noSpecies}</p>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <DateField label={L.auctionDate} value={draft.auction_date} onChange={v => { setTouched(true); onChange({ ...draft, auction_date: v }); }} />

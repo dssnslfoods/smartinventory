@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { X, Loader2, CalendarDays, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight, PackageX, Inbox, SearchX } from 'lucide-react';
+import { X, Loader2, CalendarDays, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight, PackageX, Inbox, SearchX, AlertCircle } from 'lucide-react';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
 import type { LotStatus } from '@/hooks/useFishLots';
@@ -265,6 +265,26 @@ export function TableSkeleton({ rows = 6, cols = 4 }: { rows?: number; cols?: nu
         </div>
       ))}
     </div>
+  );
+}
+
+/**
+ * A form's error message: announced to screen readers (role="alert"), readable
+ * in both themes, with an icon so it is not told by colour alone.
+ */
+export function FormError({ children, className }: { children: React.ReactNode; className?: string }) {
+  return (
+    <p
+      role="alert"
+      className={cn(
+        'flex items-start gap-2 rounded-lg px-3 py-2 text-sm leading-relaxed text-fish-danger-ink',
+        'bg-red-50 [.dark_&]:bg-red-950/40',
+        className,
+      )}
+    >
+      <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden />
+      <span>{children}</span>
+    </p>
   );
 }
 

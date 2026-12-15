@@ -9,9 +9,9 @@ import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { estAmount, parseBookingDraft, parsePcs, type GroupInfo, type LineDraft } from '@/lib/fishBookingDraft';
 import { th } from '@/i18n/th';
-import { Field, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { Field, PrimaryButton, SecondaryButton, FormError } from '@/components/fish/FishUi';
 import { BookingScheduleEditor } from '@/components/fish/BookingScheduleEditor';
-import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { ACCENT, inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fishUiShared';
 import { boardRow } from '@/lib/fishBookingBoard';
 import { cn } from '@/utils/format';
 
@@ -85,11 +85,11 @@ export function FishBookingNewV2Page() {
 
   return (
     <div className="max-w-6xl">
-      <Link to="/fish/bookings" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
+      <Link to="/fish/bookings" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
         <ArrowLeft size={14} /> {B.back}
       </Link>
       <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
-        <h1 className="text-xl font-bold flex items-center gap-2" style={{ color: 'var(--text)' }}>
+        <h1 className="text-xl font-bold leading-snug flex items-center gap-2" style={{ color: 'var(--text)' }}>
           {B.newBooking}
           <span className="inline-flex items-center gap-1 text-[10px] font-black tracking-widest px-2 py-0.5 rounded-full bg-rose-100 text-rose-600 [.dark_&]:bg-rose-900/40 [.dark_&]:text-rose-300">
             <span className="w-1.5 h-1.5 rounded-full bg-rose-500 animate-pulse" />{B.board.live}
@@ -117,7 +117,7 @@ export function FishBookingNewV2Page() {
       <div className="space-y-4">
         {/* Customer (FR2-3.2) */}
         <section className={card} style={cardStyle}>
-          <h2 className="text-sm font-semibold flex items-center gap-1.5" style={{ color: 'var(--text)' }}><UserRound size={15} style={{ color: ACCENT }} />{B.customer}</h2>
+          <h2 className="text-sm font-semibold flex items-center gap-1.5" style={{ color: 'var(--text)' }}><UserRound size={15} style={{ color: ACCENT_INK }} />{B.customer}</h2>
           {customer ? (
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-3 min-w-0">
@@ -157,7 +157,7 @@ export function FishBookingNewV2Page() {
               )}
             </div>
           )}
-          {customer && sites.length === 0 && <p className="text-xs text-amber-600">{B.noSites}</p>}
+          {customer && sites.length === 0 && <p className="text-xs text-fish-warning-ink">{B.noSites}</p>}
         </section>
 
         {/* Lines (FR2-3.1, 3.3, 3.4) */}
@@ -205,12 +205,12 @@ export function FishBookingNewV2Page() {
                 <div className="rounded-xl px-3 py-2.5 space-y-1.5" style={{ backgroundColor: 'var(--bg-alt)' }}>
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>
-                      {B.lockedPrice} <span className="font-semibold" style={{ color: ACCENT }}>{fmtBaht(row.price_per_kg)}</span>
+                      {B.lockedPrice} <span className="font-semibold" style={{ color: ACCENT_INK }}>{fmtBaht(row.price_per_kg)}</span>
                       {' · '}{th.fish.pricingV2.roundNo(row.round_no)}
                       {row.avg_kg !== null && <> · {th.fish.pricingV2.avgKg} {fmtKg(row.avg_kg)}</>}
                       {est !== null && <> · {B.estAmount} <span className="tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(est)}</span></>}
                     </span>
-                    <button type="button" onClick={() => setLine(l.key, { pcs: String(row.available_pcs) })} className="font-semibold hover:underline" style={{ color: ACCENT }}>{B.takeAll}</button>
+                    <button type="button" onClick={() => setLine(l.key, { pcs: String(row.available_pcs) })} className="font-semibold hover:underline" style={{ color: ACCENT_INK }}>{B.takeAll}</button>
                   </div>
                   <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-card)' }}>
                     <div className="h-full rounded-full" style={{ width: `${row.booked_pct}%`, backgroundColor: row.heat === 'low' ? '#f43f5e' : row.heat === 'hot' ? '#f97316' : ACCENT, transition: 'width .8s ease' }} />
@@ -232,7 +232,7 @@ export function FishBookingNewV2Page() {
 
         <button type="button" onClick={() => setLines(ls => [...ls, newLine()])}
           className="w-full inline-flex items-center justify-center gap-1.5 py-3 rounded-2xl border-2 border-dashed text-sm font-semibold transition-colors hover:bg-[var(--bg-alt)]"
-          style={{ borderColor: 'var(--border)', color: ACCENT }}>
+          style={{ borderColor: 'var(--border)', color: ACCENT_INK }}>
           <Plus size={15} /> {B.addLine}
         </button>
 
@@ -245,7 +245,7 @@ export function FishBookingNewV2Page() {
 
       {/* Summary, kept in view */}
       <aside className="rounded-2xl border p-5 space-y-3 shadow-sm lg:sticky lg:top-4" style={cardStyle} aria-label={B.summary}>
-        <h2 className="text-sm font-bold flex items-center gap-1.5" style={{ color: 'var(--text)' }}><ShoppingCart size={15} style={{ color: ACCENT }} />{B.summary}</h2>
+        <h2 className="text-sm font-bold flex items-center gap-1.5" style={{ color: 'var(--text)' }}><ShoppingCart size={15} style={{ color: ACCENT_INK }} />{B.summary}</h2>
         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{customer?.name ?? B.needCustomer}</p>
         <ul className="space-y-1.5 text-xs">
           {lines.map(l => {
@@ -272,7 +272,7 @@ export function FishBookingNewV2Page() {
           <span className="text-2xl font-extrabold tabular-nums" style={{ color: 'var(--text)' }}>{total === null ? '–' : fmtBaht(total)}</span>
         </div>
         <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{B.estNote}</p>
-        {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+        {error && <FormError>{error}</FormError>}
         <div className="flex flex-col gap-2">
           <PrimaryButton onClick={submit} busy={book.isPending}>{B.submit}</PrimaryButton>
           <SecondaryButton onClick={() => navigate('/fish/bookings')}>{th.common.cancel}</SecondaryButton>
