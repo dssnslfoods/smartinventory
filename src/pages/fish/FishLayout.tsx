@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -94,11 +94,12 @@ function NavRow({
   return (
     <Link
       to={item.path}
+      aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'flex items-center gap-3 mx-2 px-3 py-2 rounded-lg text-sm transition-colors',
+        'relative flex items-center gap-3 mx-2 px-3 py-2 rounded-lg text-sm transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
         indent && 'ml-6 mr-2',
         isActive
-          ? 'bg-white/15 text-white font-medium'
+          ? 'bg-white/15 text-white font-medium before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-1 before:rounded-full before:bg-cyan-300'
           : 'text-white/70 hover:bg-white/5 hover:text-white',
       )}
     >
@@ -119,6 +120,26 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
   const { stages } = useFishWorkflow();
   // Below lg the sidebar is a drawer, so a phone or tablet gets the full width.
   const [menuOpen, setMenuOpen] = useState(false);
+
+  const asideRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Drawer (below lg): Esc closes, the page behind stops scrolling, focus
+  // moves into the menu and back to the menu button on close.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const button = menuButtonRef.current;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    asideRef.current?.querySelector<HTMLElement>('a, button')?.focus();
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setMenuOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+      button?.focus();
+    };
+  }, [menuOpen]);
 
   const unread = notifications?.filter(n => !n.read_at).length ?? 0;
 
@@ -158,9 +179,14 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
       {/* ── Sidebar ── */}
       {menuOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} />}
       <aside
+        ref={asideRef}
         className={cn(
-          'w-64 shrink-0 flex flex-col overflow-y-auto fixed inset-y-0 left-0 z-40 transition-transform lg:static lg:visible lg:translate-x-0',
-          menuOpen ? 'translate-x-0' : '-translate-x-full invisible',
+          'w-64 shrink-0 flex flex-col overflow-y-auto fixed inset-y-0 left-0 z-40 lg:static lg:visible lg:translate-x-0 lg:transition-none motion-reduce:transition-none',
+          // Opening shows it at once (so focus can move in) and slides it in
+          // ease-out; closing slides out ease-in, then hides it.
+          menuOpen
+            ? 'translate-x-0 visible transition-transform duration-250 ease-out'
+            : '-translate-x-full invisible transition-[transform,visibility] duration-200 ease-in',
         )}
         onClick={e => { if ((e.target as HTMLElement).closest('a')) setMenuOpen(false); }}
         style={{ backgroundColor: '#0e3a4a' }}
@@ -297,6 +323,8 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
         >
           <div className="flex items-center gap-2 min-w-0">
             <button
+              ref={menuButtonRef}
+              aria-expanded={menuOpen}
               onClick={() => setMenuOpen(true)}
               className="p-2 -ml-2 rounded-lg hover:bg-[var(--bg-alt)] lg:hidden"
               style={{ color: 'var(--text)' }}

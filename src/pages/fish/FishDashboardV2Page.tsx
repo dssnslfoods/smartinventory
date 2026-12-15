@@ -66,11 +66,12 @@ function Margin({ from, to }: { from: string; to: string }) {
           </select>
         </div>
       }>
+      {/* Bento: profit is the lead figure (UI-LAYOUTS #7) */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Tile big label={B.profit} value={fmtBaht(t.profit)} className="col-span-2 lg:row-span-2" />
         <Tile label={B.sales} value={fmtBaht(t.sales)} />
         <Tile label={B.cost} value={fmtBaht(t.cost)} sub={`${t.pcs} ตัว · ${fmtKg(t.kg)} ${th.fish.pool.unitKg}`} />
-        <Tile label={B.profit} value={fmtBaht(t.profit)} />
-        <Tile label={B.marginPct} value={pct === null ? '–' : `${pct.toFixed(1)}%`} />
+        <Tile label={B.marginPct} value={pct === null ? '–' : `${pct.toFixed(1)}%`} className="col-span-2" />
       </div>
       {rows.length === 0 ? <Empty text={V.noSales} /> : (
         <div className="overflow-x-auto">

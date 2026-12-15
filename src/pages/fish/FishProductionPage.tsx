@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Search, Loader2, Factory, ChevronRight } from 'lucide-react';
+import { Search, Factory, ChevronRight } from 'lucide-react';
 import { useProductionOrders, type ProdStatus } from '@/hooks/useFishProduction';
 import { fmtKg, fmtDate, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { ProdStatusBadge } from '@/components/fish/FishUi';
+import { ProdStatusBadge, TableSkeleton } from '@/components/fish/FishUi';
 import { inputCls } from '@/components/fish/fishUiShared';
 
 // FR-5.1 — production orders from v_so_for_production (no price), as large
@@ -55,7 +55,7 @@ export function FishProductionPage() {
       </div>
 
       {isLoading ? (
-        <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+        <TableSkeleton />
       ) : list.length === 0 ? (
         <div className="flex flex-col items-center justify-center py-16 gap-2 rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
           <Factory size={30} style={{ color: 'var(--text-muted)' }} />

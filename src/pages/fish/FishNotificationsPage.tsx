@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { Bell, BellOff, CheckCheck, Loader2 } from 'lucide-react';
 import { useFishNotifications, useMarkNotificationRead } from '@/hooks/useFishQuery';
 import { cn } from '@/utils/format';
+import { TableSkeleton } from '@/components/fish/FishUi';
 
 /** Relative Thai time; falls back to an absolute Asia/Bangkok timestamp. */
 function timeAgo(iso: string): string {
@@ -57,9 +58,7 @@ export function FishNotificationsPage() {
         style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
       >
         {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
-          </div>
+          <TableSkeleton />
         ) : rows.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <BellOff size={30} style={{ color: 'var(--text-muted)' }} />

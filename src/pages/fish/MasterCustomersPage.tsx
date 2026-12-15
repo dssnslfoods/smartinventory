@@ -8,6 +8,7 @@ import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
 import { PointPicker } from '@/components/fish/FishMap';
 import type { LatLng } from '@/lib/geo';
+import { TableSkeleton } from '@/components/fish/FishUi';
 
 type Draft = {
   id?:          string;
@@ -179,9 +180,7 @@ export function MasterCustomersPage() {
       {/* ── Table ── */}
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
-          </div>
+          <TableSkeleton />
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <Users size={30} style={{ color: 'var(--text-muted)' }} />

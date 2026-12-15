@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Loader2, Fish } from 'lucide-react';
+import { Search, Fish } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { usePoolGroupBalance, type PoolGroupBalance } from '@/hooks/useFishLotsV2';
 import { fmtKg, fmtDate, daysSince } from '@/lib/fishFormat';
 import { avgKg } from '@/lib/fishLotGroups';
 import { th } from '@/i18n/th';
-import { SortHeader, Pager, DepletedBadge } from '@/components/fish/FishUi';
+import { SortHeader, Pager, DepletedBadge, TableSkeleton } from '@/components/fish/FishUi';
 import { inputCls, compareBy, type SortDir } from '@/components/fish/fishUiShared';
 import { cn } from '@/utils/format';
 
@@ -174,9 +174,7 @@ export function FishPoolV2Page() {
 
         <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
           {isLoading ? (
-            <div className="flex items-center justify-center py-16">
-              <Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
-            </div>
+            <TableSkeleton />
           ) : list.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-16 gap-2">
               <Fish size={30} style={{ color: 'var(--text-muted)' }} />

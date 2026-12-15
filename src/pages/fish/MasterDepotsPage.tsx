@@ -1,11 +1,11 @@
 import { useState } from 'react';
-import { Plus, Pencil, Loader2, Warehouse, AlertTriangle } from 'lucide-react';
+import { Plus, Pencil, Warehouse, AlertTriangle } from 'lucide-react';
 import { useFishDepots, useSaveDepot, type FishDepot } from '@/hooks/useFishQuery';
 import { errorMessage } from '@/lib/errors';
 import { fmtCoord, type LatLng } from '@/lib/geo';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
-import { Field, Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { Field, Modal, PrimaryButton, SecondaryButton, TableSkeleton } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 import { PointPicker } from '@/components/fish/FishMap';
 
@@ -87,9 +87,7 @@ export function MasterDepotsPage() {
 
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
-          </div>
+          <TableSkeleton />
         ) : rows.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <Warehouse size={30} style={{ color: 'var(--text-muted)' }} />

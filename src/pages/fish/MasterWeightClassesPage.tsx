@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Plus, Pencil, Loader2, Scale } from 'lucide-react';
+import { Plus, Pencil, Scale } from 'lucide-react';
 import { useFishSpecies } from '@/hooks/useFishQuery';
 import { useWeightClasses, useSaveWeightClass, type WeightClass } from '@/hooks/useFishMasterV2';
 import { errorCode, errorMessage } from '@/lib/errors';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
-import { Field, Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { Field, Modal, PrimaryButton, SecondaryButton, TableSkeleton } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // v56 (flow v2, FR2-0.1) — weight classes per species. A class covers pieces
@@ -96,9 +96,7 @@ export function MasterWeightClassesPage() {
 
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
-          </div>
+          <TableSkeleton />
         ) : shown.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <Scale size={30} style={{ color: 'var(--text-muted)' }} />

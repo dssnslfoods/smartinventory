@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Route as RouteIcon, Loader2, AlertTriangle, Check } from 'lucide-react';
+import { Route as RouteIcon, AlertTriangle, Check } from 'lucide-react';
 import { useFishDepots } from '@/hooks/useFishQuery';
 import { useDeliveryStops, useRoadRoute, useRouteDeliveries, type RouteFlow, type RouteMode } from '@/hooks/useFishDeliveries';
 import { errorMessage } from '@/lib/errors';
@@ -8,7 +8,7 @@ import { routeLegs, type LatLng } from '@/lib/geo';
 import { hasGoogleMaps } from '@/lib/googleRoutes';
 import { todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { DeliveryStatusBadge, PrimaryButton } from '@/components/fish/FishUi';
+import { DeliveryStatusBadge, PrimaryButton, TableSkeleton } from '@/components/fish/FishUi';
 import { inputCls, inputStyle, openDatePicker } from '@/components/fish/fishUiShared';
 import { RouteMap, type RouteStop } from '@/components/fish/FishMap';
 import { GoogleRouteMap } from '@/components/fish/GoogleRouteMap';
@@ -120,7 +120,7 @@ export function DeliveryRoutePanel({ flow = 'v1' }: { flow?: RouteFlow }) {
         </div>
         <div className="lg:col-span-2 rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
           {isLoading ? (
-            <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+            <TableSkeleton />
           ) : stops.length === 0 ? (
             <p className="text-sm px-4 py-6" style={{ color: 'var(--text-muted)' }}>{D.routeEmpty}</p>
           ) : (

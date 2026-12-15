@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { useBookings, useBookingLines } from '@/hooks/useFishBookingsV2';
 import { useCreateOrderV2 } from '@/hooks/useFishOrdersV2';
 import { errorMessage } from '@/lib/errors';
 import { th } from '@/i18n/th';
-import { PrimaryButton } from '@/components/fish/FishUi';
+import { PrimaryButton, TableSkeleton } from '@/components/fish/FishUi';
 import { ACCENT } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-4.1 — pick an open booking that still has free pieces; the
@@ -71,7 +71,7 @@ export function FishOrderNewV2Page() {
       {error && <p className="text-sm text-red-500" role="alert">{error}</p>}
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+          <TableSkeleton />
         ) : picks.length === 0 ? (
           <p className="text-sm text-center py-12" style={{ color: 'var(--text-muted)' }}>{O.pickEmpty}</p>
         ) : (

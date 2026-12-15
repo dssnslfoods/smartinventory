@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Search, Loader2, Boxes, Download } from 'lucide-react';
+import { Plus, Search, Boxes, Download } from 'lucide-react';
 import { useFishRole, useFishSpecies } from '@/hooks/useFishQuery';
 import { useFishFlowVersion } from '@/hooks/useFishMasterV2';
 import { useAuctionLots, usePoolBalance, type AuctionLot, type LotStatus } from '@/hooks/useFishLots';
 import { usePoolGroupBalance } from '@/hooks/useFishLotsV2';
 import { fmtKg, fmtBaht, fmtDate, toCsv, downloadCsv } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { LotStatusBadge, SortHeader, Pager, DepletedBadge } from '@/components/fish/FishUi';
+import { LotStatusBadge, SortHeader, Pager, DepletedBadge, TableSkeleton } from '@/components/fish/FishUi';
 import { isDepletedKg } from '@/lib/lotInsights';
 import { ACCENT, inputCls, compareBy, type SortDir, openDatePicker } from '@/components/fish/fishUiShared';
 
@@ -178,9 +178,7 @@ export function FishLotsPage() {
       {/* ── Table ── */}
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
-          </div>
+          <TableSkeleton />
         ) : rows.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <Boxes size={30} style={{ color: 'var(--text-muted)' }} />
