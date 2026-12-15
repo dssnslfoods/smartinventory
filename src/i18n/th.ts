@@ -86,6 +86,14 @@ export const th = {
     manual:     'คู่มือการใช้งาน',
     menu:       'เปิดเมนู',
     openCalendar: 'เลือกวันที่จากปฏิทิน',
+    // Shared display pieces (FishUi): pager and empty states.
+    ui: {
+      prevPage:     'หน้าก่อนหน้า',
+      nextPage:     'หน้าถัดไป',
+      noMatchTitle: 'ไม่พบรายการที่ตรงกับเงื่อนไข',
+      noMatchHint:  'ลองเปลี่ยนคำค้นหรือตัวกรอง',
+      clearFilters: 'ล้างตัวกรอง',
+    },
     signOut:    'ออกจากระบบ',
 
     // ── Workflow map (src/config/fishWorkflow.ts) ───────────────────────────

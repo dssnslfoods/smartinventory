@@ -1,10 +1,17 @@
 // Non-component helpers shared by the Fish MRP pages. Kept out of FishUi.tsx
 // so that file exports components only (react-refresh).
 
-export const ACCENT = '#0891b2';
+// Brand colours come from the --fish-* tokens in index.css (light and dark).
+/** Fill colour for buttons and selected chips; carries white text. */
+export const ACCENT = 'var(--fish-accent)';
+/** Accent for text, icons and borders on the page background. */
+export const ACCENT_INK = 'var(--fish-accent-ink)';
+/** Keyboard focus ring for every interactive Fish control. */
+export const focusRing =
+  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)] focus-visible:ring-offset-1';
 
 export const inputCls =
-  'w-full px-3 py-2 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-cyan-500/30';
+  'w-full px-3 py-2 rounded-lg border text-sm outline-none focus:ring-2 focus:ring-[var(--fish-ring)]';
 export const inputStyle = {
   backgroundColor: 'var(--bg)',
   borderColor: 'var(--border)',

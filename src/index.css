@@ -40,6 +40,54 @@
   }
 }
 
+/* SmartFishFlow tokens. Prefixed --fish-* so Smart Inventory's colours never
+   change; mapped to Tailwind colours (bg-fish-accent, text-fish-ink, ...). */
+@theme inline {
+  --color-fish-accent: var(--fish-accent);
+  --color-fish-accent-hover: var(--fish-accent-hover);
+  --color-fish-ink: var(--fish-accent-ink);
+  --color-fish-soft: var(--fish-accent-soft);
+  --color-fish-danger: var(--fish-danger);
+  --color-fish-danger-ink: var(--fish-danger-ink);
+  --color-fish-success-ink: var(--fish-success-ink);
+  --color-fish-warning-ink: var(--fish-warning-ink);
+  --color-fish-sidebar: var(--fish-sidebar-bg);
+  --color-fish-sunken: var(--fish-sunken);
+}
+
+@layer base {
+  /* Fill colours carry white text (>= 4.5:1 in both themes); *-ink colours
+     are for text and icons on the page background of each theme. */
+  :root {
+    --fish-accent: #0e7490;
+    --fish-accent-hover: #155e75;
+    --fish-accent-ink: #0e7490;
+    --fish-accent-soft: #ecfeff;
+    --fish-ring: rgb(8 145 178 / 0.35);
+    --fish-danger: #dc2626;
+    --fish-danger-ink: #b91c1c;
+    --fish-success-ink: #047857;
+    --fish-warning-ink: #b45309;
+    --fish-sidebar-bg: #0e3a4a;
+    /* Tiles and wells inside a card; differs from the card in both themes. */
+    --fish-sunken: #f1f5f9;
+  }
+
+  .dark {
+    --fish-accent: #0e7490;
+    --fish-accent-hover: #0891b2;
+    --fish-accent-ink: #22d3ee;
+    --fish-accent-soft: rgb(34 211 238 / 0.12);
+    --fish-ring: rgb(34 211 238 / 0.4);
+    --fish-danger: #dc2626;
+    --fish-danger-ink: #f87171;
+    --fish-success-ink: #34d399;
+    --fish-warning-ink: #fbbf24;
+    --fish-sidebar-bg: #0b2530;
+    --fish-sunken: #0f172a;
+  }
+}
+
 @layer base {
   :root {
     --bg: #ffffff;
