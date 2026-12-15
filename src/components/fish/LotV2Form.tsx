@@ -60,7 +60,7 @@ export function LotV2Form({
   return (
     <div className="space-y-3.5">
       {speciesOptions.length === 0 && (
-        <p className="text-xs text-amber-600 dark:text-amber-500">{L.noSpecies}</p>
+        <p className="text-xs text-fish-warning-ink">{L.noSpecies}</p>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
         <DateField label={L.auctionDate} value={draft.auction_date} onChange={v => { setTouched(true); onChange({ ...draft, auction_date: v }); }} />
@@ -104,7 +104,7 @@ export function LotV2Form({
         {!draft.species_id ? (
           <p className="px-3 py-4 text-xs" style={{ color: 'var(--text-muted)' }}>{L2.pickSpecies}</p>
         ) : classOptions.length === 0 ? (
-          <p className="px-3 py-4 text-xs text-amber-600 dark:text-amber-500">{L2.noClasses}</p>
+          <p className="px-3 py-4 text-xs text-fish-warning-ink">{L2.noClasses}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm min-w-[640px]">

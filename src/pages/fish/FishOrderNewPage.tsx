@@ -15,8 +15,8 @@ import { useAddSoLine, useCreateSo, useSetSoProcessing } from '@/hooks/useFishOr
 import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { DateField, Field, Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
-import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { DateField, Field, Modal, PrimaryButton, SecondaryButton, FormError } from '@/components/fish/FishUi';
+import { inputCls, inputStyle, ACCENT_INK, ACCENT } from '@/components/fish/fishUiShared';
 import { AllocationPicker, PickSummary } from '@/components/fish/AllocationPicker';
 import { ProcessingSplitEditor } from '@/components/fish/ProcessingSplitEditor';
 import { checkSplit, newSplitRow, type SplitRow } from '@/components/fish/processingSplit';
@@ -152,17 +152,17 @@ export function FishOrderNewPage() {
   return (
     <div className="flex flex-col xl:flex-row xl:items-start gap-5">
     <div className="max-w-2xl w-full min-w-0">
-      <Link to="/fish/orders" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
+      <Link to="/fish/orders" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
         <ArrowLeft size={14} /> {O.back}
       </Link>
-      <h1 className="text-xl font-bold mb-4" style={{ color: 'var(--text)' }}>{O.newOrder}</h1>
+      <h1 className="text-xl font-bold leading-snug mb-4" style={{ color: 'var(--text)' }}>{O.newOrder}</h1>
 
       {/* What this page does, and what the lines will need (FR-4.1 / BR-07) */}
       <div
         className="rounded-xl border p-4 mb-4 flex gap-3"
         style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
       >
-        <Info size={16} className="shrink-0 mt-0.5" style={{ color: '#0891b2' }} />
+        <Info size={16} className="shrink-0 mt-0.5" style={{ color: ACCENT_INK }} />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium" style={{ color: 'var(--text)' }}>{O.flowTitle}</p>
           <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>{O.flowBody}</p>
@@ -173,7 +173,7 @@ export function FishOrderNewPage() {
                 {i > 0 && <ArrowRight size={11} aria-hidden style={{ color: 'var(--text-muted)' }} />}
                 <span
                   className="inline-flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-semibold text-white"
-                  style={{ backgroundColor: '#0891b2' }}
+                  style={{ backgroundColor: ACCENT }}
                 >
                   {i + 1}
                 </span>
@@ -190,7 +190,7 @@ export function FishOrderNewPage() {
             ) : ready.length > 0 ? (
               <span style={{ color: 'var(--text)' }}>{O.flowReady(ready.length, fmtKg(readyKg), chosen.name)}</span>
             ) : (
-              <span className="text-amber-600 dark:text-amber-500">{O.flowNone(chosen.name)}</span>
+              <span className="text-fish-warning-ink">{O.flowNone(chosen.name)}</span>
             )}
             {/* A popup, not a link: the user keeps the half-filled form. */}
             <button
@@ -198,7 +198,7 @@ export function FishOrderNewPage() {
               disabled={!ownerId || !chosen}
               onClick={() => setShowAllocations(true)}
               className="inline-flex items-center gap-1 hover:underline"
-              style={{ color: '#0891b2' }}
+              style={{ color: ACCENT_INK }}
             >
               {O.flowLink}<ArrowRight size={11} />
             </button>
@@ -212,7 +212,7 @@ export function FishOrderNewPage() {
                 type="button"
                 onClick={() => setShowAllocations(true)}
                 className="inline-flex items-center gap-1 text-xs hover:underline"
-                style={{ color: '#0891b2' }}
+                style={{ color: ACCENT_INK }}
               >
                 <Pencil size={11} />{O.flowEditPicks}
               </button>
@@ -248,7 +248,7 @@ export function FishOrderNewPage() {
             <option value="">—</option>
             {active.map(c => <option key={c.id} value={c.id}>{c.code} · {c.name}</option>)}
           </select>
-          {active.length === 0 && <span className="block text-[11px] mt-1 text-amber-600 dark:text-amber-500">{O.noCustomers}</span>}
+          {active.length === 0 && <span className="block text-[11px] mt-1 text-fish-warning-ink">{O.noCustomers}</span>}
         </Field>
         <DateField label={O.deliveryDate} min={todayBangkok()} value={delivery} onChange={setDelivery} />
         <Field label={O.address} hint={chosen?.address ? `${O.addressHint}: ${chosen.address}` : O.addressHint}>
@@ -275,7 +275,7 @@ export function FishOrderNewPage() {
             </>
           )}
         </div>
-        {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+        {error && <FormError>{error}</FormError>}
         <div className="flex justify-end gap-2 pt-1">
           {created ? (
             <PrimaryButton onClick={() => navigate(`/fish/orders/${created.id}`, { replace: true })}>
@@ -349,7 +349,7 @@ function OpenBookingsPanel({ groups, hasOwner, selected, names, canPick, onPick 
             const pickable = !!id && !isSel && canPick(id);
             return (
               <div key={id || '-'} className="rounded-lg border overflow-hidden"
-                   style={{ borderColor: isSel ? '#0891b2' : 'var(--border)' }}>
+                   style={{ borderColor: isSel ? ACCENT_INK : 'var(--border)' }}>
                 <div className="flex items-center gap-2 px-3 py-2 text-xs"
                      style={{ backgroundColor: isSel ? 'rgba(8,145,178,0.08)' : 'var(--bg)' }}>
                   <span className="font-medium truncate" style={{ color: 'var(--text)' }}>
@@ -360,7 +360,7 @@ function OpenBookingsPanel({ groups, hasOwner, selected, names, canPick, onPick 
                   </span>
                   {pickable && (
                     <button type="button" onClick={() => onPick(id)}
-                            className="shrink-0 hover:underline" style={{ color: '#0891b2' }}>
+                            className="shrink-0 hover:underline" style={{ color: ACCENT_INK }}>
                       {O.openPick}
                     </button>
                   )}
@@ -380,7 +380,7 @@ function OpenBookingsPanel({ groups, hasOwner, selected, names, canPick, onPick 
                         <td className="px-3 py-1.5 align-top">
                           <span className="font-mono" style={{ color: 'var(--text)' }}>{r.a.allocation_no}</span>
                           {r.waiting && (
-                            <span className="block text-[10px] text-amber-600 dark:text-amber-500">{O.openWaiting}</span>
+                            <span className="block text-[10px] text-fish-warning-ink">{O.openWaiting}</span>
                           )}
                         </td>
                         <td className="px-2 py-1.5 align-top">
@@ -502,7 +502,7 @@ function AllocationsDialog({ customerName, options, picks, waiting, onConfirm, o
         </>
       )}
       {confirm.isPending && busyId === null && <Loader2 size={14} className="animate-spin" />}
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
