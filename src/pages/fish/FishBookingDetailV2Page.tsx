@@ -13,9 +13,9 @@ import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtDate, fmtDateTime, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { parseSchedules, plannedPcs, type ScheduleDraft } from '@/lib/fishBookingDraft';
 import { th } from '@/i18n/th';
-import { BookingStatusBadge, Field, Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { BookingStatusBadge, Field, Modal, PrimaryButton, SecondaryButton, FormError } from '@/components/fish/FishUi';
 import { BookingScheduleEditor } from '@/components/fish/BookingScheduleEditor';
-import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-3.5 — one booking: its lines with the locked price, the
 // delivery plan per line, re-planning (a shorter plan gives pieces back) and
@@ -52,7 +52,7 @@ export function FishBookingDetailV2Page() {
   if (!booking) {
     return (
       <div>
-        <Link to="/fish/bookings" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}><ArrowLeft size={14} /> {B.back}</Link>
+        <Link to="/fish/bookings" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}><ArrowLeft size={14} /> {B.back}</Link>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{B.notFound}</p>
       </div>
     );
@@ -81,7 +81,7 @@ export function FishBookingDetailV2Page() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold font-mono" style={{ color: 'var(--text)' }}>{booking.booking_no}</h1>
+            <h1 className="text-xl font-bold font-mono leading-snug" style={{ color: 'var(--text)' }}>{booking.booking_no}</h1>
             <BookingStatusBadge status={booking.status} />
           </div>
           <p className="text-sm mt-1" style={{ color: 'var(--text)' }}>
@@ -103,7 +103,7 @@ export function FishBookingDetailV2Page() {
           </div>
         )}
       </div>
-      {orderError && <p className="text-sm text-red-500" role="alert">{orderError}</p>}
+      {orderError && <FormError>{orderError}</FormError>}
 
       {lines.map(l => {
         const plan = byLine.get(l.line_id) ?? [];
@@ -115,7 +115,7 @@ export function FishBookingDetailV2Page() {
                   <span className="font-mono">{l.lot_no}</span> · {l.species} {l.weight_class}
                 </p>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {B.lockedPrice} <span className="font-semibold" style={{ color: ACCENT }}>{fmtBaht(l.price_per_kg)}</span>
+                  {B.lockedPrice} <span className="font-semibold" style={{ color: ACCENT_INK }}>{fmtBaht(l.price_per_kg)}</span>
                   {' · '}{th.fish.pricingV2.roundNo(l.round_no)}
                   {l.avg_kg !== null && <> · {th.fish.pricingV2.avgKg} {fmtKg(l.avg_kg)}</>}
                 </p>
@@ -232,7 +232,7 @@ function ReplanDialog({
           </Field>
         </>
       )}
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -266,7 +266,7 @@ function CancelDialog({ bookingId, onClose }: { bookingId: string; onClose: () =
       <Field label={B.cancelReason}>
         <input value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus />
       </Field>
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }

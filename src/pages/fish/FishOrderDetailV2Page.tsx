@@ -18,10 +18,10 @@ import {
   specAdj, specFromRows, takePlan, type SpecDraft, type SpecTier,
 } from '@/lib/fishOrderDraft';
 import { th } from '@/i18n/th';
-import { DeliveryStatusBadge, Field, Modal, PrimaryButton, ProdStatusBadge, SecondaryButton, SoStatusBadge } from '@/components/fish/FishUi';
+import { DeliveryStatusBadge, Field, Modal, PrimaryButton, ProdStatusBadge, SecondaryButton, SoStatusBadge, FormError } from '@/components/fish/FishUi';
 import { SpecChips } from '@/components/fish/SpecChips';
 import { BookingScheduleEditor } from '@/components/fish/BookingScheduleEditor';
-import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-4.1–4.7 — one sales order: lines taken from the customer's
 // bookings, each with its cut spec and delivery plan; confirm fixes the
@@ -84,7 +84,7 @@ export function FishOrderDetailV2Page() {
   if (!so) {
     return (
       <div>
-        <Link to="/fish/orders" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}><ArrowLeft size={14} /> {O.back}</Link>
+        <Link to="/fish/orders" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}><ArrowLeft size={14} /> {O.back}</Link>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.notFound}</p>
       </div>
     );
@@ -130,7 +130,7 @@ export function FishOrderDetailV2Page() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold font-mono" style={{ color: 'var(--text)' }}>{so.so_no}</h1>
+            <h1 className="text-xl font-bold font-mono leading-snug" style={{ color: 'var(--text)' }}>{so.so_no}</h1>
             <SoStatusBadge status={so.status} />
           </div>
           <p className="text-sm mt-1" style={{ color: 'var(--text)' }}>
@@ -153,7 +153,7 @@ export function FishOrderDetailV2Page() {
         </div>
       </div>
 
-      {error && <p className="text-sm text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
 
       {lines.length === 0 && <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.noLines}</p>}
 
@@ -169,7 +169,7 @@ export function FishOrderDetailV2Page() {
                 </p>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
                   {O.booking}{' '}
-                  <Link to={`/fish/bookings/${l.booking_id}`} className="font-mono hover:underline" style={{ color: ACCENT }}>{l.booking_no}</Link>
+                  <Link to={`/fish/bookings/${l.booking_id}`} className="font-mono hover:underline" style={{ color: ACCENT_INK }}>{l.booking_no}</Link>
                   {l.avg_kg !== null && <> · {th.fish.pricingV2.avgKg} {fmtKg(l.avg_kg)}</>}
                 </p>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -202,7 +202,7 @@ export function FishOrderDetailV2Page() {
       })}
 
       {canEdit && (
-        <button type="button" onClick={() => setEditing({ line: null, spec: emptySpec(), schedules: [] })} className="inline-flex items-center gap-1 text-sm font-medium hover:underline" style={{ color: ACCENT }}>
+        <button type="button" onClick={() => setEditing({ line: null, spec: emptySpec(), schedules: [] })} className="inline-flex items-center gap-1 text-sm font-medium hover:underline" style={{ color: ACCENT_INK }}>
           <Plus size={15} /> {O.addLine}
         </button>
       )}
@@ -410,7 +410,7 @@ function LineDialog({
           <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{O.planHint}</p>
         </>
       )}
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -514,7 +514,7 @@ function ConfirmDialog({
       </>}
     >
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.confirmBody}</p>
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -546,7 +546,7 @@ function CancelDialog({ soId, onClose }: { soId: string; onClose: () => void }) 
       <Field label={O.cancelReason}>
         <input value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus />
       </Field>
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }

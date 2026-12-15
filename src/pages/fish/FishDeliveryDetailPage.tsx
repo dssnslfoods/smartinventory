@@ -10,9 +10,9 @@ import {
 import { errorMessage } from '@/lib/errors';
 import { fmtDate, fmtDateTime, fmtKg } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { Modal, Field, PrimaryButton, SecondaryButton, DeliveryStatusBadge } from '@/components/fish/FishUi';
+import { Modal, Field, PrimaryButton, SecondaryButton, DeliveryStatusBadge, FormError } from '@/components/fish/FishUi';
 import { PlanDeliveryDialog } from '@/components/fish/PlanDeliveryDialog';
-import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { inputCls, inputStyle, ACCENT, focusRing } from '@/components/fish/fishUiShared';
 
 // FR-6.2–6.4 on one delivery, with large buttons for a phone or tablet. The
 // status chain is enforced by the RPCs; only the next step is offered here.
@@ -36,7 +36,7 @@ export function FishDeliveryDetailPage() {
   const so = d ? sos.get(d.so_id) : undefined;
 
   const back = (
-    <Link to="/fish/deliveries" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
+    <Link to="/fish/deliveries" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
       <ArrowLeft size={14} /> {D.back}
     </Link>
   );
@@ -62,7 +62,7 @@ export function FishDeliveryDetailPage() {
   if (d.received_by) info.push([D.receivedBy, d.received_by], [D.deliveredAt, fmtDateTime(d.delivered_at)]);
   if (d.fail_reason) info.push([D.failReason, d.fail_reason]);
 
-  const big = 'flex items-center justify-center gap-2 py-3.5 rounded-lg text-base font-semibold';
+  const big = `flex items-center justify-center gap-2 py-3.5 rounded-lg text-base font-semibold transition duration-150 ease-out hover:brightness-110 motion-safe:active:scale-[0.98] ${focusRing}`;
 
   return (
     <div className="space-y-5 max-w-4xl">
@@ -71,7 +71,7 @@ export function FishDeliveryDetailPage() {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold font-mono" style={{ color: 'var(--text)' }}>{d.delivery_no}</h1>
+              <h1 className="text-xl font-bold font-mono leading-snug" style={{ color: 'var(--text)' }}>{d.delivery_no}</h1>
               <DeliveryStatusBadge status={d.status} />
             </div>
             <p className="text-sm mt-0.5 font-mono" style={{ color: 'var(--text-muted)' }}>{so?.so_no ?? ''}</p>
@@ -89,8 +89,8 @@ export function FishDeliveryDetailPage() {
 
       {canWrite && (d.status === 'PLANNED' || d.status === 'DISPATCHED' || d.status === 'IN_TRANSIT') && (
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-          {d.status === 'PLANNED' && <button onClick={() => setDialog('DISPATCHED')} className={`${big} text-white sm:col-span-2`} style={{ backgroundColor: '#0891b2' }}><Truck size={19} />{D.actDispatch}</button>}
-          {d.status === 'DISPATCHED' && <button onClick={() => setDialog('IN_TRANSIT')} className={`${big} text-white`} style={{ backgroundColor: '#0891b2' }}><Navigation size={19} />{D.actInTransit}</button>}
+          {d.status === 'PLANNED' && <button onClick={() => setDialog('DISPATCHED')} className={`${big} text-white sm:col-span-2`} style={{ backgroundColor: ACCENT }}><Truck size={19} />{D.actDispatch}</button>}
+          {d.status === 'DISPATCHED' && <button onClick={() => setDialog('IN_TRANSIT')} className={`${big} text-white`} style={{ backgroundColor: ACCENT }}><Navigation size={19} />{D.actInTransit}</button>}
           {d.status === 'IN_TRANSIT' && <button onClick={() => setDialog('confirm')} className={`${big} text-white`} style={{ backgroundColor: '#059669' }}><CheckCircle2 size={19} />{D.actConfirm}</button>}
           {d.status !== 'PLANNED' && <button onClick={() => setDialog('fail')} className={`${big} border text-red-600 border-red-300 dark:text-red-400 dark:border-red-800`}><XCircle size={19} />{D.actFail}</button>}
         </div>
@@ -106,7 +106,7 @@ export function FishDeliveryDetailPage() {
         {d.proof_path && (
           <div className="sm:col-span-2 lg:col-span-3"><SecondaryButton onClick={showProof}><ImageIcon size={14} />{D.viewProof}</SecondaryButton></div>
         )}
-        {error && <p className="text-xs text-red-500">{error}</p>}
+        {error && <FormError>{error}</FormError>}
       </div>
 
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
@@ -165,7 +165,7 @@ function StatusDialog({ delivery, status, onClose }: { delivery: Delivery; statu
       footer={<><SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton><PrimaryButton onClick={submit} busy={update.isPending}>{th.common.confirm}</PrimaryButton></>}>
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{D.statusBody(th.fish.deliveryStatus[status])}</p>
       <Field label={D.note}><textarea rows={2} value={note} onChange={e => setNote(e.target.value)} className={inputCls} style={inputStyle} /></Field>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -189,7 +189,7 @@ function ConfirmDialog({ delivery, onClose }: { delivery: Delivery; onClose: () 
       <Field label={D.proof} hint={D.proofHint}>
         <input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { setProof(e.target.files?.[0] ?? null); setError(null); }} className={inputCls} style={inputStyle} />
       </Field>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -208,7 +208,7 @@ function FailDialog({ delivery, onClose }: { delivery: Delivery; onClose: () => 
       footer={<><SecondaryButton onClick={onClose}>{th.common.close}</SecondaryButton><PrimaryButton tone="danger" onClick={submit} busy={fail.isPending}>{D.actFail}</PrimaryButton></>}>
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{D.failBody}</p>
       <Field label={D.failReason}><textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus /></Field>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }

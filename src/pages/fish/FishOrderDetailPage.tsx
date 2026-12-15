@@ -11,7 +11,7 @@ import {
 import { errorMessage } from '@/lib/errors';
 import { fmtKg, fmtBaht, fmtDate, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { Modal, Field, PrimaryButton, SecondaryButton, SoStatusBadge } from '@/components/fish/FishUi';
+import { Modal, Field, PrimaryButton, SecondaryButton, SoStatusBadge, FormError } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 import { AllocationPicker, PickSummary } from '@/components/fish/AllocationPicker';
 import { ProcessingSplitEditor, SplitList } from '@/components/fish/ProcessingSplitEditor';
@@ -58,7 +58,7 @@ export function FishOrderDetailPage() {
   if (!so) {
     return (
       <div>
-        <Link to="/fish/orders" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
+        <Link to="/fish/orders" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
           <ArrowLeft size={14} /> {O.back}
         </Link>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.notFound}</p>
@@ -83,13 +83,13 @@ export function FishOrderDetailPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/fish/orders" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
+        <Link to="/fish/orders" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
           <ArrowLeft size={14} /> {O.back}
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold font-mono" style={{ color: 'var(--text)' }}>{so.so_no}</h1>
+              <h1 className="text-xl font-bold font-mono leading-snug" style={{ color: 'var(--text)' }}>{so.so_no}</h1>
               <SoStatusBadge status={so.status} />
             </div>
             <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -121,7 +121,7 @@ export function FishOrderDetailPage() {
           <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{O.lines}</h2>
           {canWrite && isDraft && <SecondaryButton onClick={() => setDialog('add')}><Plus size={14} />{O.addLine}</SecondaryButton>}
         </div>
-        {error && <p className="px-4 pt-3 text-xs text-red-500">{error}</p>}
+        {error && <FormError className="mx-4 mt-3">{error}</FormError>}
         {lines.length === 0 ? (
           <p className="px-4 py-6 text-sm" style={{ color: 'var(--text-muted)' }}>{O.noLines}</p>
         ) : (
@@ -149,7 +149,7 @@ export function FishOrderDetailPage() {
                       <td className="px-3 py-2.5 text-right tabular-nums" style={{ color: 'var(--text)' }}>
                         {fmtBaht(l.price_per_kg)}
                         {changed && (
-                          <span className="flex justify-end items-center gap-1 text-[11px] text-amber-700 dark:text-amber-400">
+                          <span className="flex justify-end items-center gap-1 text-[11px] text-fish-warning-ink">
                             <AlertTriangle size={11} />{O.priceChanged(fmtBaht(now))}
                           </span>
                         )}
@@ -157,7 +157,7 @@ export function FishOrderDetailPage() {
                       <td className="px-3 py-2.5 text-right tabular-nums font-medium" style={{ color: 'var(--text)' }}>{fmtBaht(l.line_amount)}</td>
                       <td className="px-3 py-2.5 text-right">
                         {canWrite && isDraft && (
-                          <button onClick={() => removeLine(l.id)} disabled={remove.isPending} className="p-1.5 rounded-md text-red-500 hover:bg-[var(--bg-alt)] disabled:opacity-40" title={O.removeLine}>
+                          <button onClick={() => removeLine(l.id)} disabled={remove.isPending} className="p-1.5 rounded-md text-fish-danger-ink hover:bg-[var(--bg-alt)] disabled:opacity-40" title={O.removeLine}>
                             <Trash2 size={14} />
                           </button>
                         )}
@@ -282,7 +282,7 @@ function AddLineDialog({ soId, customerName, options, onClose }: {
           <PickSummary totals={totals} />
         </>
       )}
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -303,7 +303,7 @@ function ConfirmDialog({ soId, soNo, onClose }: { soId: string; soNo: string; on
       </>}
     >
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{O.confirmBody}</p>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -330,7 +330,7 @@ function CancelDialog({ soId, soNo, onClose }: { soId: string; soNo: string; onC
       <Field label={O.cancelReason}>
         <textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus />
       </Field>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -444,7 +444,7 @@ function SplitCard({ soId, editable, hasLines, orderedKg, saved, methods, names,
             capKg={orderedKg}
           />
         )}
-        {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+        {error && <FormError>{error}</FormError>}
       </div>
     </div>
   );

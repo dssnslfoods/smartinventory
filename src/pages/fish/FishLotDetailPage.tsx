@@ -12,8 +12,8 @@ import { fmtKg, fmtKgSigned, fmtBaht, fmtDate, fmtDateTime } from '@/lib/fishFor
 import { th } from '@/i18n/th';
 import { LotForm } from '@/components/fish/LotForm';
 import { draftFromLot, parseDraft, type LotDraft } from '@/components/fish/lotDraft';
-import { Modal, Field, PrimaryButton, SecondaryButton, LotStatusBadge } from '@/components/fish/FishUi';
-import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { Modal, Field, PrimaryButton, SecondaryButton, LotStatusBadge, FormError } from '@/components/fish/FishUi';
+import { inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fishUiShared';
 import { PriceHistory } from '@/components/fish/PriceHistory';
 
 // FR-1.2–1.4 on one lot. Buttons follow SRS 3.2 and the lot's state; the RPCs
@@ -59,7 +59,7 @@ export function FishLotDetailPage() {
   if (!lot) {
     return (
       <div>
-        <Link to="/fish/lots" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
+        <Link to="/fish/lots" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
           <ArrowLeft size={14} /> {L.back}
         </Link>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{L.notFound}</p>
@@ -79,13 +79,13 @@ export function FishLotDetailPage() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/fish/lots" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
+        <Link to="/fish/lots" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
           <ArrowLeft size={14} /> {L.back}
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold font-mono" style={{ color: 'var(--text)' }}>{lot.lot_no}</h1>
+              <h1 className="text-xl font-bold font-mono leading-snug" style={{ color: 'var(--text)' }}>{lot.lot_no}</h1>
               <LotStatusBadge status={lot.status} />
             </div>
             <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -174,7 +174,7 @@ export function FishLotDetailPage() {
         <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
           <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: 'var(--border)' }}>
             <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{th.fish.pricing.historyTitle}</h2>
-            <Link to="/fish/pricing" className="text-xs hover:underline" style={{ color: '#0891b2' }}>{th.fish.pricing.title}</Link>
+            <Link to="/fish/pricing" className="text-xs hover:underline" style={{ color: ACCENT_INK }}>{th.fish.pricing.title}</Link>
           </div>
           <div className="px-1">
             <PriceHistory lotId={lot.id} />
@@ -217,12 +217,12 @@ function EditDialog({ lot, onClose }: { lot: AuctionLot; onClose: () => void }) 
       </>}
     >
       {lot.status === 'IN_POOL' && (
-        <p className="flex gap-2 text-xs text-amber-700 dark:text-amber-400">
+        <p className="flex gap-2 text-xs text-fish-warning-ink">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />{L.editAfterPool}
         </p>
       )}
       <LotForm draft={draft} onChange={setDraft} currentSpeciesId={lot.species_id} />
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -266,11 +266,11 @@ function ReceiveDialog({ lot, onClose }: { lot: AuctionLot; onClose: () => void 
         </span>
       </div>
       {off && (
-        <p className="flex gap-2 text-xs text-amber-700 dark:text-amber-400">
+        <p className="flex gap-2 text-xs text-fish-warning-ink">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />{L.receiveWarn}
         </p>
       )}
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -301,7 +301,7 @@ function CancelDialog({ lot, onClose }: { lot: AuctionLot; onClose: () => void }
       <Field label={L.cancelReason}>
         <textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus />
       </Field>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -338,7 +338,7 @@ function AdjustDialog({ lot, available, onClose }: { lot: AuctionLot; available:
       <Field label={L.adjustReason}>
         <textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} />
       </Field>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
