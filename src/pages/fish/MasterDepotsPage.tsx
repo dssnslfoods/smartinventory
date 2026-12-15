@@ -5,7 +5,7 @@ import { errorMessage } from '@/lib/errors';
 import { fmtCoord, type LatLng } from '@/lib/geo';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
-import { Field, Modal, PrimaryButton, SecondaryButton, TableSkeleton } from '@/components/fish/FishUi';
+import { Field, Modal, PrimaryButton, SecondaryButton, TableSkeleton, FormError, EmptyState } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 import { PointPicker } from '@/components/fish/FishMap';
 
@@ -66,10 +66,10 @@ export function MasterDepotsPage() {
 
   return (
     <div>
-      <div className="flex items-start justify-between gap-4 mb-5">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{th.fish.depots}</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{M.subtitle}</p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 mb-5">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{th.fish.depots}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{M.subtitle}</p>
         </div>
         <PrimaryButton onClick={openNew}><Plus size={16} />{M.add}</PrimaryButton>
       </div>
@@ -89,10 +89,7 @@ export function MasterDepotsPage() {
         {isLoading ? (
           <TableSkeleton />
         ) : rows.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2">
-            <Warehouse size={30} style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{M.empty}</p>
-          </div>
+          <EmptyState icon={Warehouse} title={M.empty} />
         ) : (
           <div className="table-wrap">
             <table className="w-full text-sm min-w-[720px]">
@@ -186,7 +183,7 @@ export function MasterDepotsPage() {
             <input type="checkbox" checked={draft.is_active} onChange={e => setDraft({ ...draft, is_active: e.target.checked })} className="w-4 h-4 accent-cyan-600" />
             <span className="text-sm" style={{ color: 'var(--text)' }}>{M.active}</span>
           </label>
-          {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+          {error && <FormError>{error}</FormError>}
         </Modal>
       )}
     </div>

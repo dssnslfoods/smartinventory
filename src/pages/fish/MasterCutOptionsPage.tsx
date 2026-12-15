@@ -4,7 +4,7 @@ import { useCutOptions, useSaveCutOption, CUT_TIERS, MULTI_TIERS, type CutOption
 import { errorMessage } from '@/lib/errors';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
-import { Field, Modal, PrimaryButton, SecondaryButton, TableSkeleton } from '@/components/fish/FishUi';
+import { Field, Modal, PrimaryButton, SecondaryButton, TableSkeleton, FormError } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // v56 (flow v2, FR2-0.6) — the cut spec a sales order names: Tier 1 cut,
@@ -71,8 +71,8 @@ export function MasterCutOptionsPage() {
   return (
     <div>
       <div className="mb-5">
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{th.fish.cutOptions}</h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{M.subtitle}</p>
+        <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{th.fish.cutOptions}</h1>
+        <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{M.subtitle}</p>
       </div>
 
       {isLoading ? (
@@ -172,7 +172,7 @@ export function MasterCutOptionsPage() {
             <input type="checkbox" checked={draft.is_active} onChange={e => setDraft({ ...draft, is_active: e.target.checked })} className="w-4 h-4 accent-cyan-600" />
             <span className="text-sm" style={{ color: 'var(--text)' }}>{M.active}</span>
           </label>
-          {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+          {error && <FormError>{error}</FormError>}
         </Modal>
       )}
     </div>

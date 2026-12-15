@@ -3,13 +3,14 @@ import { Loader2, Save, Info, GitBranch } from 'lucide-react';
 import { useFishSettings, useSaveSetting } from '@/hooks/useFishQuery';
 import { useFishFlowVersion, type FishFlowVersion } from '@/hooks/useFishMasterV2';
 import { useFlowOpenWork, useSetFlowVersion } from '@/hooks/useFishDashboardV2';
-import { Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { Modal, PrimaryButton, SecondaryButton, FormError } from '@/components/fish/FishUi';
 import { ALLOCATOR_CANDIDATES } from '@/hooks/useFishAllocations';
 import { errorMessage } from '@/lib/errors';
 import { holdHoursError } from '@/lib/formRules';
 import { FISH_ROLE_LABELS } from '@/types/modules';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
+import { ACCENT } from '@/components/fish/fishUiShared';
 
 // SRS appendix C. Both settings are deliberately adjustable rather than
 // hard-coded, because they are still marked "to confirm" (A-01, A-03).
@@ -94,17 +95,13 @@ export function FishSettingsPage() {
   return (
     <div className="max-w-2xl">
       <div className="mb-5">
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{th.fish.settings}</h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+        <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{th.fish.settings}</h1>
+        <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
           ค่าที่ควบคุมพฤติกรรมของสิทธิการจอง (SRS ภาคผนวก C)
         </p>
       </div>
 
-      {error && (
-        <div className="mb-4 px-4 py-2.5 rounded-lg text-sm bg-red-50 text-red-700 dark:bg-red-900/30 dark:text-red-300">
-          {error}
-        </div>
-      )}
+      {error && <FormError className="mb-4">{error}</FormError>}
 
       <div className="space-y-4">
 
@@ -150,7 +147,7 @@ export function FishSettingsPage() {
               onClick={saveHold}
               disabled={saveSetting.isPending}
               className="ml-auto flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
-              style={{ backgroundColor: '#0891b2' }}
+              style={{ backgroundColor: ACCENT }}
             >
               <Save size={14} />
               {savedKey === 'allocation_hold_hours' ? th.moduleAdmin.saved : th.common.save}
@@ -187,7 +184,7 @@ export function FishSettingsPage() {
                     on ? 'text-white font-medium' : 'hover:bg-[var(--bg-alt)]'
                   )}
                   style={on
-                    ? { backgroundColor: '#0891b2', borderColor: '#0891b2' }
+                    ? { backgroundColor: ACCENT, borderColor: ACCENT }
                     : { borderColor: 'var(--border)', color: 'var(--text)' }}
                 >
                   {FISH_ROLE_LABELS[role]}
@@ -201,7 +198,7 @@ export function FishSettingsPage() {
               onClick={saveAllocators}
               disabled={saveSetting.isPending}
               className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
-              style={{ backgroundColor: '#0891b2' }}
+              style={{ backgroundColor: ACCENT }}
             >
               <Save size={14} />
               {savedKey === 'allocator_roles' ? th.moduleAdmin.saved : th.common.save}
@@ -238,12 +235,12 @@ function FlowSwitchControl({ flow }: { flow: FishFlowVersion }) {
   };
 
   if (isLoading) return <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>{F.checking}</p>;
-  if (openError) return <p className="text-xs mt-3 text-red-500">{errorMessage(openError)}</p>;
+  if (openError) return <FormError className="mt-3">{errorMessage(openError)}</FormError>;
   const blocked = (open ?? []).length > 0;
 
   return (
     <div className="mt-3 space-y-2" aria-label={F.title}>
-      {done && <p className="text-sm text-emerald-600 dark:text-emerald-400" role="status">{done}</p>}
+      {done && <p className="text-sm text-fish-success-ink" role="status">{done}</p>}
       {blocked ? (
         <div className="text-xs space-y-1" style={{ color: 'var(--text-muted)' }} role="note">
           <p className="flex items-start gap-1.5"><Info size={13} className="shrink-0 mt-0.5" />{F.blocked(flow)}</p>
@@ -258,7 +255,7 @@ function FlowSwitchControl({ flow }: { flow: FishFlowVersion }) {
       <PrimaryButton onClick={() => { setError(null); setConfirming(true); }} disabled={blocked}>
         <GitBranch size={14} />{F.switchTo(target)}
       </PrimaryButton>
-      {error && !confirming && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && !confirming && <FormError>{error}</FormError>}
       {confirming && (
         <Modal title={F.confirmTitle(target)} onClose={() => setConfirming(false)}
           footer={<>
@@ -266,7 +263,7 @@ function FlowSwitchControl({ flow }: { flow: FishFlowVersion }) {
             <PrimaryButton onClick={submit} busy={setFlow.isPending}>{F.switchTo(target)}</PrimaryButton>
           </>}>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{F.confirmBody(target)}</p>
-          {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+          {error && <FormError>{error}</FormError>}
         </Modal>
       )}
     </div>

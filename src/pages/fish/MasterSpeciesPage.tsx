@@ -4,7 +4,8 @@ import { useFishSpecies, useSaveSpecies, type FishSpecies } from '@/hooks/useFis
 import { errorMessage } from '@/lib/errors';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
-import { TableSkeleton } from '@/components/fish/FishUi';
+import { TableSkeleton, FormError, EmptyState } from '@/components/fish/FishUi';
+import { ACCENT } from '@/components/fish/fishUiShared';
 
 type Draft = { id?: string; code: string; name_th: string; is_active: boolean };
 
@@ -46,17 +47,17 @@ export function MasterSpeciesPage() {
   return (
     <div>
       {/* ── Heading ── */}
-      <div className="flex items-start justify-between gap-4 mb-5">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{th.fish.species}</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3 mb-5">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{th.fish.species}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
             ชนิดปลาที่ใช้อ้างอิงในล็อตประมูล ความต้องการ และใบสั่งขาย
           </p>
         </div>
         <button
           onClick={() => { setDraft({ ...EMPTY }); setError(null); }}
           className="shrink-0 flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90"
-          style={{ backgroundColor: '#0891b2' }}
+          style={{ backgroundColor: ACCENT }}
         >
           <Plus size={16} />
           เพิ่มชนิดปลา
@@ -80,12 +81,7 @@ export function MasterSpeciesPage() {
         {isLoading ? (
           <TableSkeleton />
         ) : filtered.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2">
-            <Fish size={30} style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-              {rows.length === 0 ? 'ยังไม่มีชนิดปลา — กดเพิ่มชนิดปลาเพื่อเริ่มต้น' : th.common.noData}
-            </p>
-          </div>
+          <EmptyState icon={Fish} variant={rows.length === 0 ? 'empty' : 'noMatch'} title={rows.length === 0 ? 'ยังไม่มีชนิดปลา — กดเพิ่มชนิดปลาเพื่อเริ่มต้น' : undefined} />
         ) : (
           <div className="table-wrap">
             <table className="w-full text-sm min-w-[720px]">
@@ -112,8 +108,8 @@ export function MasterSpeciesPage() {
                         className={cn(
                           'px-2 py-0.5 rounded-full text-xs font-medium',
                           r.is_active
-                            ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300'
-                            : 'bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-400'
+                            ? 'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-900/40 [.dark_&]:text-emerald-300'
+                            : 'bg-gray-100 text-gray-600 [.dark_&]:bg-gray-800 [.dark_&]:text-gray-400'
                         )}
                       >
                         {r.is_active ? 'ใช้งาน' : 'ปิดใช้งาน'}
@@ -187,7 +183,7 @@ export function MasterSpeciesPage() {
               </label>
 
               {error && (
-                <p className="text-xs text-red-500">{error}</p>
+                <FormError>{error}</FormError>
               )}
             </div>
 
@@ -203,7 +199,7 @@ export function MasterSpeciesPage() {
                 onClick={submit}
                 disabled={save.isPending}
                 className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white disabled:opacity-50"
-                style={{ backgroundColor: '#0891b2' }}
+                style={{ backgroundColor: ACCENT }}
               >
                 {save.isPending && <Loader2 size={14} className="animate-spin" />}
                 {th.common.save}
