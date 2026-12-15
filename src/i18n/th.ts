@@ -93,6 +93,8 @@ export const th = {
       noMatchTitle: 'ไม่พบรายการที่ตรงกับเงื่อนไข',
       noMatchHint:  'ลองเปลี่ยนคำค้นหรือตัวกรอง',
       clearFilters: 'ล้างตัวกรอง',
+      skipToContent: 'ข้ามไปที่เนื้อหา',
+      notificationsLabel: (n: number) => (n > 0 ? `การแจ้งเตือน ยังไม่อ่าน ${n} รายการ` : 'การแจ้งเตือน'),
     },
     signOut:    'ออกจากระบบ',
 
