@@ -27,6 +27,10 @@ import { FISH_ROLE_LABELS, type FishRole } from '@/types/modules';
 import { canSeeItem, type FishNavItem } from '@/config/fishWorkflow';
 import { th } from '@/i18n/th';
 import { ModuleSwitcher } from '@/components/layout/ModuleSwitcher';
+import { focusRing } from '@/components/fish/fishUiShared';
+
+// Focus ring for controls on the dark sidebar.
+const sideFocus = 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70';
 
 // ── Navigation ────────────────────────────────────────────────────────────────
 //
@@ -59,7 +63,7 @@ const masterNav: FishNavItem[] = [
 
 function SectionLabel({ children }: { children: React.ReactNode }) {
   return (
-    <p className="px-5 pt-4 pb-1.5 text-[10px] font-semibold uppercase tracking-wider text-white/40">
+    <p className="px-5 pt-5 pb-1.5 text-[11px] font-semibold text-white/60">
       {children}
     </p>
   );
@@ -96,7 +100,7 @@ function NavRow({
       to={item.path}
       aria-current={isActive ? 'page' : undefined}
       className={cn(
-        'relative flex items-center gap-3 mx-2 px-3 py-2 rounded-lg text-sm transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/60',
+        'relative flex items-center gap-3 mx-2 px-3 py-2 rounded-lg text-sm transition-colors duration-150 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70',
         indent && 'ml-6 mr-2',
         isActive
           ? 'bg-white/15 text-white font-medium before:absolute before:left-0 before:top-1.5 before:bottom-1.5 before:w-1 before:rounded-full before:bg-cyan-300'
@@ -175,6 +179,12 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="app-shell flex overflow-hidden" style={{ backgroundColor: 'var(--bg)' }}>
+      <a
+        href="#fish-main"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[60] focus:rounded-lg focus:bg-fish-accent focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-white"
+      >
+        {th.fish.ui.skipToContent}
+      </a>
 
       {/* ── Sidebar ── */}
       {menuOpen && <div className="fixed inset-0 z-30 bg-black/40 lg:hidden" onClick={() => setMenuOpen(false)} />}
@@ -201,7 +211,7 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
           </div>
         </div>
 
-        <nav className="flex-1 pb-3">
+        <nav className="flex-1 pb-3" aria-label={th.fish.moduleName}>
 
           {/* My work */}
           <SectionLabel>{th.fish.workflow.sectionMain}</SectionLabel>
@@ -234,16 +244,17 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
                   onClick={() => setOpen(o => ({ ...o, [stage.key]: !expanded }))}
                   aria-expanded={expanded}
                   className={cn(
-                    'w-full flex items-center gap-2 mx-2 px-3 py-2 rounded-lg text-sm transition-colors',
-                    mine ? 'text-white' : 'text-white/60',
+                    'w-full flex items-center gap-2 mx-2 px-3 py-2 rounded-lg text-sm transition-colors duration-150 ease-out',
+                    mine ? 'text-white' : 'text-white/70',
                     'hover:bg-white/5',
+                    sideFocus,
                   )}
                   style={{ width: 'calc(100% - 1rem)' }}
                 >
                   <span
                     className={cn(
                       'shrink-0 w-5 h-5 rounded text-[11px] font-semibold flex items-center justify-center',
-                      mine ? 'bg-cyan-500/90 text-white' : 'bg-white/10 text-white/60',
+                      mine ? 'bg-fish-accent text-white' : 'bg-white/10 text-white/70',
                     )}
                   >
                     {stage.step}
@@ -253,7 +264,7 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
                   <CountBadge n={pending} tone={mineWaiting ? 'mine' : 'other'} />
                   <ChevronDown
                     size={14}
-                    className={cn('shrink-0 transition-transform', expanded ? '' : '-rotate-90')}
+                    className={cn('shrink-0 transition-transform duration-150 ease-out motion-reduce:transition-none', expanded ? '' : '-rotate-90')}
                   />
                 </button>
 
@@ -296,7 +307,7 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
             <p className="text-xs text-white/70 truncate">
               {profile?.full_name ?? profile?.email ?? 'ผู้ใช้งาน'}
             </p>
-            <p className="text-[11px] text-white/40 truncate">
+            <p className="text-[11px] text-white/60 truncate">
               {fishRole
                 ? FISH_ROLE_LABELS[fishRole]
                 : profile?.role
@@ -306,7 +317,7 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
           </div>
           <button
             onClick={signOut}
-            className="shrink-0 p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors"
+            className={cn('shrink-0 p-2 rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors duration-150 ease-out', sideFocus)}
             title={th.fish.signOut}
             aria-label={th.fish.signOut}
           >
@@ -326,7 +337,7 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
               ref={menuButtonRef}
               aria-expanded={menuOpen}
               onClick={() => setMenuOpen(true)}
-              className="p-2 -ml-2 rounded-lg hover:bg-[var(--bg-alt)] lg:hidden"
+              className={cn('p-2 -ml-2 rounded-lg hover:bg-[var(--bg-alt)] lg:hidden', focusRing)}
               style={{ color: 'var(--text)' }}
               aria-label={th.fish.menu}
             >
@@ -348,21 +359,28 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
           </div>
           <Link
             to="/fish/notifications"
-            className="relative p-2 rounded-lg transition-colors hover:bg-[var(--bg-alt)]"
+            className={cn('relative p-2 rounded-lg transition-colors duration-150 ease-out hover:bg-[var(--bg-alt)]', focusRing)}
             style={{ color: 'var(--text-muted)' }}
             title={th.fish.workflow.sectionNotify}
+            aria-label={th.fish.ui.notificationsLabel(unread)}
           >
-            <Bell size={20} />
+            <Bell size={20} aria-hidden />
             {unread > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 bg-red-500 text-white text-[10px] rounded-full min-w-4 h-4 px-1 flex items-center justify-center">
+              <span aria-hidden className="absolute -top-0.5 -right-0.5 bg-fish-danger text-white text-[10px] rounded-full min-w-4 h-4 px-1 flex items-center justify-center">
                 {unread > 99 ? '99+' : unread}
               </span>
             )}
           </Link>
         </header>
 
-        <main className="flex-1 overflow-y-auto p-4 lg:p-6" style={{ backgroundColor: 'var(--bg-alt)' }}>
-          {children}
+        <main
+          id="fish-main"
+          tabIndex={-1}
+          className="flex-1 overflow-y-auto p-4 lg:p-6 focus:outline-none"
+          style={{ backgroundColor: 'var(--bg-alt)' }}
+        >
+          {/* Caps line length on very wide screens; tables still get 1536 px. */}
+          <div className="mx-auto w-full max-w-screen-2xl">{children}</div>
         </main>
       </div>
     </div>
