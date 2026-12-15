@@ -9,7 +9,7 @@ import {
 import { fmtDate, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { DeliveryStatusBadge, SortHeader, Pager, TableSkeleton } from '@/components/fish/FishUi';
+import { DeliveryStatusBadge, SortHeader, Pager, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
 import { PlanDeliveryDialog } from '@/components/fish/PlanDeliveryDialog';
 import { DeliveryRoutePanel } from '@/components/fish/DeliveryRoutePanel';
 import { ACCENT, inputCls, compareBy, type SortDir, openDatePicker } from '@/components/fish/fishUiShared';
@@ -71,8 +71,8 @@ export function FishDeliveriesPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{D.title}</h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{role === 'sales' ? D.subtitleSales : D.subtitle}</p>
+        <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{D.title}</h1>
+        <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{role === 'sales' ? D.subtitleSales : D.subtitle}</p>
       </div>
 
       {role !== 'sales' && (
@@ -113,7 +113,7 @@ export function FishDeliveriesPage() {
 
       <section className="space-y-2.5">
         <h2 className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{D.list}</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
           <div className="relative lg:col-span-2">
             <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
             <input value={q} onChange={e => { setQ(e.target.value); setPage(1); }} placeholder={`${D.deliveryNo} / ${D.soNo} / ${D.customer} / ${D.route}`} className={`${inputCls} pl-9`} style={filterStyle} />
@@ -122,7 +122,7 @@ export function FishDeliveriesPage() {
             <option value="">{D.allStatus}</option>
             {STATUSES.map(s => <option key={s} value={s}>{th.fish.deliveryStatus[s]}</option>)}
           </select>
-          <div className="flex gap-1.5 items-center">
+          <div className="flex gap-1.5 items-center min-w-0 lg:col-span-2 [&>input]:min-w-0">
             <input type="date" onClick={openDatePicker} value={from} onChange={e => { setFrom(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={D.dateFrom} title={D.dateFrom} />
             <span style={{ color: 'var(--text-muted)' }}>–</span>
             <input type="date" onClick={openDatePicker} value={to} onChange={e => { setTo(e.target.value); setPage(1); }} className={inputCls} style={filterStyle} aria-label={D.dateTo} title={D.dateTo} />
@@ -133,10 +133,7 @@ export function FishDeliveriesPage() {
           {isLoading ? (
             <TableSkeleton />
           ) : rows.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 gap-2">
-              <Truck size={30} style={{ color: 'var(--text-muted)' }} />
-              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{deliveries.length === 0 ? D.empty : th.common.noData}</p>
-            </div>
+            <EmptyState icon={Truck} variant={deliveries.length === 0 ? 'empty' : 'noMatch'} title={deliveries.length === 0 ? D.empty : undefined} />
           ) : (
             <>
               <div className="overflow-x-auto">

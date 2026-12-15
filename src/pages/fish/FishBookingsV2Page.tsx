@@ -6,9 +6,9 @@ import { useFishRole } from '@/hooks/useFishQuery';
 import { fmtBaht, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Pager, BookingStatusBadge, TableSkeleton } from '@/components/fish/FishUi';
+import { Pager, BookingStatusBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
 import { LiveBookingBoard } from '@/components/fish/LiveBookingBoard';
-import { ACCENT, inputCls } from '@/components/fish/fishUiShared';
+import { ACCENT, inputCls, ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-3.1 — a live board of what is left to book (every role, from
 // the cost-free v2_sellable_groups), then the bookings the caller may read:
@@ -66,10 +66,10 @@ export function FishBookingsV2Page() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{B.title}</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{isSales ? B.subtitleSales : B.subtitleAll}</p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{B.title}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{isSales ? B.subtitleSales : B.subtitleAll}</p>
         </div>
         {canCreate && (
           <Link
@@ -108,10 +108,7 @@ export function FishBookingsV2Page() {
           {isLoading ? (
             <TableSkeleton />
           ) : list.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-14 gap-2">
-              <CalendarCheck size={30} style={{ color: 'var(--text-muted)' }} />
-              <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{rows.length === 0 ? B.empty : th.common.noData}</p>
-            </div>
+            <EmptyState icon={CalendarCheck} variant={rows.length === 0 ? 'empty' : 'noMatch'} title={rows.length === 0 ? B.empty : undefined} />
           ) : (
             <>
               <ul className="divide-y" style={{ borderColor: 'var(--border)' }}>
@@ -129,7 +126,7 @@ export function FishBookingsV2Page() {
                           {r.customer?.sap_code && <span className="ml-1.5 text-xs font-mono font-normal" style={{ color: 'var(--text-muted)' }}>{r.customer.sap_code}</span>}
                         </p>
                         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-                          <span className="font-mono" style={{ color: ACCENT }}>{r.booking_no}</span> · {fmtDateTime(r.created_at)} · {r.lines} {B.lines}
+                          <span className="font-mono" style={{ color: ACCENT_INK }}>{r.booking_no}</span> · {fmtDateTime(r.created_at)} · {r.lines} {B.lines}
                         </p>
                       </div>
                       <div className="text-right shrink-0">

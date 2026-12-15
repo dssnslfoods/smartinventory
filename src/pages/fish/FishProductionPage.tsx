@@ -5,8 +5,8 @@ import { useProductionOrders, type ProdStatus } from '@/hooks/useFishProduction'
 import { fmtKg, fmtDate, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { ProdStatusBadge, TableSkeleton } from '@/components/fish/FishUi';
-import { inputCls } from '@/components/fish/fishUiShared';
+import { ProdStatusBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { inputCls, ACCENT_INK, ACCENT } from '@/components/fish/fishUiShared';
 
 // FR-5.1 — production orders from v_so_for_production (no price), as large
 // cards for tablets (SRS section 7). Open work first, by delivery date.
@@ -38,8 +38,8 @@ export function FishProductionPage() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{P.title}</h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{P.subtitle}</p>
+        <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{P.title}</h1>
+        <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{P.subtitle}</p>
       </div>
 
       <div className="flex flex-wrap gap-2.5">
@@ -57,9 +57,8 @@ export function FishProductionPage() {
       {isLoading ? (
         <TableSkeleton />
       ) : list.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 gap-2 rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
-          <Factory size={30} style={{ color: 'var(--text-muted)' }} />
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{P.empty}</p>
+        <div className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
+          <EmptyState icon={Factory} title={P.empty} />
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -88,11 +87,11 @@ export function FishProductionPage() {
                 </div>
                 <div>
                   <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-alt)' }}>
-                    <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: '#0891b2' }} />
+                    <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: ACCENT }} />
                   </div>
                   <div className="flex justify-between mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>{P.progress(fmtKg(o.issued), fmtKg(o.planned))}</span>
-                    <span className="inline-flex items-center gap-0.5" style={{ color: '#0891b2' }}>{P.open}<ChevronRight size={13} /></span>
+                    <span className="inline-flex items-center gap-0.5" style={{ color: ACCENT_INK }}>{P.open}<ChevronRight size={13} /></span>
                   </div>
                 </div>
               </Link>

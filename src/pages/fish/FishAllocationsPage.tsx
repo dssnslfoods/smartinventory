@@ -11,8 +11,8 @@ import { errorMessage } from '@/lib/errors';
 import { fmtKg, fmtBaht, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Modal, Field, PrimaryButton, SecondaryButton, AllocStatusBadge, Pager, TableSkeleton } from '@/components/fish/FishUi';
-import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { Modal, Field, PrimaryButton, SecondaryButton, AllocStatusBadge, Pager, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { inputCls, inputStyle, focusRing, ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // FR-3.2–3.5. Sales sees its own allocations with big confirm / reject
 // buttons for the ones waiting on it (BR-05); everyone else sees the
@@ -84,10 +84,10 @@ export function FishAllocationsPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{A.title}</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{isSales ? A.subtitleSales : A.subtitleAll}</p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{A.title}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{isSales ? A.subtitleSales : A.subtitleAll}</p>
           {flash && <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>{flash}</p>}
         </div>
         <div className="flex gap-2 shrink-0">
@@ -97,8 +97,7 @@ export function FishAllocationsPage() {
           {isAllocator && (
             <Link
               to="/fish/allocations/new"
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90"
-              style={{ backgroundColor: ACCENT }}
+              className={`flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white bg-fish-accent transition duration-150 ease-out hover:brightness-110 motion-safe:active:scale-[0.98] ${focusRing}`}
             >
               <Plus size={16} />{A.newAllocation}
             </Link>
@@ -160,10 +159,7 @@ export function FishAllocationsPage() {
         {isLoading || freeLoading ? (
           <TableSkeleton />
         ) : list.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-16 gap-2">
-            <Handshake size={30} style={{ color: 'var(--text-muted)' }} />
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{named.length === 0 ? A.empty : th.common.noData}</p>
-          </div>
+          <EmptyState icon={Handshake} variant={named.length === 0 ? 'empty' : 'noMatch'} title={named.length === 0 ? A.empty : undefined} />
         ) : (
           <>
             <div className="overflow-x-auto">
@@ -200,7 +196,7 @@ export function FishAllocationsPage() {
                         <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">
                           <span className="block font-semibold" style={{ color: 'var(--text)' }}>{fmtKg(r.qty_kg)}</span>
                           {st === 'CONFIRMED' && (
-                            <span className="block text-[11px] mt-0.5" style={{ color: free > 0 ? '#0891b2' : 'var(--text-muted)' }}>{A.free(fmtKg(free))}</span>
+                            <span className="block text-[11px] mt-0.5" style={{ color: free > 0 ? ACCENT_INK : 'var(--text-muted)' }}>{A.free(fmtKg(free))}</span>
                           )}
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(r.approved_price_per_kg)}</td>

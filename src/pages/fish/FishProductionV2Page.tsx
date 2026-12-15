@@ -6,8 +6,8 @@ import type { ProdStatus } from '@/hooks/useFishProduction';
 import { fmtDate, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { ProdStatusBadge, TableSkeleton } from '@/components/fish/FishUi';
-import { ACCENT, inputCls } from '@/components/fish/fishUiShared';
+import { ProdStatusBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { ACCENT, inputCls, ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-5.1 — one card per production order (one delivery schedule):
 // customer, site, date, group, pieces and spec, no price. Open work first, by
@@ -39,8 +39,8 @@ export function FishProductionV2Page() {
   return (
     <div className="space-y-5">
       <div>
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{P.title}</h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{P.subtitle}</p>
+        <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{P.title}</h1>
+        <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{P.subtitle}</p>
       </div>
 
       <div className="flex flex-wrap gap-2.5">
@@ -58,9 +58,8 @@ export function FishProductionV2Page() {
       {isLoading ? (
         <TableSkeleton />
       ) : list.length === 0 ? (
-        <div className="flex flex-col items-center justify-center py-16 gap-2 rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
-          <Factory size={30} style={{ color: 'var(--text-muted)' }} />
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{P.empty}</p>
+        <div className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
+          <EmptyState icon={Factory} title={P.empty} />
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -101,7 +100,7 @@ export function FishProductionV2Page() {
                   </div>
                   <div className="flex justify-between mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>{P.progress(o.weighed_pcs, o.issued_pcs, o.pcs)}</span>
-                    <span className="inline-flex items-center gap-0.5" style={{ color: ACCENT }}>{P.open}<ChevronRight size={13} /></span>
+                    <span className="inline-flex items-center gap-0.5" style={{ color: ACCENT_INK }}>{P.open}<ChevronRight size={13} /></span>
                   </div>
                 </div>
               </Link>

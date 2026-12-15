@@ -12,8 +12,8 @@ import { fmtKg, fmtBaht, fmtDate, fmtDateTime, daysSince } from '@/lib/fishForma
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import {
-  Modal, Field, PrimaryButton, SecondaryButton, PriceStatusBadge, Pager, TableSkeleton } from '@/components/fish/FishUi';
-import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
+  Modal, Field, PrimaryButton, SecondaryButton, PriceStatusBadge, Pager, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { inputCls, inputStyle, ACCENT } from '@/components/fish/fishUiShared';
 import { PriceHistory } from '@/components/fish/PriceHistory';
 
 // FR-2.1–2.6. purchase requests; ho_sales / executive / admin decide;
@@ -109,10 +109,10 @@ export function FishPricingPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>{P.title}</h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>{P.subtitle}</p>
+      <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-3">
+        <div className="min-w-0">
+          <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{P.title}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{P.subtitle}</p>
         </div>
         <Link
           to="/fish/pricing/rules"
@@ -131,7 +131,7 @@ export function FishPricingPage() {
               key={t.id}
               onClick={() => { setTab(t.id); setPage(1); }}
               className={cn('px-3 py-1.5 rounded-md text-sm transition-colors', tab === t.id ? 'text-white font-medium' : 'hover:bg-[var(--bg-alt)]')}
-              style={tab === t.id ? { backgroundColor: '#0891b2' } : { color: 'var(--text)' }}
+              style={tab === t.id ? { backgroundColor: ACCENT } : { color: 'var(--text)' }}
             >
               {t.label}
               {t.count !== undefined && t.count > 0 && (
@@ -347,7 +347,7 @@ function CostDialog({ lotId, lotNo, price, onClose }: {
             </span>
             {margin !== null && (
               <p className="text-xs mt-1" style={{ color: 'var(--text-muted)' }}>
-                {P.marginAt(fmtBaht(price))}: <span className="font-semibold tabular-nums" style={{ color: margin >= 0 ? '#059669' : '#dc2626' }}>{fmtBaht(margin)}</span>
+                {P.marginAt(fmtBaht(price))}: <span className="font-semibold tabular-nums" style={{ color: margin >= 0 ? 'var(--fish-success-ink)' : 'var(--fish-danger-ink)' }}>{fmtBaht(margin)}</span>
                 {marginPct !== null && ` · ${P.marginPct(marginPct.toFixed(1))}`}
               </p>
             )}
@@ -370,10 +370,7 @@ function CostCell({ label, value }: { label: string; value: React.ReactNode }) {
 
 function Empty({ text }: { text: string }) {
   return (
-    <div className="flex flex-col items-center justify-center py-16 gap-2">
-      <Tag size={30} style={{ color: 'var(--text-muted)' }} />
-      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{text}</p>
-    </div>
+    <EmptyState icon={Tag} title={text} />
   );
 }
 
