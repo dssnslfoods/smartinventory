@@ -38,6 +38,7 @@ const TransactionTypesPage = lazy(() => import('@/pages/superadmin/TransactionTy
 const SuperAdminModulesPage = lazy(() => import('@/pages/superadmin/ModulesPage'));
 
 // ─── Module platform ────────────────────────────────────────────────────────
+const FishLandingPage     = lazy(() => import('@/pages/FishLandingPage').then(m => ({ default: m.FishLandingPage })));
 const ModuleSelectPage    = lazy(() => import('@/pages/ModuleSelectPage').then(m => ({ default: m.ModuleSelectPage })));
 const ModuleAccessPage    = lazy(() => import('@/pages/admin/ModuleAccessPage').then(m => ({ default: m.ModuleAccessPage })));
 
@@ -231,6 +232,8 @@ function App() {
       <BrowserRouter>
         <Routes>
           <Route path="/login" element={<LoginPage />} />
+          {/* Public SmartFishFlow landing page for prospects; no sign-in */}
+          <Route path="/smartfishflow" element={<Suspense fallback={null}><FishLandingPage /></Suspense>} />
 
           {/* Super Admin routes (separate layout) */}
           <Route
