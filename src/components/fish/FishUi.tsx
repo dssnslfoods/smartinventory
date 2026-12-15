@@ -1,4 +1,4 @@
-import { useId, useRef } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { X, Loader2, CalendarDays, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight, PackageX } from 'lucide-react';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
@@ -114,7 +114,7 @@ export function PrimaryButton({
       type={type}
       onClick={onClick}
       disabled={disabled || busy}
-      className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50"
+      className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition duration-150 ease-out hover:opacity-90 motion-safe:active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100"
       style={{ backgroundColor: tone === 'danger' ? '#dc2626' : ACCENT }}
     >
       {busy && <Loader2 size={14} className="animate-spin" />}
@@ -137,13 +137,17 @@ export function SecondaryButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm border transition-colors hover:bg-[var(--bg-alt)] disabled:opacity-50"
+      className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm border transition duration-150 ease-out hover:bg-[var(--bg-alt)] motion-safe:active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100"
       style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
     >
       {children}
     </button>
   );
 }
+
+// Open modals, newest last: Esc closes only the top one.
+const modalStack: symbol[] = [];
+const MODAL_EXIT_MS = 150;
 
 export function Modal({
   title,
@@ -158,15 +162,59 @@ export function Modal({
   footer?: React.ReactNode;
   width?: string;
 }) {
+  // Spring on open, ease-in on close (UI-MOTION #4). Close from the X or Esc
+  // plays the exit first; a parent that unmounts the modal itself skips it.
+  const [closing, setClosing] = useState(false);
+  const onCloseRef = useRef(onClose);
+  useEffect(() => { onCloseRef.current = onClose; }, [onClose]);
+  const closingRef = useRef(false);
+  const requestClose = useCallback(() => {
+    if (closingRef.current) return;
+    closingRef.current = true;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      onCloseRef.current();
+      return;
+    }
+    setClosing(true);
+    window.setTimeout(() => onCloseRef.current(), MODAL_EXIT_MS);
+  }, []);
+
+  useEffect(() => {
+    const id = Symbol('modal');
+    modalStack.push(id);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || modalStack[modalStack.length - 1] !== id) return;
+      e.preventDefault();
+      requestClose();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      const i = modalStack.indexOf(id);
+      if (i >= 0) modalStack.splice(i, 1);
+    };
+  }, [requestClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" role="dialog" aria-modal>
+    <div
+      className={cn(
+        'fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40',
+        closing ? 'motion-safe:animate-modal-backdrop-out' : 'motion-safe:animate-modal-backdrop-in',
+      )}
+      role="dialog"
+      aria-modal
+    >
       <div
-        className={cn('w-full rounded-xl border shadow-xl max-h-[90vh] flex flex-col', width)}
+        className={cn(
+          'w-full rounded-xl border shadow-xl max-h-[90vh] flex flex-col',
+          closing ? 'motion-safe:animate-modal-out' : 'motion-safe:animate-modal-in',
+          width,
+        )}
         style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
       >
         <div className="flex items-center justify-between px-5 py-3.5 border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
           <h2 className="font-semibold" style={{ color: 'var(--text)' }}>{title}</h2>
-          <button onClick={onClose} className="p-1 rounded-md hover:bg-[var(--bg-alt)]" style={{ color: 'var(--text-muted)' }} aria-label={th.common.close}>
+          <button onClick={requestClose} className="p-1 rounded-md transition-colors duration-150 ease-out hover:bg-[var(--bg-alt)]" style={{ color: 'var(--text-muted)' }} aria-label={th.common.close}>
             <X size={17} />
           </button>
         </div>
@@ -177,6 +225,39 @@ export function Modal({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+const SKELETON_DELAY_MS = 300;
+const SKELETON_WIDTHS = ['w-1/4', 'w-1/3', 'w-1/5', 'w-1/6'];
+
+/**
+ * Placeholder rows shaped like a table while a list loads (UI-MOTION #6).
+ * Shows nothing for the first 300 ms, so a fast load never flashes it.
+ */
+export function TableSkeleton({ rows = 6, cols = 4 }: { rows?: number; cols?: number }) {
+  const [show, setShow] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setShow(true), SKELETON_DELAY_MS);
+    return () => window.clearTimeout(t);
+  }, []);
+  return (
+    <div aria-busy="true" aria-label={th.common.loading} className="divide-y" style={{ borderColor: 'var(--border)' }}>
+      {Array.from({ length: rows }, (_, r) => (
+        <div key={r} className="flex items-center gap-6 px-4 h-12">
+          {Array.from({ length: cols }, (_, c) => (
+            <div
+              key={c}
+              className={cn(
+                'h-3 rounded bg-[var(--border)] motion-safe:animate-pulse',
+                SKELETON_WIDTHS[(r + c) % SKELETON_WIDTHS.length],
+                show ? '' : 'invisible',
+              )}
+            />
+          ))}
+        </div>
+      ))}
     </div>
   );
 }

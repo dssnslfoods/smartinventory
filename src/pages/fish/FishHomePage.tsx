@@ -9,6 +9,7 @@ import { th } from '@/i18n/th';
 // The module home page is the user's starting point in the workflow: what is
 // waiting for them (FishNextSteps), where that sits in the chain
 // (FishWorkflowRail) and what the system told them (FishNotificationSection).
+// Laid out as a bento: the user's own queue is the large tile.
 
 export function FishHomePage() {
   const fishRole = useFishRole();
@@ -32,13 +33,18 @@ export function FishHomePage() {
         </p>
       </div>
 
-      {/* ── What this user has to do next ── */}
-      <FishNextSteps />
-
-      {/* ── The workflow, and what the system is telling them ── */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-6 items-start">
-        <FishWorkflowRail />
-        <FishNotificationSection />
+      {/* ── Bento: the user's own work is the big tile; the workflow and the
+             system's messages sit beside it (UI-LAYOUTS #7) ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+        <div className="lg:row-span-2 min-w-0">
+          <FishNextSteps />
+        </div>
+        <div className="min-w-0">
+          <FishNotificationSection />
+        </div>
+        <div className="min-w-0">
+          <FishWorkflowRail />
+        </div>
       </div>
 
       {/* ── Master data (admin / sales) ── */}
@@ -62,7 +68,7 @@ export function FishHomePage() {
                 <Link
                   key={l.to}
                   to={l.to}
-                  className="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition-colors hover:bg-[var(--bg-alt)]"
+                  className="flex items-center gap-2 px-3 py-2 rounded-lg border text-sm transition duration-150 ease-out hover:bg-[var(--bg-alt)] motion-safe:active:scale-[0.98]"
                   style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
                 >
                   <Icon size={15} style={{ color: 'var(--text-muted)' }} />

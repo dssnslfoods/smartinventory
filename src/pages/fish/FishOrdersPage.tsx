@@ -1,13 +1,13 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Plus, Search, Loader2, ClipboardList } from 'lucide-react';
+import { Plus, Search, ClipboardList } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { useSalesOrders, type SoStatus } from '@/hooks/useFishOrders';
 import { useUserDirectory } from '@/hooks/useFishAllocations';
 import { fmtBaht, fmtDate, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { SoStatusBadge, Pager } from '@/components/fish/FishUi';
+import { SoStatusBadge, Pager, TableSkeleton } from '@/components/fish/FishUi';
 import { ACCENT, inputCls, openDatePicker } from '@/components/fish/fishUiShared';
 
 // FR-4.5 — SO list: search, filter by status / customer / delivery date.
@@ -85,7 +85,7 @@ export function FishOrdersPage() {
 
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+          <TableSkeleton />
         ) : rows.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <ClipboardList size={30} style={{ color: 'var(--text-muted)' }} />

@@ -4,6 +4,7 @@ import { useFishSpecies, useSaveSpecies, type FishSpecies } from '@/hooks/useFis
 import { errorMessage } from '@/lib/errors';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
+import { TableSkeleton } from '@/components/fish/FishUi';
 
 type Draft = { id?: string; code: string; name_th: string; is_active: boolean };
 
@@ -77,9 +78,7 @@ export function MasterSpeciesPage() {
       {/* ── Table ── */}
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
-          </div>
+          <TableSkeleton />
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <Fish size={30} style={{ color: 'var(--text-muted)' }} />

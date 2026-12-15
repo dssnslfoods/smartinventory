@@ -1,10 +1,10 @@
-import { Loader2 } from 'lucide-react';
 import { errorMessage } from '@/lib/errors';
 import { fmtDate } from '@/lib/fishFormat';
 import type { DateRange, RangePreset } from '@/lib/fishReport';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { inputCls, openDatePicker } from './fishUiShared';
+import { TableSkeleton } from './FishUi';
 import { fieldStyle, ink, muted } from './dashboardStyles';
 
 // Building blocks shared by the v1 and v2 executive dashboards.
@@ -45,17 +45,23 @@ export function Section({ title, hint, right, loading, error, children }: {
         {right}
       </div>
       {error ? <p className="text-sm text-red-500">{errorMessage(error)}</p>
-        : loading ? <div className="flex justify-center py-8"><Loader2 size={20} className="animate-spin" style={muted} /></div>
+        : loading ? <TableSkeleton rows={3} />
         : children}
     </section>
   );
 }
 
-export function Tile({ label, value, sub }: { label: string; value: string; sub?: string }) {
+/** `className` places the tile in a bento grid; `big` is the lead figure. */
+export function Tile({ label, value, sub, big, className }: {
+  label: string; value: string; sub?: string; big?: boolean; className?: string;
+}) {
   return (
-    <div className="rounded-lg px-4 py-3" style={{ backgroundColor: 'var(--bg-alt)' }}>
-      <span className="block text-xs" style={muted}>{label}</span>
-      <span className="block text-xl font-bold" style={ink}>{value}</span>
+    <div
+      className={cn('rounded-lg px-4 py-3', big && 'flex flex-col justify-center px-5 py-5', className)}
+      style={{ backgroundColor: 'var(--bg-alt)' }}
+    >
+      <span className={cn('block', big ? 'text-sm' : 'text-xs')} style={muted}>{label}</span>
+      <span className={cn('block font-bold tabular-nums whitespace-nowrap', big ? 'text-3xl mt-1' : 'text-xl')} style={ink}>{value}</span>
       {sub && <span className="block text-xs" style={muted}>{sub}</span>}
     </div>
   );

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Loader2, Tag, ListChecks, Search, Send, Check, X as XIcon, Gavel, History, Receipt } from 'lucide-react';
+import { Tag, ListChecks, Search, Send, Check, X as XIcon, Gavel, History, Receipt } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { usePoolBalance, useAuctionLot } from '@/hooks/useFishLots';
 import {
@@ -12,8 +12,7 @@ import { fmtKg, fmtBaht, fmtDate, fmtDateTime, daysSince } from '@/lib/fishForma
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import {
-  Modal, Field, PrimaryButton, SecondaryButton, PriceStatusBadge, Pager,
-} from '@/components/fish/FishUi';
+  Modal, Field, PrimaryButton, SecondaryButton, PriceStatusBadge, Pager, TableSkeleton } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 import { PriceHistory } from '@/components/fish/PriceHistory';
 
@@ -151,7 +150,7 @@ export function FishPricingPage() {
 
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+          <TableSkeleton />
         ) : tab === 'noprice' ? (
           noPrice.length === 0 ? <Empty text={P.emptyNoPrice} /> : (
             <div className="overflow-x-auto">

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Loader2, Tag, Search, Send, Check, X as XIcon, Gavel, History, Clock, CheckCircle2, Users, TrendingUp, TrendingDown,
+  Tag, Search, Send, Check, X as XIcon, Gavel, History, Clock, CheckCircle2, Users, TrendingUp, TrendingDown,
 } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { usePoolGroupBalance, type PoolGroupBalance } from '@/hooks/useFishLotsV2';
@@ -17,7 +17,7 @@ import { errorMessage } from '@/lib/errors';
 import { fmtKg, fmtBaht, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Modal, Field, PrimaryButton, SecondaryButton, PriceStatusBadge, BookingStatusBadge, Pager } from '@/components/fish/FishUi';
+import { Modal, Field, PrimaryButton, SecondaryButton, PriceStatusBadge, BookingStatusBadge, Pager, TableSkeleton } from '@/components/fish/FishUi';
 import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-2.1–2.5 — prices per weight-class group, in rounds. purchase
@@ -316,7 +316,7 @@ export function FishPricingV2Page() {
       </div>
 
       {isLoading || poolLoading ? (
-        <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+        <TableSkeleton />
       ) : view !== 'history' ? (
         shown.length === 0 ? (
           <div className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>

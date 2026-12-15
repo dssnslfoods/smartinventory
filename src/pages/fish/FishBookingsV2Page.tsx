@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Loader2, CalendarCheck, ChevronRight } from 'lucide-react';
+import { Plus, Search, CalendarCheck, ChevronRight } from 'lucide-react';
 import { useBookings, useBookingLines, type Booking, type BookingStatus } from '@/hooks/useFishBookingsV2';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { fmtBaht, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Pager, BookingStatusBadge } from '@/components/fish/FishUi';
+import { Pager, BookingStatusBadge, TableSkeleton } from '@/components/fish/FishUi';
 import { LiveBookingBoard } from '@/components/fish/LiveBookingBoard';
 import { ACCENT, inputCls } from '@/components/fish/fishUiShared';
 
@@ -106,7 +106,7 @@ export function FishBookingsV2Page() {
 
         <div className="rounded-2xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
           {isLoading ? (
-            <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+            <TableSkeleton />
           ) : list.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-14 gap-2">
               <CalendarCheck size={30} style={{ color: 'var(--text-muted)' }} />

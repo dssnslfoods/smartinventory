@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Plus, Search, Loader2, ClipboardList, Handshake, Ban, ShoppingCart } from 'lucide-react';
+import { Plus, Search, ClipboardList, Handshake, Ban, ShoppingCart } from 'lucide-react';
 import { useAuthStore } from '@/stores/authStore';
 import { useFishRole } from '@/hooks/useFishQuery';
 import {
@@ -14,7 +14,7 @@ import { toGrams, fromGrams } from '@/lib/lotPlan';
 import { BookLotsDialog, type BookMode } from '@/components/fish/BookLotsDialog';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Modal, Field, PrimaryButton, SecondaryButton, DemandStatusBadge, Pager } from '@/components/fish/FishUi';
+import { Modal, Field, PrimaryButton, SecondaryButton, DemandStatusBadge, Pager, TableSkeleton } from '@/components/fish/FishUi';
 import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // FR-3.1 — sales records demand; FR-3.6 — what is still not allocated.
@@ -99,7 +99,7 @@ export function FishDemandsPage() {
 
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+          <TableSkeleton />
         ) : rows.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <ClipboardList size={30} style={{ color: 'var(--text-muted)' }} />

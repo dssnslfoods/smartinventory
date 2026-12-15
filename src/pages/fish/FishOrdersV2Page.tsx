@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Loader2, ShoppingCart } from 'lucide-react';
+import { Plus, Search, ShoppingCart } from 'lucide-react';
 import { useOrdersV2, useSoLines, type SalesOrderV2 } from '@/hooks/useFishOrdersV2';
 import type { SoStatus } from '@/hooks/useFishOrders';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { fmtBaht, fmtDate } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { SortHeader, Pager, SoStatusBadge } from '@/components/fish/FishUi';
+import { SortHeader, Pager, SoStatusBadge, TableSkeleton } from '@/components/fish/FishUi';
 import { ACCENT, inputCls, compareBy, type SortDir } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-4.1 — the v2 sales orders the caller may read: sales its own,
@@ -106,7 +106,7 @@ export function FishOrdersV2Page() {
 
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+          <TableSkeleton />
         ) : list.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <ShoppingCart size={30} style={{ color: 'var(--text-muted)' }} />

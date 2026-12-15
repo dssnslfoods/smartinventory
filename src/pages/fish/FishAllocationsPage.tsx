@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Search, Loader2, Handshake, Check, X as XIcon, Ban, TimerReset, Undo2, Pencil } from 'lucide-react';
+import { Plus, Search, Handshake, Check, X as XIcon, Ban, TimerReset, Undo2, Pencil } from 'lucide-react';
 import { useFishRole, useFishCustomers } from '@/hooks/useFishQuery';
 import {
   useAllocations, useAllocationFree, useIsAllocator, useConfirmAllocation, useRejectAllocation,
@@ -11,7 +11,7 @@ import { errorMessage } from '@/lib/errors';
 import { fmtKg, fmtBaht, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Modal, Field, PrimaryButton, SecondaryButton, AllocStatusBadge, Pager } from '@/components/fish/FishUi';
+import { Modal, Field, PrimaryButton, SecondaryButton, AllocStatusBadge, Pager, TableSkeleton } from '@/components/fish/FishUi';
 import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // FR-3.2–3.5. Sales sees its own allocations with big confirm / reject
@@ -158,7 +158,7 @@ export function FishAllocationsPage() {
 
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading || freeLoading ? (
-          <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+          <TableSkeleton />
         ) : list.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <Handshake size={30} style={{ color: 'var(--text-muted)' }} />

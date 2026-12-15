@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, Plus, Pencil, Trash2, Loader2, ListChecks } from 'lucide-react';
+import { ArrowLeft, Plus, Pencil, Trash2, ListChecks } from 'lucide-react';
 import { useFishRole, useFishSpecies } from '@/hooks/useFishQuery';
 import {
   usePriceRules, useSavePriceRule, useDeletePriceRule,
@@ -10,7 +10,7 @@ import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtDate, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { DateField, Modal, Field, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { DateField, Modal, Field, PrimaryButton, SecondaryButton, TableSkeleton } from '@/components/fish/FishUi';
 import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // FR-2.2 — rule CRUD for ho_sales / executive / admin; purchase reads only
@@ -104,7 +104,7 @@ export function FishPriceRulesPage() {
 
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+          <TableSkeleton />
         ) : rules.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <ListChecks size={30} style={{ color: 'var(--text-muted)' }} />

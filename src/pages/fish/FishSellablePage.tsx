@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { Search, Loader2, Store, Radio } from 'lucide-react';
+import { Search, Store, Radio } from 'lucide-react';
 import { useSellableLots, type SellableLot } from '@/hooks/useFishPricing';
 import { fmtKg, fmtBaht, fmtDate, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { SortHeader, Pager } from '@/components/fish/FishUi';
+import { SortHeader, Pager, TableSkeleton } from '@/components/fish/FishUi';
 import { inputCls, compareBy, type SortDir } from '@/components/fish/fishUiShared';
 
 // FR-2.4 — what sales may offer: lots with an approved price and stock left.
@@ -74,7 +74,7 @@ export function FishSellablePage() {
 
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>
+          <TableSkeleton />
         ) : list.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <Store size={30} style={{ color: 'var(--text-muted)' }} />

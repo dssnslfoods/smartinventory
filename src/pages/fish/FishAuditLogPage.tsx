@@ -1,8 +1,9 @@
 import { Fragment, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Loader2, Shield, Search } from 'lucide-react';
+import { ChevronDown, ChevronRight, Shield, Search } from 'lucide-react';
 import { useFishAuditLog, type FishAuditRow } from '@/hooks/useFishQuery';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
+import { TableSkeleton } from '@/components/fish/FishUi';
 
 const ACTION_STYLE: Record<string, string> = {
   INSERT: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300',
@@ -106,9 +107,7 @@ export function FishAuditLogPage() {
       {/* ── Table ── */}
       <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         {isLoading ? (
-          <div className="flex items-center justify-center py-16">
-            <Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
-          </div>
+          <TableSkeleton />
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 gap-2">
             <Shield size={30} style={{ color: 'var(--text-muted)' }} />

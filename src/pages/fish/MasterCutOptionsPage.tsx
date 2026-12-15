@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { Plus, Pencil, Loader2 } from 'lucide-react';
+import { Plus, Pencil } from 'lucide-react';
 import { useCutOptions, useSaveCutOption, CUT_TIERS, MULTI_TIERS, type CutOption, type CutTier } from '@/hooks/useFishMasterV2';
 import { errorMessage } from '@/lib/errors';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
-import { Field, Modal, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { Field, Modal, PrimaryButton, SecondaryButton, TableSkeleton } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // v56 (flow v2, FR2-0.6) — the cut spec a sales order names: Tier 1 cut,
@@ -76,9 +76,7 @@ export function MasterCutOptionsPage() {
       </div>
 
       {isLoading ? (
-        <div className="flex items-center justify-center py-16">
-          <Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
-        </div>
+        <TableSkeleton />
       ) : (
         <div className="space-y-4">
           {CUT_TIERS.map(tier => {
