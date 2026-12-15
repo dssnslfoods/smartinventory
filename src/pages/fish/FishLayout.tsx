@@ -189,10 +189,10 @@ export function FishLayout({ children }: { children: React.ReactNode }) {
             : '-translate-x-full invisible transition-[transform,visibility] duration-200 ease-in',
         )}
         onClick={e => { if ((e.target as HTMLElement).closest('a')) setMenuOpen(false); }}
-        style={{ backgroundColor: '#0e3a4a' }}
+        style={{ backgroundColor: 'var(--fish-sidebar-bg)' }}
       >
         <div className="h-16 flex items-center gap-2.5 px-4 shrink-0 border-b border-white/10">
-          <span className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: '#0891b2' }}>
+          <span className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0" style={{ backgroundColor: 'var(--fish-accent)' }}>
             <Fish size={18} className="text-white" />
           </span>
           <div className="min-w-0">

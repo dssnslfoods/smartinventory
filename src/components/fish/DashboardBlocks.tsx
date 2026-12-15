@@ -3,8 +3,8 @@ import { fmtDate } from '@/lib/fishFormat';
 import type { DateRange, RangePreset } from '@/lib/fishReport';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { inputCls, openDatePicker } from './fishUiShared';
-import { TableSkeleton } from './FishUi';
+import { focusRing, inputCls, openDatePicker } from './fishUiShared';
+import { EmptyState, TableSkeleton } from './FishUi';
 import { fieldStyle, ink, muted } from './dashboardStyles';
 
 // Building blocks shared by the v1 and v2 executive dashboards.
@@ -20,8 +20,8 @@ export function RangePicker({ preset, range, onPreset, onRange }: {
       <div className="flex rounded-lg border p-0.5" style={fieldStyle}>
         {PRESETS.map(p => (
           <button key={p} onClick={() => onPreset(p)} aria-pressed={preset === p}
-            className={cn('px-3 py-1.5 rounded-md text-sm', preset === p ? 'text-white font-medium' : 'hover:bg-[var(--bg-alt)]')}
-            style={preset === p ? { backgroundColor: '#0891b2' } : ink}>{B.presets[p]}</button>
+            className={cn('px-3 py-1.5 rounded-md text-sm transition-colors duration-150 ease-out', preset === p ? 'bg-fish-accent text-white font-medium' : 'hover:bg-[var(--bg-alt)]', focusRing)}
+            style={preset === p ? undefined : ink}>{B.presets[p]}</button>
         ))}
       </div>
       {preset === 'custom' ? (
@@ -57,8 +57,7 @@ export function Tile({ label, value, sub, big, className }: {
 }) {
   return (
     <div
-      className={cn('rounded-lg px-4 py-3', big && 'flex flex-col justify-center px-5 py-5', className)}
-      style={{ backgroundColor: 'var(--bg-alt)' }}
+      className={cn('rounded-lg px-4 py-3 bg-fish-sunken', big && 'flex flex-col justify-center px-5 py-5', className)}
     >
       <span className={cn('block', big ? 'text-sm' : 'text-xs')} style={muted}>{label}</span>
       <span className={cn('block font-bold tabular-nums whitespace-nowrap', big ? 'text-3xl mt-1' : 'text-xl')} style={ink}>{value}</span>
@@ -73,4 +72,4 @@ export const TH = ({ children, right }: { children: React.ReactNode; right?: boo
 export const TD = ({ children, right }: { children: React.ReactNode; right?: boolean }) => (
   <td className={cn('px-3 py-2', right && 'text-right tabular-nums whitespace-nowrap')} style={ink}>{children}</td>
 );
-export const Empty = ({ text }: { text: string }) => <p className="text-sm py-4" style={muted}>{text}</p>;
+export const Empty = ({ text }: { text: string }) => <EmptyState compact title={text} />;

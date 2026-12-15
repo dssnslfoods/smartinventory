@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { X, Loader2, CalendarDays, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight, PackageX } from 'lucide-react';
+import { X, Loader2, CalendarDays, ChevronUp, ChevronDown, ChevronsUpDown, ChevronLeft, ChevronRight, PackageX, Inbox, SearchX } from 'lucide-react';
 import { cn } from '@/utils/format';
 import { th } from '@/i18n/th';
 import type { LotStatus } from '@/hooks/useFishLots';
@@ -9,7 +9,7 @@ import type { SoStatus } from '@/hooks/useFishOrders';
 import type { ProdStatus } from '@/hooks/useFishProduction';
 import type { DeliveryStatus } from '@/hooks/useFishDeliveries';
 import type { BookingStatus } from '@/hooks/useFishBookingsV2';
-import { ACCENT, inputCls, inputStyle, openDatePicker, type SortDir } from './fishUiShared';
+import { focusRing, inputCls, inputStyle, openDatePicker, type SortDir } from './fishUiShared';
 
 // ── Shared building blocks for Fish MRP pages ────────────────────────────────
 // Same look as the P1 master pages (CSS variables, cyan accent), pulled out so
@@ -65,7 +65,7 @@ export function DateField({
           onClick={open}
           aria-label={th.fish.openCalendar}
           title={th.fish.openCalendar}
-          className="absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg hover:bg-[var(--bg-alt)]"
+          className={cn('absolute inset-y-0 right-0 flex w-10 items-center justify-center rounded-r-lg hover:bg-[var(--bg-alt)]', focusRing)}
           style={{ color: 'var(--text-muted)' }}
         >
           <CalendarDays size={16} />
@@ -114,8 +114,11 @@ export function PrimaryButton({
       type={type}
       onClick={onClick}
       disabled={disabled || busy}
-      className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition duration-150 ease-out hover:opacity-90 motion-safe:active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100"
-      style={{ backgroundColor: tone === 'danger' ? '#dc2626' : ACCENT }}
+      className={cn(
+        'flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm font-medium text-white transition duration-150 ease-out hover:brightness-110 motion-safe:active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100',
+        tone === 'danger' ? 'bg-fish-danger' : 'bg-fish-accent',
+        focusRing,
+      )}
     >
       {busy && <Loader2 size={14} className="animate-spin" />}
       {children}
@@ -137,7 +140,10 @@ export function SecondaryButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className="flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm border transition duration-150 ease-out hover:bg-[var(--bg-alt)] motion-safe:active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100"
+      className={cn(
+        'flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-sm border transition duration-150 ease-out hover:bg-[var(--bg-alt)] motion-safe:active:scale-[0.98] disabled:opacity-50 disabled:active:scale-100',
+        focusRing,
+      )}
       style={{ borderColor: 'var(--border)', color: 'var(--text)' }}
     >
       {children}
@@ -214,7 +220,7 @@ export function Modal({
       >
         <div className="flex items-center justify-between px-5 py-3.5 border-b shrink-0" style={{ borderColor: 'var(--border)' }}>
           <h2 className="font-semibold" style={{ color: 'var(--text)' }}>{title}</h2>
-          <button onClick={requestClose} className="p-1 rounded-md transition-colors duration-150 ease-out hover:bg-[var(--bg-alt)]" style={{ color: 'var(--text-muted)' }} aria-label={th.common.close}>
+          <button onClick={requestClose} className={cn('p-1 rounded-md transition-colors duration-150 ease-out hover:bg-[var(--bg-alt)]', focusRing)} style={{ color: 'var(--text-muted)' }} aria-label={th.common.close}>
             <X size={17} />
           </button>
         </div>
@@ -258,6 +264,84 @@ export function TableSkeleton({ rows = 6, cols = 4 }: { rows?: number; cols?: nu
           ))}
         </div>
       ))}
+    </div>
+  );
+}
+
+/**
+ * Page title row shared by every Fish page: title, one line on what the page
+ * is for, and the page's actions (at most one primary button) on the right.
+ */
+export function PageHeader({
+  title,
+  description,
+  actions,
+}: {
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  actions?: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-wrap items-start justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>{title}</h1>
+        {description && (
+          <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>{description}</p>
+        )}
+      </div>
+      {actions && <div className="flex flex-wrap items-center gap-2 shrink-0">{actions}</div>}
+    </div>
+  );
+}
+
+/**
+ * Designed empty state (UI-STYLE #8). `empty`: nothing exists yet, so say
+ * what to do first. `noMatch`: rows exist but the search or filters hide
+ * them, so offer to clear them.
+ */
+export function EmptyState({
+  icon: Icon = Inbox,
+  title,
+  hint,
+  action,
+  variant = 'empty',
+  onClearFilters,
+  compact,
+}: {
+  icon?: React.ComponentType<{ size?: number; className?: string; 'aria-hidden'?: boolean }>;
+  title?: React.ReactNode;
+  hint?: React.ReactNode;
+  action?: React.ReactNode;
+  variant?: 'empty' | 'noMatch';
+  onClearFilters?: () => void;
+  compact?: boolean;
+}) {
+  const noMatch = variant === 'noMatch';
+  const ShownIcon = noMatch ? SearchX : Icon;
+  return (
+    <div className={cn('flex flex-col items-center text-center gap-2 px-6', compact ? 'py-8' : 'py-14')}>
+      <span
+        className="flex h-12 w-12 items-center justify-center rounded-full bg-fish-soft text-fish-ink"
+        aria-hidden="true"
+      >
+        <ShownIcon size={22} aria-hidden />
+      </span>
+      <p className="mt-1 font-semibold" style={{ color: 'var(--text)' }}>
+        {title ?? (noMatch ? th.fish.ui.noMatchTitle : th.common.noData)}
+      </p>
+      {(hint ?? (noMatch ? th.fish.ui.noMatchHint : null)) && (
+        <p className="max-w-sm text-sm leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+          {hint ?? th.fish.ui.noMatchHint}
+        </p>
+      )}
+      {(action || (noMatch && onClearFilters)) && (
+        <div className="mt-2 flex flex-wrap justify-center gap-2">
+          {noMatch && onClearFilters && (
+            <SecondaryButton onClick={onClearFilters}>{th.fish.ui.clearFilters}</SecondaryButton>
+          )}
+          {action}
+        </div>
+      )}
     </div>
   );
 }
@@ -421,13 +505,14 @@ export function SortHeader<K extends string>({
   const Icon = !active ? ChevronsUpDown : sort.dir === 'asc' ? ChevronUp : ChevronDown;
   return (
     <th
+      aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
       className={cn('px-3 py-2.5 text-xs font-semibold whitespace-nowrap', align === 'right' ? 'text-right' : 'text-left')}
       style={{ color: 'var(--text-muted)' }}
     >
       <button
         type="button"
         onClick={() => onSort(col)}
-        className={cn('inline-flex items-center gap-1 hover:opacity-80', align === 'right' && 'flex-row-reverse')}
+        className={cn('inline-flex items-center gap-1 rounded hover:opacity-80', align === 'right' && 'flex-row-reverse', focusRing)}
       >
         {label}
         <Icon size={12} className={active ? '' : 'opacity-40'} />
@@ -454,8 +539,8 @@ export function Pager({
         <button
           onClick={() => onPage(page - 1)}
           disabled={page <= 1}
-          className="p-1 rounded-md hover:bg-[var(--bg-alt)] disabled:opacity-30"
-          aria-label="previous"
+          className={cn('p-1 rounded-md hover:bg-[var(--bg-alt)] disabled:opacity-30', focusRing)}
+          aria-label={th.fish.ui.prevPage}
         >
           <ChevronLeft size={15} />
         </button>
@@ -463,8 +548,8 @@ export function Pager({
         <button
           onClick={() => onPage(page + 1)}
           disabled={page >= pages}
-          className="p-1 rounded-md hover:bg-[var(--bg-alt)] disabled:opacity-30"
-          aria-label="next"
+          className={cn('p-1 rounded-md hover:bg-[var(--bg-alt)] disabled:opacity-30', focusRing)}
+          aria-label={th.fish.ui.nextPage}
         >
           <ChevronRight size={15} />
         </button>
