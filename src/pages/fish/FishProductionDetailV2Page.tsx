@@ -12,7 +12,7 @@ import { fmtDate, fmtKg } from '@/lib/fishFormat';
 import { parseKg } from '@/lib/lotPlan';
 import { canComplete, canIssue, canRecordOutput, canWeigh, parseByproduct } from '@/lib/fishProductionV2';
 import { th } from '@/i18n/th';
-import { Field, Modal, PrimaryButton, ProdStatusBadge, SecondaryButton } from '@/components/fish/FishUi';
+import { Field, Modal, PrimaryButton, ProdStatusBadge, SecondaryButton, FormError } from '@/components/fish/FishUi';
 import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-5.2–5.5 — one production order: weigh each piece (Enter for
@@ -41,7 +41,7 @@ export function FishProductionDetailV2Page() {
   if (!po) {
     return (
       <div>
-        <Link to="/fish/production" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}><ArrowLeft size={14} /> {P.back}</Link>
+        <Link to="/fish/production" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}><ArrowLeft size={14} /> {P.back}</Link>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{P.notFound}</p>
       </div>
     );
@@ -63,7 +63,7 @@ export function FishProductionDetailV2Page() {
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <div className="flex items-center gap-2.5">
-            <h1 className="text-xl font-bold font-mono" style={{ color: 'var(--text)' }}>{po.po_no}</h1>
+            <h1 className="text-xl font-bold font-mono leading-snug" style={{ color: 'var(--text)' }}>{po.po_no}</h1>
             <ProdStatusBadge status={po.status} />
           </div>
           <p className="text-sm mt-1" style={{ color: 'var(--text)' }}>
@@ -127,7 +127,7 @@ export function FishProductionDetailV2Page() {
                 <tr key={w.id}>
                   <td className="px-5 py-2 tabular-nums" style={{ color: 'var(--text)' }}>{w.seq}</td>
                   <td className="px-3 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtKg(w.weight_kg)}</td>
-                  <td className="px-3 py-2 text-xs" style={{ color: w.issued_at ? '#059669' : 'var(--text-muted)' }}>{w.issued_at ? P.issued : P.notIssued}</td>
+                  <td className="px-3 py-2 text-xs" style={{ color: w.issued_at ? 'var(--fish-success-ink)' : 'var(--text-muted)' }}>{w.issued_at ? P.issued : P.notIssued}</td>
                   <td className="px-5 py-1.5 text-right">
                     {editable(w) && (
                       <button type="button" onClick={() => setEditing(w)} className="inline-flex items-center gap-1 text-xs hover:underline" style={{ color: 'var(--text-muted)' }} aria-label={`${P.edit} ${w.seq}`}>
@@ -209,7 +209,7 @@ function WeighForm({ poId }: { poId: string }) {
       <div className="mb-5">
         <PrimaryButton type="submit" busy={weigh.isPending}><Scale size={15} />{P.weigh}</PrimaryButton>
       </div>
-      {error && <p className="w-full text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError className="w-full">{error}</FormError>}
     </form>
   );
 }
@@ -253,7 +253,7 @@ function OutputSection({ po, canEdit }: { po: ProductionOrderRowV2; canEdit: boo
           <input value={note} onChange={e => setNote(e.target.value)} disabled={!canEdit} className={inputCls} style={inputStyle} />
         </Field>
       </div>
-      {msg && <p className={`text-xs ${msg.ok ? 'text-emerald-600' : 'text-red-500'}`} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
+      {msg && <p className={`text-xs ${msg.ok ? 'text-fish-success-ink' : 'text-fish-danger-ink'}`} role={msg.ok ? 'status' : 'alert'}>{msg.text}</p>}
       {canEdit && (
         <div className="flex justify-end">
           <PrimaryButton onClick={submit} busy={save.isPending}>{P.saveOutput}</PrimaryButton>
@@ -291,7 +291,7 @@ function EditWeightDialog({ weight, onClose }: { weight: PieceWeight; onClose: (
       <Field label={P.weightKg}>
         <input inputMode="decimal" value={kg} onChange={e => setKg(e.target.value)} className={`${inputCls} text-right`} style={inputStyle} autoFocus />
       </Field>
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -323,7 +323,7 @@ function ConfirmDialog({
       </>}
     >
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{body}</p>
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }

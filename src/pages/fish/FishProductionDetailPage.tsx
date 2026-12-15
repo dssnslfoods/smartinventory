@@ -11,8 +11,8 @@ import { fmtKg, fmtDate, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { SplitList } from '@/components/fish/ProcessingSplitEditor';
 import { cn } from '@/utils/format';
-import { Modal, Field, PrimaryButton, SecondaryButton, ProdStatusBadge } from '@/components/fish/FishUi';
-import { inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { Modal, Field, PrimaryButton, SecondaryButton, ProdStatusBadge, FormError } from '@/components/fish/FishUi';
+import { inputCls, inputStyle, ACCENT } from '@/components/fish/fishUiShared';
 
 // FR-5.2–5.4 on one production order, built for a tablet: one card per line
 // with large issue / output buttons, and close at the bottom. The RPCs
@@ -37,7 +37,7 @@ export function FishProductionDetailPage() {
   if (!po) {
     return (
       <div>
-        <Link to="/fish/production" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
+        <Link to="/fish/production" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
           <ArrowLeft size={14} /> {P.back}
         </Link>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{P.notFound}</p>
@@ -50,13 +50,13 @@ export function FishProductionDetailPage() {
   return (
     <div className="space-y-5 max-w-4xl">
       <div>
-        <Link to="/fish/production" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
+        <Link to="/fish/production" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
           <ArrowLeft size={14} /> {P.back}
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold font-mono" style={{ color: 'var(--text)' }}>{po.po_no}</h1>
+              <h1 className="text-xl font-bold font-mono leading-snug" style={{ color: 'var(--text)' }}>{po.po_no}</h1>
               <ProdStatusBadge status={po.po_status} />
             </div>
             <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -66,7 +66,7 @@ export function FishProductionDetailPage() {
             {po.completed_at && <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{th.fish.prodStatus.COMPLETED} {fmtDateTime(po.completed_at)}</p>}
           </div>
         </div>
-        {!canWrite && <p className="text-xs mt-2 text-amber-600 dark:text-amber-500">{P.readOnly}</p>}
+        {!canWrite && <p className="text-xs mt-2 text-fish-warning-ink">{P.readOnly}</p>}
         {po.so_note && <p className="text-sm mt-2" style={{ color: 'var(--text)' }}>{po.so_note}</p>}
       </div>
 
@@ -109,7 +109,7 @@ export function FishProductionDetailPage() {
                     onClick={() => setDialog({ kind: 'issue', line: l })}
                     disabled={left <= 0}
                     className="flex items-center justify-center gap-1.5 py-3 rounded-lg text-sm font-semibold text-white disabled:opacity-40"
-                    style={{ backgroundColor: '#0891b2' }}
+                    style={{ backgroundColor: ACCENT }}
                   >
                     <PackageMinus size={17} />{P.actIssue}{left > 0 ? ` (${fmtKg(left)})` : ''}
                   </button>
@@ -130,7 +130,7 @@ export function FishProductionDetailPage() {
 
       {canWrite && po.po_status === 'IN_PROGRESS' && (
         <div className="rounded-xl border p-4 space-y-2" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
-          {!po.readyToClose && <p className="text-xs text-amber-700 dark:text-amber-400">{P.notReady}</p>}
+          {!po.readyToClose && <p className="text-xs text-fish-warning-ink">{P.notReady}</p>}
           <button
             onClick={() => setDialog({ kind: 'complete' })}
             disabled={!po.readyToClose}
@@ -154,7 +154,7 @@ function Stat({ label, value, sub, strong, warn }: { label: string; value: strin
     <div>
       <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{label}</span>
       <span className={cn('block tabular-nums', strong ? 'text-lg font-bold' : 'text-lg font-semibold')} style={{ color: 'var(--text)' }}>{value}</span>
-      {sub && <span className={cn('block text-[11px]', warn ? 'text-amber-700 dark:text-amber-400 font-medium' : '')} style={warn ? undefined : { color: 'var(--text-muted)' }}>{sub}</span>}
+      {sub && <span className={cn('block text-[11px]', warn ? 'text-fish-warning-ink font-medium' : '')} style={warn ? undefined : { color: 'var(--text-muted)' }}>{sub}</span>}
     </div>
   );
 }
@@ -184,7 +184,7 @@ function IssueDialog({ line, onClose }: { line: ProductionRow; onClose: () => vo
       <Field label={P.issueQty} hint={`${P.remaining} ${fmtKg(left)} · ${P.lotOnHand(fmtKg(line.lot_on_hand_kg))}`}>
         <input type="number" inputMode="decimal" min="0" step="0.001" value={qty} onChange={e => setQty(e.target.value)} className={`${inputCls} text-lg py-3`} style={inputStyle} autoFocus />
       </Field>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -214,12 +214,12 @@ function OutputDialog({ line, onClose }: { line: ProductionRow; onClose: () => v
         <input type="number" inputMode="decimal" min="0" step="0.001" value={qty} onChange={e => setQty(e.target.value)} className={`${inputCls} text-lg py-3`} style={inputStyle} autoFocus />
       </Field>
       {y !== null && y > 100 && (
-        <p className="flex gap-2 text-xs text-amber-700 dark:text-amber-400"><AlertTriangle size={14} className="shrink-0 mt-0.5" />{P.yieldHigh}</p>
+        <p className="flex gap-2 text-xs text-fish-warning-ink"><AlertTriangle size={14} className="shrink-0 mt-0.5" />{P.yieldHigh}</p>
       )}
       <Field label={P.outputNote}>
         <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} className={inputCls} style={inputStyle} />
       </Field>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -240,7 +240,7 @@ function CompleteDialog({ poId, poNo, onClose }: { poId: string; poNo: string; o
       </>}
     >
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{P.completeBody}</p>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }

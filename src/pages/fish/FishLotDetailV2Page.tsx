@@ -13,7 +13,7 @@ import { fmtKg, fmtBaht, fmtDate, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { LotV2Form } from '@/components/fish/LotV2Form';
 import { lotOtherCost, v2DraftFromLot, parseV2Draft, type LotV2Draft } from '@/components/fish/lotV2Draft';
-import { Modal, Field, PrimaryButton, SecondaryButton, LotStatusBadge } from '@/components/fish/FishUi';
+import { Modal, Field, PrimaryButton, SecondaryButton, LotStatusBadge, FormError } from '@/components/fish/FishUi';
 import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 import { PriceHistory } from '@/components/fish/PriceHistory';
 import { FishLotDetailPage } from './FishLotDetailPage';
@@ -67,7 +67,7 @@ export function FishLotDetailV2Page() {
   if (!lot) {
     return (
       <div>
-        <Link to="/fish/lots" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
+        <Link to="/fish/lots" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
           <ArrowLeft size={14} /> {L.back}
         </Link>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{L.notFound}</p>
@@ -94,13 +94,13 @@ export function FishLotDetailV2Page() {
   return (
     <div className="space-y-5">
       <div>
-        <Link to="/fish/lots" className="inline-flex items-center gap-1 text-sm mb-3 hover:underline" style={{ color: 'var(--text-muted)' }}>
+        <Link to="/fish/lots" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
           <ArrowLeft size={14} /> {L.back}
         </Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <div className="flex items-center gap-2.5">
-              <h1 className="text-xl font-bold font-mono" style={{ color: 'var(--text)' }}>{lot.lot_no}</h1>
+              <h1 className="text-xl font-bold font-mono leading-snug" style={{ color: 'var(--text)' }}>{lot.lot_no}</h1>
               <LotStatusBadge status={lot.status} />
             </div>
             <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
@@ -288,7 +288,7 @@ function EditDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotGrou
       </>}
     >
       <LotV2Form draft={draft} onChange={setDraft} lockSpecies />
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -374,11 +374,11 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
         </table>
       </div>
       {short && (
-        <p className="flex gap-2 text-xs text-amber-700 dark:text-amber-400" role="status">
+        <p className="flex gap-2 text-xs text-fish-warning-ink" role="status">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />{L2.receiveShort}
         </p>
       )}
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -409,7 +409,7 @@ function CancelDialog({ lot, onClose }: { lot: AuctionLot; onClose: () => void }
       <Field label={L.cancelReason}>
         <textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus />
       </Field>
-      {error && <p className="text-xs text-red-500">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
@@ -470,7 +470,7 @@ function AdjustDialog({ lot, group, pool, takenOut, onClose }: {
         <textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} placeholder={L2.adjustReasonPh}
           className={inputCls} style={inputStyle} />
       </Field>
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
+      {error && <FormError>{error}</FormError>}
     </Modal>
   );
 }
