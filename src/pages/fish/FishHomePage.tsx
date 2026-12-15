@@ -23,13 +23,13 @@ export function FishHomePage() {
 
       {/* ── Heading ── */}
       <div>
-        <h1 className="text-xl font-bold" style={{ color: 'var(--text)' }}>
+        <h1 className="text-xl font-bold leading-snug" style={{ color: 'var(--text)' }}>
           {th.fish.moduleName}
         </h1>
-        <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+        <p className="text-sm mt-1 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
           {fishRole
             ? <>{th.modules.yourRole}: <span className="font-medium">{FISH_ROLE_LABELS[fishRole]}</span></>
-            : <span className="text-amber-600 dark:text-amber-500">{th.modules.noModuleRole}</span>}
+            : <span className="text-fish-warning-ink">{th.modules.noModuleRole}</span>}
         </p>
       </div>
 

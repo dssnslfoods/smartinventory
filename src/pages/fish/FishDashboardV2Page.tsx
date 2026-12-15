@@ -11,7 +11,7 @@ import { th } from '@/i18n/th';
 import { Pager, SortHeader } from '@/components/fish/FishUi';
 import { Empty, RangePicker, Section, TD, TH, Tile } from '@/components/fish/DashboardBlocks';
 import { fieldStyle, ink, muted } from '@/components/fish/dashboardStyles';
-import { compareBy, inputCls, type SortDir } from '@/components/fish/fishUiShared';
+import { compareBy, inputCls, type SortDir, ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-7.1–7.4 — read-only executive dashboard in pieces and real kg.
 // Every figure comes from an rpt2_* RPC that checks the role itself. Stock is
@@ -21,7 +21,7 @@ import { compareBy, inputCls, type SortDir } from '@/components/fish/fishUiShare
 const B = th.fish.dashboard;
 const V = th.fish.dashboardV2;
 const GROUPS: MarginGroupV2[] = ['species', 'customer', 'spec', 'day', 'week', 'month'];
-const link = { color: '#0891b2' } as const;
+const link = { color: ACCENT_INK } as const;
 
 export function FishDashboardV2Page() {
   const [preset, setPreset] = useState<RangePreset>('month');
@@ -34,8 +34,8 @@ export function FishDashboardV2Page() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold" style={ink}>{B.title}</h1>
-          <p className="text-sm mt-0.5" style={muted}>{V.subtitle}</p>
+          <h1 className="text-xl font-bold leading-snug" style={ink}>{B.title}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={muted}>{V.subtitle}</p>
         </div>
         <RangePicker preset={preset} range={range} onPreset={pick} onRange={setRange} />
       </div>
@@ -123,7 +123,7 @@ function Fulfilment({ from, to }: { from: string; to: string }) {
                   <TD><Link to={docLink(r)} className="font-mono text-xs hover:underline" style={link}>{r.doc_no}</Link></TD>
                   <TD>{r.customer_name} · {r.site_name}</TD><TD>{fmtDate(r.delivery_date)}</TD><TD right>{r.pcs}</TD>
                   <TD>{V.stages[r.stage]}</TD><TD>{r.delivery_no ?? '–'}</TD>
-                  <td className="px-3 py-2 text-right tabular-nums font-medium text-red-600 dark:text-red-400"><span className="inline-flex items-center gap-1"><AlertTriangle size={13} />{r.days_late}</span></td>
+                  <td className="px-3 py-2 text-right tabular-nums font-medium text-fish-danger-ink"><span className="inline-flex items-center gap-1"><AlertTriangle size={13} />{r.days_late}</span></td>
                 </tr>
               ))}
             </tbody>

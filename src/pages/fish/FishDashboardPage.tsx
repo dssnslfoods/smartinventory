@@ -9,10 +9,10 @@ import { bySpecies, marginPct, presetRange, type RangePreset } from '@/lib/fishR
 import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtDate, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { Modal, Pager, SortHeader } from '@/components/fish/FishUi';
+import { Modal, Pager, SortHeader, FormError } from '@/components/fish/FishUi';
 import { Empty, RangePicker, Section, TD, TH, Tile } from '@/components/fish/DashboardBlocks';
 import { fieldStyle, ink, muted } from '@/components/fish/dashboardStyles';
-import { compareBy, inputCls, type SortDir } from '@/components/fish/fishUiShared';
+import { compareBy, inputCls, type SortDir, ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // FR-7.1–7.5 — read-only executive dashboard. Every figure comes from an rpt_*
 // RPC that checks the role itself. Stock is "now"; the date range drives the
@@ -39,8 +39,8 @@ export function FishDashboardPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold" style={ink}>{B.title}</h1>
-          <p className="text-sm mt-0.5" style={muted}>{B.subtitle}</p>
+          <h1 className="text-xl font-bold leading-snug" style={ink}>{B.title}</h1>
+          <p className="text-sm mt-1 leading-relaxed" style={muted}>{B.subtitle}</p>
         </div>
         <RangePicker preset={preset} range={range} onPreset={pick} onRange={setRange} />
       </div>
@@ -162,14 +162,14 @@ function Documents({ row, from, to, onClose }: { row: PipelineRow; from: string;
   const k = KINDS.find(x => x.kind === row.kind)!;
   return (
     <Modal title={`${k.label} · ${k.statuses[row.status]} (${row.doc_count})`} onClose={onClose} width="max-w-2xl">
-      {error ? <p className="text-sm text-red-500">{errorMessage(error)}</p> : isLoading ? <Loader2 size={18} className="animate-spin" style={muted} /> : (
+      {error ? <FormError>{errorMessage(error)}</FormError> : isLoading ? <Loader2 size={18} className="animate-spin" style={muted} /> : (
         <div className="table-wrap">
           <table className="w-full text-sm min-w-[560px]">
             <thead><tr><TH>{B.docNo}</TH><TH>{B.party}</TH><TH right>{th.fish.pool.unitKg}</TH><TH right>{B.amount}</TH><TH right>{B.createdOn}</TH></tr></thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
               {data.map(d => (
                 <tr key={d.doc_id}>
-                  <TD><Link to={LINK[row.kind](d.doc_id)} className="font-mono text-xs hover:underline" style={{ color: '#0891b2' }}>{d.doc_no}</Link></TD>
+                  <TD><Link to={LINK[row.kind](d.doc_id)} className="font-mono text-xs hover:underline" style={{ color: ACCENT_INK }}>{d.doc_no}</Link></TD>
                   <TD>{d.party}</TD><TD right>{fmtKg(d.qty_kg)}</TD><TD right>{fmtBaht(d.amount)}</TD><TD right>{fmtDate(d.created_on)}</TD>
                 </tr>
               ))}
@@ -202,11 +202,11 @@ function DeliveryStatus({ from, to }: { from: string; to: string }) {
             <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
               {late.map(r => (
                 <tr key={r.so_id}>
-                  <TD><Link to={`/fish/orders/${r.so_id}`} className="font-mono text-xs hover:underline" style={{ color: '#0891b2' }}>{r.so_no}</Link></TD>
+                  <TD><Link to={`/fish/orders/${r.so_id}`} className="font-mono text-xs hover:underline" style={{ color: ACCENT_INK }}>{r.so_no}</Link></TD>
                   <TD>{r.customer_name}</TD><TD>{fmtDate(r.delivery_date)}</TD>
                   <TD>{th.fish.soStatus[r.so_status as keyof typeof th.fish.soStatus]}</TD>
-                  <TD>{r.delivery_id ? <Link to={`/fish/deliveries/${r.delivery_id}`} className="font-mono text-xs hover:underline" style={{ color: '#0891b2' }}>{r.delivery_no}</Link> : '–'}</TD>
-                  <td className="px-3 py-2 text-right tabular-nums font-medium text-red-600 dark:text-red-400"><span className="inline-flex items-center gap-1"><AlertTriangle size={13} />{r.days_late}</span></td>
+                  <TD>{r.delivery_id ? <Link to={`/fish/deliveries/${r.delivery_id}`} className="font-mono text-xs hover:underline" style={{ color: ACCENT_INK }}>{r.delivery_no}</Link> : '–'}</TD>
+                  <td className="px-3 py-2 text-right tabular-nums font-medium text-fish-danger-ink"><span className="inline-flex items-center gap-1"><AlertTriangle size={13} />{r.days_late}</span></td>
                 </tr>
               ))}
             </tbody>
@@ -270,7 +270,7 @@ function Stock() {
               <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
                 {lots.slice((cur - 1) * PAGE, cur * PAGE).map(r => (
                   <tr key={r.lot_id}>
-                    <TD><Link to={`/fish/lots/${r.lot_id}`} className="font-mono text-xs hover:underline" style={{ color: '#0891b2' }}>{r.lot_no}</Link></TD>
+                    <TD><Link to={`/fish/lots/${r.lot_id}`} className="font-mono text-xs hover:underline" style={{ color: ACCENT_INK }}>{r.lot_no}</Link></TD>
                     <TD>{r.species}</TD><TD right>{fmtKg(r.on_hand_kg)}</TD><TD right>{fmtKg(r.held_kg)}</TD><TD right>{fmtKg(r.available_kg)}</TD><TD right>{fmtBaht(r.stock_value)}</TD><TD right>{r.age_days}</TD>
                   </tr>
                 ))}

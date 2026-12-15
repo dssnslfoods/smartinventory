@@ -10,13 +10,13 @@ import { card, ink, muted } from '@/components/manual/manualStyles';
 
 // Sections shared by the flow v1 and flow v2 manuals; each passes its own text.
 
-export const MANUAL_ACCENT = '#0e7490';
+export const MANUAL_ACCENT = 'var(--fish-accent)';
 
 export function Roles({ roles }: { roles: FishRole[] }) {
   return (
     <span className="inline-flex flex-wrap gap-1">
       {roles.map(r => (
-        <span key={r} className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-cyan-100 text-cyan-900 dark:bg-cyan-900/40 dark:text-cyan-200">{FISH_ROLE_LABELS[r]}</span>
+        <span key={r} className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-cyan-100 text-cyan-900 [.dark_&]:bg-cyan-900/40 [.dark_&]:text-cyan-200">{FISH_ROLE_LABELS[r]}</span>
       ))}
     </span>
   );
@@ -25,7 +25,7 @@ export function Roles({ roles }: { roles: FishRole[] }) {
 export function Note({ text }: { text: string }) {
   return (
     <p className="rounded-xl border p-4 text-sm leading-relaxed flex gap-2.5" style={{ ...card, color: 'var(--text)' }}>
-      <Info size={17} className="shrink-0 mt-0.5 text-cyan-700 dark:text-cyan-400" /><span><Rich text={text} /></span>
+      <Info size={17} className="shrink-0 mt-0.5 text-cyan-700 [.dark_&]:text-cyan-400" /><span><Rich text={text} /></span>
     </p>
   );
 }
@@ -38,17 +38,17 @@ export function FlowSteps({ steps, notes }: { steps: FlowStep[]; notes: string[]
         {steps.map(s => {
           const mine = !!role && s.roles.includes(role);
           return (
-            <li key={s.no} className="rounded-xl border p-4 flex gap-3" style={mine ? { ...card, borderColor: MANUAL_ACCENT, borderWidth: 2 } : card}>
+            <li key={s.no} className="rounded-xl border p-4 flex gap-3" style={mine ? { ...card, borderColor: 'var(--fish-accent-ink)', borderWidth: 2 } : card}>
               <StepNo n={s.no} accent={MANUAL_ACCENT} />
               <div className="min-w-0 space-y-1.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 className="font-semibold" style={ink}>{s.title}</h2>
-                  {mine && <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-200">{M.yourStep}</span>}
+                  {mine && <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 [.dark_&]:bg-amber-900/40 [.dark_&]:text-amber-200">{M.yourStep}</span>}
                 </div>
                 <Roles roles={s.roles} />
                 <p className="text-sm leading-relaxed" style={muted}><Rich text={s.short} /></p>
                 {role && s.open.includes(role) && (
-                  <Link to={s.path} className="inline-flex items-center gap-1 text-sm font-medium hover:underline text-cyan-700 dark:text-cyan-400">{M.open}<ArrowRight size={14} /></Link>
+                  <Link to={s.path} className="inline-flex items-center gap-1 text-sm font-medium hover:underline text-cyan-700 [.dark_&]:text-cyan-400">{M.open}<ArrowRight size={14} /></Link>
                 )}
               </div>
             </li>

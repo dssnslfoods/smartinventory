@@ -4,7 +4,7 @@ import type { DateRange, RangePreset } from '@/lib/fishReport';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { focusRing, inputCls, openDatePicker } from './fishUiShared';
-import { EmptyState, TableSkeleton } from './FishUi';
+import { EmptyState, TableSkeleton, FormError } from './FishUi';
 import { fieldStyle, ink, muted } from './dashboardStyles';
 
 // Building blocks shared by the v1 and v2 executive dashboards.
@@ -44,7 +44,7 @@ export function Section({ title, hint, right, loading, error, children }: {
         <div><h2 className="font-semibold" style={ink}>{title}</h2>{hint && <p className="text-xs" style={muted}>{hint}</p>}</div>
         {right}
       </div>
-      {error ? <p className="text-sm text-red-500">{errorMessage(error)}</p>
+      {error ? <FormError>{errorMessage(error)}</FormError>
         : loading ? <TableSkeleton rows={3} />
         : children}
     </section>
