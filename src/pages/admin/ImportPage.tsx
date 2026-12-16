@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import {
   Upload, AlertTriangle, Package, ArrowLeftRight,
   ChevronDown, ChevronUp, ToggleLeft, ToggleRight, Download, Archive, Layers,
@@ -21,8 +21,13 @@ import { HelpSection, HelpLegend } from '@/components/HelpButton';
 import { PasswordConfirmModal } from '@/components/PasswordConfirmModal';
 import type {
   SheetConfigKey,
-  ImportState
+  ImportState,
+  TxDuplicateCause,
+  TxDuplicateRow,
+  TxDuplicates,
 } from '@/services/importService';
+import { TRANS_TYPES } from '@/types/database';
+import { exportToExcel } from '@/utils/export';
 
 interface ProgressState {
   step: string;
@@ -40,6 +45,51 @@ const SHEET_CONFIG: { key: SheetConfigKey; label: string; sub: string; icon: any
   { key: 'inventory_transactions', label: 'Transactions', sub: 'เคลื่อนไหว', icon: <ArrowLeftRight size={20}/>, cols: ['item_code', 'doc_date', 'direction', 'warehouse'], headers: ['Item', 'Date', 'Type', 'Whs'], requiredCols: ['item_code', 'doc_date', 'warehouse'] },
   { key: 'inventory_lots', label: 'Lot Inventory', sub: 'สต็อกต่อ lot', icon: <Layers size={20}/>, cols: ['item_code', 'warehouse', 'batch_num', 'qty', 'expire_date'], headers: ['Item', 'Whs', 'Batch', 'Qty', 'Expire'], requiredCols: ['item_code', 'warehouse'] },
 ];
+
+const DUP_CAUSES: TxDuplicateCause[] = ['transfer_pair', 'doc_type', 'other'];
+const DUP_CAUSE_LABEL: Record<TxDuplicateCause, string> = {
+  transfer_pair: 'โอนคลัง: ขาออกและขาเข้าใช้เลขที่เดียวกัน',
+  doc_type: 'เอกสารต่างประเภทใช้เลขที่เดียวกัน',
+  other: 'ประเภทเดียวกัน แต่ข้อมูลต่างกัน',
+};
+
+const transTypeName = (code: TxDuplicateRow['trans_type']) =>
+  TRANS_TYPES.find(t => t.code === Number(code))?.name ?? (code == null || code === '' ? '-' : `Tx ${code}`);
+
+/** Quantities as SAP gives them: up to three decimals, none added. */
+const qtyText = (n: number) => new Intl.NumberFormat('en-US', { maximumFractionDigits: 3 }).format(n);
+
+/** One repeated row: date, type, warehouse, in or out quantity. Each part
+ *  stays on one line; the parts wrap between them. */
+const DupRowParts = ({ r }: { r: TxDuplicateRow }) => {
+  const inQty = Number(r.in_qty) || 0;
+  const outQty = Number(r.out_qty) || 0;
+  const qty = inQty ? `เข้า ${qtyText(inQty)}` : outQty ? `ออก ${qtyText(outQty)}` : 'จำนวน 0';
+  const parts = [r.doc_date ?? '-', transTypeName(r.trans_type), r.warehouse ?? '-', qty];
+  return <>{parts.map((p, i) => <Fragment key={i}>{i > 0 && ' · '}<span className="whitespace-nowrap">{p}</span></Fragment>)}</>;
+};
+
+const exportDuplicates = (rows: TxDuplicates['conflicting']) => {
+  const side = (label: string, r: TxDuplicateRow) => ({
+    [`แถว (${label})`]: r.row,
+    [`วันที่ (${label})`]: r.doc_date,
+    [`Tx Type (${label})`]: `${r.trans_type ?? ''} ${transTypeName(r.trans_type)}`.trim(),
+    [`คลัง (${label})`]: r.warehouse,
+    [`In Qty (${label})`]: r.in_qty,
+    [`Out Qty (${label})`]: r.out_qty,
+    [`Total Amount (${label})`]: r.amount,
+  });
+  return exportToExcel(rows.map((d, i) => ({
+    'ลำดับ': i + 1,
+    'ข้อความบนหน้าเว็บ': `แถว ${d.dropped} ไม่ถูกบันทึก (ใช้แถว ${d.kept}): ${String(d.trans_num)} / ${d.item_code} / ${String(d.doc_line_num)}`,
+    'สาเหตุ': DUP_CAUSE_LABEL[d.cause],
+    'Transaction No': d.trans_num,
+    'Item Code': d.item_code,
+    'Line Num': d.doc_line_num,
+    ...side('ไม่บันทึก', d.droppedRow),
+    ...side('ระบบเก็บ', d.keptRow),
+  })), 'Duplicate_Rows_Import');
+};
 
 /** A row is "incomplete" if any required column is empty/null/blank. */
 const isRowIncomplete = (requiredCols: string[], row: any): boolean =>
@@ -356,12 +406,30 @@ export function ImportPage() {
                                  <strong>เลขที่ + สินค้า + บรรทัดซ้ำ แต่ข้อมูลต่างกัน {formatNumber(dup.conflicting.length)} แถว</strong>
                                  {' '}(คนละคลัง {formatNumber(dup.conflicting.filter(d => d.otherWarehouse).length)} แถว) — ระบบเก็บเฉพาะแถวสุดท้าย แถวก่อนหน้าจะไม่ถูกบันทึก
                                </p>
-                               <ul className="max-h-32 overflow-y-auto">
+                               <p data-testid="tx-duplicate-causes">
+                                 สาเหตุ:{' '}
+                                 {DUP_CAUSES.map(k => [k, dup.conflicting.filter(d => d.cause === k).length] as const)
+                                   .filter(([, n]) => n > 0)
+                                   .map(([k, n]) => `${DUP_CAUSE_LABEL[k]} ${formatNumber(n)} แถว`).join(' · ')}
+                               </p>
+                               <ul className="max-h-72 overflow-y-auto space-y-1.5 pr-1">
                                  {dup.conflicting.slice(0, 100).map((d, i) => (
-                                   <li key={i}>• แถว {d.dropped} ไม่ถูกบันทึก (ใช้แถว {d.kept}): {String(d.trans_num)} / {d.item_code} / {String(d.doc_line_num)}</li>
+                                   <li key={i} className="border-t border-orange-200 pt-1.5 first:border-t-0 first:pt-0">
+                                     <div>• แถว {d.dropped} ไม่ถูกบันทึก (ใช้แถว {d.kept}): {String(d.trans_num)} / {d.item_code} / {String(d.doc_line_num)}</div>
+                                     <div className={`pl-3 font-medium ${d.cause === 'doc_type' ? 'text-red-700' : ''}`}>{DUP_CAUSE_LABEL[d.cause]}</div>
+                                     <div className="pl-3">ไม่บันทึก แถว {d.dropped}: <DupRowParts r={d.droppedRow} /></div>
+                                     <div className="pl-3">ระบบเก็บ แถว {d.kept}: <DupRowParts r={d.keptRow} /></div>
+                                   </li>
                                  ))}
-                                 {dup.conflicting.length > 100 && <li>และอีก {formatNumber(dup.conflicting.length - 100)} แถว</li>}
+                                 {dup.conflicting.length > 100 && <li>และอีก {formatNumber(dup.conflicting.length - 100)} แถว — ดาวน์โหลดรายการทั้งหมดได้ด้านล่าง</li>}
                                </ul>
+                               <button
+                                 type="button"
+                                 onClick={() => exportDuplicates(dup.conflicting)}
+                                 className="inline-flex items-center gap-1 font-medium underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400 rounded"
+                               >
+                                 <Download size={12} /> ดาวน์โหลดรายการซ้ำทั้งหมด (Excel)
+                               </button>
                                <label className="flex items-center gap-2 font-medium">
                                  <input type="checkbox" checked={duplicatesAccepted} onChange={e => setDuplicatesAccepted(e.target.checked)} />
                                  รับทราบ ให้นำเข้าโดยไม่บันทึก {formatNumber(dup.conflicting.length)} แถวนี้

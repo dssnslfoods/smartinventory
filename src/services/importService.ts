@@ -45,14 +45,50 @@ export interface BadRow {
   reason: string;
 }
 
+/** Why two rows ended up with the same key:
+ *  - transfer_pair: both are Inventory Transfers (67) in different warehouses —
+ *    the out leg and the in leg of one transfer, numbered by document number;
+ *  - doc_type: different transaction types share a document number;
+ *  - other: same type, the content differs. */
+export type TxDuplicateCause = 'transfer_pair' | 'doc_type' | 'other';
+
+/** The columns of one repeated row, as read from the file. */
+export interface TxDuplicateRow {
+  row: number;
+  doc_date: string;
+  trans_type: number | string | null;
+  warehouse: string;
+  in_qty: number | string;
+  out_qty: number | string;
+  amount: number | string;
+}
+
 /** Transactions that share Transaction No + Item Code + Line Num. The table holds
  *  one row per key, so the last one in the file is kept. */
 export interface TxDuplicates {
   /** Repeats equal in every column: nothing is lost. */
   identical: number;
   /** Repeats that differ from the row kept: their content is not imported. */
-  conflicting: { trans_num: unknown; item_code: string; doc_line_num: unknown; kept: number; dropped: number; otherWarehouse: boolean }[];
+  conflicting: {
+    trans_num: unknown; item_code: string; doc_line_num: unknown; kept: number; dropped: number; otherWarehouse: boolean;
+    cause: TxDuplicateCause; keptRow: TxDuplicateRow; droppedRow: TxDuplicateRow;
+  }[];
 }
+
+const TRANSFER_TYPE = 67;
+
+type ParsedTx = Record<string, unknown>;
+
+const dupRow = (t: ParsedTx): TxDuplicateRow => ({
+  row: t._row as number, doc_date: t.doc_date as string, trans_type: t.trans_type as TxDuplicateRow['trans_type'],
+  warehouse: t.warehouse as string, in_qty: t.in_qty as number, out_qty: t.out_qty as number, amount: t.amount as number,
+});
+
+const dupCause = (dropped: ParsedTx, kept: ParsedTx): TxDuplicateCause => {
+  if (dropped.trans_type !== kept.trans_type) return 'doc_type';
+  if (Number(kept.trans_type) === TRANSFER_TYPE && dropped.warehouse !== kept.warehouse) return 'transfer_pair';
+  return 'other';
+};
 
 export interface ImportState {
   txDuplicates: TxDuplicates;
@@ -382,9 +418,12 @@ export const parseComprehensiveExcel = async (
             txDuplicates.conflicting.push({
               trans_num: t.trans_num, item_code: t.item_code, doc_line_num: t.doc_line_num,
               kept: kept._row, dropped: t._row, otherWarehouse: t.warehouse !== kept.warehouse,
+              cause: dupCause(t, kept), keptRow: dupRow(kept), droppedRow: dupRow(t),
             });
           }
         }
+        // In file order, so the list reads top to bottom like the sheet.
+        txDuplicates.conflicting.sort((a, b) => a.dropped - b.dropped);
         const inventory_transactions = Array.from(txnDedupMap.values());
 
         // ── Inventory Lots ──
