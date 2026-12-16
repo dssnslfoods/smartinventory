@@ -101,6 +101,10 @@ test('repeated transactions that differ must be accepted first', async ({ browse
   await expect(box).toContainText('ข้อมูลต่างกัน 1 แถว');
   await expect(box).toContainText('คนละคลัง 1 แถว');
   await expect(box).toContainText('แถว 2 ไม่ถูกบันทึก (ใช้แถว 4): 1 / I1 / 0');
+  // The cause and both rows are shown, so the file can be fixed at its source.
+  await expect(page.getByTestId('tx-duplicate-causes')).toContainText('เอกสารต่างประเภทใช้เลขที่เดียวกัน 1 แถว');
+  await expect(box).toContainText('ไม่บันทึก แถว 2: 2026-03-01 · Goods Receipt PO · W1 · เข้า 5');
+  await expect(box).toContainText('ระบบเก็บ แถว 4: 2026-03-01 · Inventory Transfers · W2 · ออก 5');
   await expect(start).toBeDisabled();
   expect(names()).toEqual([]);
   await box.getByRole('checkbox').check();
