@@ -53,13 +53,12 @@ export async function pricedLot(browser: Browser): Promise<string> {
 }
 
 /**
- * A closed v2 production order: salesv2 books 2 pieces of a priced lot for
- * ร้านจองตัว · หน้าร้าน, confirms a sales order (ขอดเกล็ด, ลังโฟม), and
- * production2 weighs 2.4 + 2.6 kg, issues, records 4 kg output and closes.
- * Another customer can be named. Returns the SO and lot numbers and the
- * sales page left on the order.
+ * A confirmed v2 sales order with one production order still to weigh:
+ * salesv2 books 2 pieces of a priced lot for ร้านจองตัว · หน้าร้าน and
+ * confirms (ขอดเกล็ด, ลังโฟม). Another customer can be named. Returns the SO
+ * and lot numbers and the sales page left on the order.
  */
-export async function closedOrder(
+export async function confirmedOrder(
   browser: Browser,
   customer: { search: string; pick: RegExp } = { search: 'ร้านจอง', pick: /590001.*ร้านจองตัว/ },
 ): Promise<{ soNo: string; lotNo: string; sales: Page; orderUrl: string }> {
@@ -96,8 +95,11 @@ export async function closedOrder(
   await s.getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
   await dialog(s).getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
   await expect(dialog(s)).toBeHidden();
+  return { soNo, lotNo, sales: s, orderUrl };
+}
 
-  const p = await login(browser, 'production2');
+/** production2 opens the order's production order and weighs 2.4 + 2.6 kg. */
+export async function weighOrder(p: Page, soNo: string): Promise<void> {
   await p.goto('/fish/production');
   await p.getByRole('link').filter({ hasText: soNo }).click();
   await p.waitForURL(/\/fish\/production\/[0-9a-f-]{36}/);
@@ -107,6 +109,19 @@ export async function closedOrder(
     await kg.press('Enter');
     await expect(p.getByRole('row').filter({ hasText: Number(w).toFixed(3) })).toBeVisible();
   }
+}
+
+/**
+ * A closed v2 production order: a confirmed order that production2 weighs,
+ * issues, records 4 kg output for and closes.
+ */
+export async function closedOrder(
+  browser: Browser,
+  customer?: { search: string; pick: RegExp },
+): Promise<{ soNo: string; lotNo: string; sales: Page; orderUrl: string }> {
+  const { soNo, lotNo, sales: s, orderUrl } = await confirmedOrder(browser, customer);
+  const p = await login(browser, 'production2');
+  await weighOrder(p, soNo);
   await p.getByRole('button', { name: 'เบิก 2 ตัวที่ชั่งแล้ว' }).click();
   await dialog(p).getByRole('button', { name: 'เบิก 2 ตัวที่ชั่งแล้ว' }).click();
   await expect(dialog(p)).toBeHidden();
