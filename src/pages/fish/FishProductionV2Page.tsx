@@ -1,19 +1,22 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { Search, Factory, ChevronRight } from 'lucide-react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { Search, Factory, ChevronRight, LayoutGrid, Table2 } from 'lucide-react';
 import { useProductionOrdersV2 } from '@/hooks/useFishProductionV2';
 import type { ProdStatus } from '@/hooks/useFishProduction';
 import { fmtDate, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { ProdStatusBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
-import { ACCENT, inputCls, ACCENT_INK } from '@/components/fish/fishUiShared';
+import { ProductionSummary } from '@/components/fish/ProductionSummary';
+import { ACCENT, inputCls, ACCENT_INK, focusRing } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-5.1 — one card per production order (one delivery schedule):
 // customer, site, date, group, pieces and spec, no price. Open work first, by
-// delivery date; large cards for tablets.
+// delivery date; large cards for tablets. v70 adds the summary by delivery
+// date (?view=summary, so coming back from an order keeps it).
 
 const P = th.fish.productionV2;
+const S = th.fish.productionSummary;
 const STATUSES: ProdStatus[] = ['PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 const filterStyle = { backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--text)' } as const;
 
@@ -21,6 +24,8 @@ export function FishProductionV2Page() {
   const { data: orders = [], isLoading } = useProductionOrdersV2();
   const [q, setQ] = useState('');
   const [status, setStatus] = useState<ProdStatus | 'OPEN' | ''>('OPEN');
+  const [params, setParams] = useSearchParams();
+  const summary = params.get('view') === 'summary';
   const today = todayBangkok();
 
   const list = useMemo(() => {
@@ -53,10 +58,24 @@ export function FishProductionV2Page() {
           <option value="">{P.allStatus}</option>
           {STATUSES.map(s => <option key={s} value={s}>{th.fish.prodStatus[s]}</option>)}
         </select>
+        <div role="group" aria-label={S.view} className="flex w-full gap-1 rounded-lg border p-1 sm:ml-auto sm:w-auto" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}>
+          {([[false, S.cards, LayoutGrid], [true, S.title, Table2]] as const).map(([on, label, Icon]) => (
+            <button
+              key={label} type="button" aria-pressed={summary === on}
+              onClick={() => setParams(on ? { view: 'summary' } : {}, { replace: true })}
+              className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out', focusRing, summary === on && 'bg-fish-soft text-fish-ink')}
+              style={summary === on ? undefined : { color: 'var(--text-muted)' }}
+            >
+              <Icon size={15} aria-hidden />{label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {isLoading ? (
         <TableSkeleton />
+      ) : summary ? (
+        <ProductionSummary orders={list} />
       ) : list.length === 0 ? (
         <div className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
           <EmptyState icon={Factory} title={P.empty} />
