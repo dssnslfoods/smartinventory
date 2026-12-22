@@ -1244,6 +1244,35 @@ export const th = {
       routeKm:       (km: string) => `${km} กม.`,
     },
 
+    // Flow v2 — daily report of the deliveries that have a stop order
+    routeReport: {
+      open:       'รายงานรายวัน',
+      title:      'รายงานการขนส่งรายวัน',
+      print:      'พิมพ์ / บันทึก PDF',
+      close:      'ปิด',
+      fileName:   (date: string, route: string) => `รายงานการขนส่ง ${date}${route ? ` ${route}` : ''}`,
+      printedBy:  (name: string, at: string) => `ออกรายงานโดย ${name} · ${at}`,
+      allRoutes:  'ทุกสาย',
+      noRoute:    'ไม่ระบุสาย',
+      routes:     'จำนวนสาย',
+      stops:      'จุดส่งที่จัดเส้นทางแล้ว',
+      boxes:      'กล่อง',
+      kg:         'น้ำหนักส่ง (กก.)',
+      seq:        'ลำดับ',
+      docs:       'ใบจัดส่ง / ใบสั่งขาย',
+      customer:   'ลูกค้า · สาขา / ที่อยู่',
+      fish:       'ปลา / การบรรจุ',
+      pcs:        'ตัว',
+      kgShort:    'กก.',
+      boxShort:   'กล่อง',
+      routeTotal: (n: number) => `รวม ${n} จุด`,
+      empty:      'ไม่มีใบจัดส่งที่จัดเส้นทางแล้วในวันที่เลือก',
+      unrouted:   (n: number) => `ยังไม่ได้จัดลำดับ ${n} ใบ (ไม่รวมในรายงาน)`,
+      failed:     (n: number) => `ส่งไม่สำเร็จ ${n} ใบ (ไม่รวมในรายงาน)`,
+      signBy:     'ผู้จัดทำ',
+      signCheck:  'ผู้ตรวจสอบ',
+    },
+
     // v62 — flow v2 deliveries: one per schedule, box labels
     deliveriesV2: {
       subtitle:      'ออกใบจัดส่งต่อแผนส่ง จัดเส้นทาง พิมพ์ label หน้ากล่อง และยืนยันส่งมอบ',

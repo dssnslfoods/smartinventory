@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Route as RouteIcon, AlertTriangle, Check, ListOrdered } from 'lucide-react';
+import { Route as RouteIcon, AlertTriangle, Check, ListOrdered, FileText } from 'lucide-react';
 import { useFishDepots } from '@/hooks/useFishQuery';
 import { useDeliveryStops, useRoadRoute, useRouteDeliveries, useSetStopOrder, type RouteFlow, type RouteMode } from '@/hooks/useFishDeliveries';
 import { errorCode, errorMessage } from '@/lib/errors';
@@ -13,6 +13,7 @@ import { DeliveryStatusBadge, Modal, PrimaryButton, SecondaryButton, TableSkelet
 import { inputCls, inputStyle, openDatePicker } from '@/components/fish/fishUiShared';
 import { RouteMap, type RouteStop } from '@/components/fish/FishMap';
 import { GoogleRouteMap } from '@/components/fish/GoogleRouteMap';
+import { DailyRouteReport } from '@/components/fish/DailyRouteReport';
 import { StopOrderList } from '@/components/fish/StopOrderList';
 
 // v54 — one day's deliveries on a map. "Route" asks the database to order
@@ -38,6 +39,7 @@ export function DeliveryRoutePanel({ flow = 'v1' }: { flow?: RouteFlow }) {
   const [done, setDone] = useState<{ n: number; mode: RouteMode | 'manual' } | null>(null);
   const [draft, setDraft] = useState<string[] | null>(null);
   const [confirmAuto, setConfirmAuto] = useState(false);
+  const [report, setReport] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { data: all = [], isLoading, refetch } = useDeliveryStops(date, true, flow);
   const { data: depots = [] } = useFishDepots();
@@ -137,6 +139,11 @@ export function DeliveryRoutePanel({ flow = 'v1' }: { flow?: RouteFlow }) {
           ) : (
             <>
               {flow === 'v2' && (
+                <SecondaryButton onClick={() => setReport(true)} disabled={routeIt.isPending || !stops.some(s => s.stop_seq !== null)}>
+                  <FileText size={15} />{th.fish.routeReport.open}
+                </SecondaryButton>
+              )}
+              {flow === 'v2' && (
                 <SecondaryButton onClick={startManual} disabled={routeIt.isPending || planned === 0}>
                   <ListOrdered size={15} />{D.manualStart}
                 </SecondaryButton>
@@ -222,6 +229,7 @@ export function DeliveryRoutePanel({ flow = 'v1' }: { flow?: RouteFlow }) {
         </div>
       </div>
 
+      {report && <DailyRouteReport date={date} route={route} onClose={() => setReport(false)} />}
       {confirmAuto && (
         <Modal
           title={D.autoOverTitle}
