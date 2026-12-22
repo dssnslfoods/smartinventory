@@ -142,6 +142,7 @@ P -f "$HERE/p27_v2_adjust_pool.sql" >/dev/null
 P -f "$HERE/p28_v2_invoice.sql" >/dev/null
 P -f "$HERE/p29_v2_stop_order.sql" >/dev/null
 P -f "$HERE/p30_v2_production_summary.sql" >/dev/null
+P -f "$HERE/p32_v2_sale_price.sql" >/dev/null
 P -f "$HERE/p31_v2_cost_per_kg.sql" >/dev/null
 
 # Lock order (v34), on a third copy: one order with output recorded, then a

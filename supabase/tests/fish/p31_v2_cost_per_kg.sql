@@ -1,5 +1,5 @@
 -- v71 tests (SmartFishFlow v2, R15): lots bought by the kg per weight class,
--- weighed at receipt, cost per kg. Run through run.sh after p29; the lots of
+-- weighed at receipt, cost per kg. Run through run.sh after p32 (production applies v72 before v71); the lots of
 -- p26 (received per piece) stand for the v66 lots already in the pool.
 \set ON_ERROR_STOP 1
 \set SNAPPER '''20000000-0000-0000-0000-000000000001'''
@@ -96,6 +96,7 @@ SELECT fn2_set_so_line(:'so', :'bl', 2,
   jsonb_build_array(jsonb_build_object('tier', 'TIER1_CUT', 'option_id', :'ot1'),
                     jsonb_build_object('tier', 'PACKING', 'option_id', :'opk')),
   jsonb_build_array(jsonb_build_object('delivery_date', :'d1', 'site_id', :'s1', 'pcs', 2)));
+SELECT fn2_set_sale_price((SELECT id FROM fish_so_lines WHERE so_id = :'so'), 310);
 SELECT fn2_confirm_so(:'so');
 SELECT p.id AS po FROM fish_production_orders p WHERE p.so_id = :'so' \gset
 

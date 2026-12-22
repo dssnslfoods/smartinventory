@@ -1,8 +1,8 @@
 import { useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, Plus, Pencil, Trash2, CheckCircle2, XCircle } from 'lucide-react';
+import { ArrowLeft, Loader2, Plus, Pencil, Tag, Trash2, CheckCircle2, XCircle } from 'lucide-react';
 import {
-  useOrderV2, useSoLines, useSoLineDetails, useSoProductionOrders, useSetSoLine, useRemoveSoLine,
+  useOrderV2, useSoLines, useSoLineDetails, useSoProductionOrders, useSetSoLine, useSetSalePrice, useRemoveSoLine,
   useConfirmOrderV2, useCancelOrderV2, type SalesOrderV2, type SoLineV2, type SoSchedule,
 } from '@/hooks/useFishOrdersV2';
 import { useBookingLines, useBookingSchedules, type BookingLine, type BookingSchedule } from '@/hooks/useFishBookingsV2';
@@ -14,7 +14,7 @@ import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtDate, fmtDateTime, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { parsePcs, type ScheduleDraft } from '@/lib/fishBookingDraft';
 import {
-  SPEC_TIERS, REQUIRED_TIERS, MULTI_SPEC_TIERS, DETAIL_MAX, emptySpec, parseSoLine, pickOption, setDetail,
+  SPEC_TIERS, REQUIRED_TIERS, MULTI_SPEC_TIERS, DETAIL_MAX, emptySpec, parseSalePrice, parseSoLine, pickOption, setDetail,
   specAdj, specFromRows, takePlan, type SpecDraft, type SpecTier,
 } from '@/lib/fishOrderDraft';
 import { th } from '@/i18n/th';
@@ -62,6 +62,7 @@ export function FishOrderDetailV2Page() {
   }, [deliveries]);
   const remove = useRemoveSoLine();
   const [editing, setEditing] = useState<EditTarget | null>(null);
+  const [pricing, setPricing] = useState<SoLineV2 | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [cancelling, setCancelling] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -105,6 +106,10 @@ export function FishOrderDetailV2Page() {
       .filter(id => optionById.get(id)?.requires_detail && !spec.details[id])
       .map(id => optionById.get(id)?.name ?? '');
   })[0];
+  // v72: every line needs the price sales set before the order is confirmed.
+  const unpriced = lines.find(l => l.sale_price_per_kg === null);
+  const blocked = unpriced ? O.needSalePrice(`${unpriced.lot_no} ${unpriced.weight_class}`)
+    : missingDetail !== undefined ? O.needDetail(missingDetail) : null;
   const totalEst = lines.reduce<number | null>((s, l) => (s === null || l.est_amount === null ? null : s + l.est_amount), 0);
   const weighedPcs = lines.reduce((s, l) => s + l.weighed_pcs, 0);
   const totalReal = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
@@ -173,19 +178,26 @@ export function FishOrderDetailV2Page() {
                   {l.avg_kg !== null && <> · {th.fish.pricingV2.avgKg} {fmtKg(l.avg_kg)}</>}
                 </p>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {O.linePrice(fmtBaht(l.base_price_per_kg), fmtBaht(l.adj_per_kg), fmtBaht(l.price_per_kg))}
-                  {!isDraft && so.status !== 'CANCELLED' && <> · {O.priceFixed}</>}
+                  {l.sale_price_per_kg === null
+                    ? O.linePrice(fmtBaht(l.base_price_per_kg), fmtBaht(l.adj_per_kg), fmtBaht(l.price_per_kg))
+                    : O.salePriceLine(fmtBaht(l.sale_price_per_kg), fmtBaht(l.adj_per_kg), fmtBaht(l.price_per_kg))}
+                  {l.invoiced && <> · {O.priceInvoiced}</>}
                 </p>
               </div>
-              {canEdit && (
-                <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
+                {mine && so.status !== 'CANCELLED' && !l.invoiced && (
+                  <SecondaryButton onClick={() => setPricing(l)}><Tag size={14} />{O.actSalePrice}</SecondaryButton>
+                )}
+                {canEdit && <>
                   <SecondaryButton onClick={() => setEditing({ line: l, spec, schedules: plan })}><Pencil size={14} />{O.editLine}</SecondaryButton>
                   <SecondaryButton onClick={() => removeLine(l.so_line_id)} disabled={remove.isPending}><Trash2 size={14} />{O.removeLine}</SecondaryButton>
-                </div>
-              )}
+                </>}
+              </div>
             </div>
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-5 py-3 text-sm">
               <Stat label={O.pcs}       value={fmtPcs(l.pcs)} />
+              <Stat label={O.purchasePrice} value={fmtBaht(l.base_price_per_kg)} />
+              <Stat label={O.salePrice} value={l.sale_price_per_kg === null ? O.salePriceNone : fmtBaht(l.sale_price_per_kg)} />
               <Stat label={O.price}     value={fmtBaht(l.price_per_kg)} />
               {l.weighed_pcs < l.pcs && <Stat label={O.estAmount} value={l.est_amount === null ? '–' : fmtBaht(l.est_amount)} />}
               {l.weighed_pcs > 0 && <>
@@ -259,7 +271,8 @@ export function FishOrderDetailV2Page() {
       {editing && (
         <LineDialog so={so} target={editing} taken={new Set(lines.map(l => l.booking_line_id))} cutOptions={cutOptions} onClose={() => setEditing(null)} />
       )}
-      {confirming && <ConfirmDialog soId={so.id} blocked={missingDetail === undefined ? null : O.needDetail(missingDetail)} onClose={() => setConfirming(false)} />}
+      {pricing && <SalePriceDialog line={pricing} onClose={() => setPricing(null)} />}
+      {confirming && <ConfirmDialog soId={so.id} blocked={blocked} onClose={() => setConfirming(false)} />}
       {cancelling && <CancelDialog soId={so.id} onClose={() => setCancelling(false)} />}
     </div>
   );
@@ -318,6 +331,7 @@ function LineDialog({
 
   const [lineId, setLineId] = useState(editing?.booking_line_id ?? '');
   const [pcs, setPcs] = useState(editing ? String(editing.pcs) : '');
+  const [sale, setSale] = useState(editing?.sale_price_per_kg != null ? String(editing.sale_price_per_kg) : '');
   const [spec, setSpec] = useState<SpecDraft>(target.spec);
   const [rows, setRows] = useState<ScheduleDraft[]>(() =>
     target.schedules.map(s => ({ date: s.delivery_date, siteId: s.site_id, pcs: String(s.pcs) })));
@@ -334,6 +348,9 @@ function LineDialog({
   const nameOf = (id: string) => optionOf.get(id)?.name ?? id;
   const adj = specAdj(spec, adjOf);
   const want = parsePcs(pcs);
+  const saleParsed = bl ? parseSalePrice(sale, bl.price_per_kg) : null;
+  const salePrice = saleParsed && 'price' in saleParsed ? saleParsed.price : null;
+  const finalPrice = salePrice === null ? null : salePrice + adj;
 
   const pickLine = (id: string) => {
     setLineId(id);
@@ -354,9 +371,11 @@ function LineDialog({
     if (!bl) { setError(O.needBookingLine); return; }
     const parsed = parseSoLine(pcs, free, spec, rows, today, needsDetail, nameOf);
     if ('error' in parsed) { setError(parsed.error); return; }
+    const priced = parseSalePrice(sale, bl.price_per_kg);
+    if ('error' in priced) { setError(priced.error); return; }
     setError(null);
     try {
-      await save.mutateAsync({ soId: so.id, bookingLineId: bl.line_id, ...parsed });
+      await save.mutateAsync({ soId: so.id, bookingLineId: bl.line_id, salePrice: priced.price, ...parsed });
       onClose();
     } catch (e) {
       setError(errorMessage(e));
@@ -397,12 +416,17 @@ function LineDialog({
           {MULTI_SPEC_TIERS.map(t => (
             <TierChecks key={t} tier={t} spec={spec} options={cutOptions} onChange={setSpec} />
           ))}
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
-            {O.linePrice(fmtBaht(bl.price_per_kg), fmtBaht(adj), fmtBaht(bl.price_per_kg + adj))}
-            {want !== null && bl.avg_kg !== null && (
-              <> · {O.estAmount} {fmtBaht(Math.round(want * bl.avg_kg * (bl.price_per_kg + adj) * 100) / 100)}</>
-            )}
-          </p>
+          <Field label={`${O.salePriceInput} *`} hint={O.salePriceHint(fmtBaht(bl.price_per_kg))}>
+            <input inputMode="decimal" value={sale} onChange={e => setSale(e.target.value)} className={`${inputCls} text-right`} style={inputStyle} aria-label={O.salePriceInput} />
+          </Field>
+          {salePrice !== null && finalPrice !== null && (
+            <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+              {O.salePriceLine(fmtBaht(salePrice), fmtBaht(adj), fmtBaht(finalPrice))}
+              {want !== null && bl.avg_kg !== null && (
+                <> · {O.estAmount} {fmtBaht(Math.round(want * bl.avg_kg * finalPrice * 100) / 100)}</>
+              )}
+            </p>
+          )}
           <BookingScheduleEditor
             rows={rows} onChange={r => { setRows(r); setTouched(true); }}
             sites={sites} today={today} want={want}
@@ -410,6 +434,45 @@ function LineDialog({
           <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{O.planHint}</p>
         </>
       )}
+      {error && <FormError>{error}</FormError>}
+    </Modal>
+  );
+}
+
+/** FR2-4.8 — the price per kg this customer pays, above the purchase side's (v72). */
+function SalePriceDialog({ line, onClose }: { line: SoLineV2; onClose: () => void }) {
+  const save = useSetSalePrice();
+  const [raw, setRaw] = useState(line.sale_price_per_kg === null ? '' : String(line.sale_price_per_kg));
+  const [error, setError] = useState<string | null>(null);
+  const parsed = parseSalePrice(raw, line.base_price_per_kg);
+  const submit = async () => {
+    if ('error' in parsed) { setError(parsed.error); return; }
+    setError(null);
+    try {
+      await save.mutateAsync({ lineId: line.so_line_id, price: parsed.price });
+      onClose();
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  return (
+    <Modal
+      title={`${O.actSalePrice} · ${line.lot_no} ${line.weight_class}`}
+      onClose={onClose}
+      footer={<>
+        <SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton>
+        <PrimaryButton onClick={submit} busy={save.isPending}>{th.common.save}</PrimaryButton>
+      </>}
+    >
+      <Field label={O.salePriceInput} hint={O.salePriceHint(fmtBaht(line.base_price_per_kg))}>
+        <input inputMode="decimal" value={raw} onChange={e => setRaw(e.target.value)} className={`${inputCls} text-right`} style={inputStyle} aria-label={O.salePriceInput} autoFocus />
+      </Field>
+      {'price' in parsed && (
+        <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
+          {O.salePriceLine(fmtBaht(parsed.price), fmtBaht(line.adj_per_kg), fmtBaht(parsed.price + line.adj_per_kg))}
+        </p>
+      )}
+      <p className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{O.salePriceNote}</p>
       {error && <FormError>{error}</FormError>}
     </Modal>
   );

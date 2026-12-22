@@ -3,7 +3,7 @@ import { closedOrder, login } from './fishV2';
 
 // v63 (SmartFishFlow v2, R8): the golden path ends on the executive
 // dashboard. A closed order for ร้านแดชบอร์ด (2 pieces weighing 5 kg issued at
-// 48 baht/kg from a lot bought at 20 baht/kg, v71) shows as 240.00 sales
+// 50 baht/kg from a lot bought at 20 baht/kg, v71) shows as 250.00 sales
 // against 100.00 cost on the margin by customer, its lot's price round is listed, and
 // its schedule is ready to ship. The Fish admin cannot switch the company back
 // to v1 while v2 work is open, and sees what is open.
@@ -20,9 +20,9 @@ test('executive dashboard v2 and the guarded flow switch', async ({ browser }) =
   await margin.getByLabel('แยกตาม').selectOption({ label: 'ลูกค้า' });
   const row = margin.getByRole('row', { name: /ร้านแดชบอร์ด/ });
   await expect(row).toContainText('5.000');
-  await expect(row).toContainText('240.00');
+  await expect(row).toContainText('250.00');
   await expect(row).toContainText('100.00');
-  await expect(row).toContainText('140.00');
+  await expect(row).toContainText('150.00');
 
   const rounds = e.getByRole('region', { name: 'ผลการขายตามรอบราคา' });
   const round = rounds.getByRole('row', { name: new RegExp(lotNo) });

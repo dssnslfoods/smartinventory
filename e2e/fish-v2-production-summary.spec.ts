@@ -22,7 +22,7 @@ test('summary by delivery date, and issuing several orders at once', async ({ br
   await expect(row(0).getByRole('cell').nth(4)).toHaveText('ร้านจองตัว');
   await expect(row(0).getByRole('cell').nth(5)).toHaveText('หน้าร้าน');
   await expect(row(0).getByRole('cell').nth(6)).toHaveText('2');
-  await expect(row(0).getByRole('cell').nth(7)).toHaveText('48.00');
+  await expect(row(0).getByRole('cell').nth(7)).toHaveText('50.00');
   await expect(row(0)).toContainText('ชั่ง 2/2 · เบิก 0/2');
   // Nothing weighed yet: it cannot be ticked.
   await expect(row(2).getByRole('checkbox')).toBeDisabled();
@@ -63,7 +63,7 @@ test('summary by delivery date, and issuing several orders at once', async ({ br
   // The executive reads the summary with prices, but issues nothing.
   const x = await login(browser, 'exec2');
   await x.goto('/fish/production?view=summary');
-  await expect(x.getByRole('row').filter({ hasText: orders[0].soNo })).toContainText('48.00');
+  await expect(x.getByRole('row').filter({ hasText: orders[0].soNo })).toContainText('50.00');
   await expect(x.getByRole('checkbox')).toHaveCount(0);
   await expect(x.getByRole('button', { name: 'เบิกที่เลือก' })).toHaveCount(0);
 });
