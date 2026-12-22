@@ -52,8 +52,8 @@ test('plan a delivery per schedule, print box labels and confirm delivery', asyn
   const sheet = l.locator('.dn-sheet');
   await expect(sheet).toContainText(dlNo);
   await expect(sheet).toContainText('4.000');
-  await expect(sheet).not.toContainText('48.00');
-  await expect(sheet).not.toContainText('240');
+  await expect(sheet).not.toContainText('50.00');
+  await expect(sheet).not.toContainText('250');
 
   // Tracking to delivered.
   await l.goto(detailUrl);
@@ -81,7 +81,7 @@ test('plan a delivery per schedule, print box labels and confirm delivery', asyn
   await expect(s.getByText('ส่งมอบแล้ว', { exact: true }).first()).toBeVisible();
   await expect(s.getByText(dlNo)).toBeVisible();
 
-  // v68 (R12): an invoice on the weighed kg (5.000 × 48 = 240.00) + VAT 7 %.
+  // v68 (R12): an invoice on the weighed kg (5.000 × 50 = 250.00) + VAT 7 %.
   const inv = l.getByRole('region', { name: 'ใบแจ้งหนี้' });
   await expect(inv).toContainText('ยังไม่ได้ออกใบแจ้งหนี้');
   await inv.getByRole('button', { name: 'ออกใบแจ้งหนี้' }).click();
@@ -93,18 +93,18 @@ test('plan a delivery per schedule, print box labels and confirm delivery', asyn
   await expect(paper).toContainText(dlNo);
   await expect(paper).toContainText(soNo);
   await expect(paper).toContainText('5.000');
-  await expect(paper).toContainText('48.00');
-  await expect(paper).toContainText('240.00');
+  await expect(paper).toContainText('50.00');
+  await expect(paper).toContainText('250.00');
   await expect(paper).toContainText('ภาษีมูลค่าเพิ่ม 7%');
-  await expect(paper).toContainText('16.80');
-  await expect(paper).toContainText('256.80');
-  await expect(l.getByTestId('invoice-words')).toHaveText('(สองร้อยห้าสิบหกบาทแปดสิบสตางค์)');
+  await expect(paper).toContainText('17.50');
+  await expect(paper).toContainText('267.50');
+  await expect(l.getByTestId('invoice-words')).toHaveText('(สองร้อยหกสิบเจ็ดบาทห้าสิบสตางค์)');
 
   // One live invoice per delivery; logistics cannot void it.
   await l.goto(detailUrl);
   await expect(inv.getByRole('button', { name: 'ออกใบแจ้งหนี้' })).toHaveCount(0);
   await expect(inv.getByRole('button', { name: 'ยกเลิกใบแจ้งหนี้' })).toHaveCount(0);
-  await expect(inv).toContainText('256.80');
+  await expect(inv).toContainText('267.50');
 
   // Admin voids it with a reason; it can then be issued again.
   const a = await login(browser, 'admin2');

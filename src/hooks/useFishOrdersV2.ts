@@ -53,6 +53,10 @@ export interface SoLineV2 {
   weighed_pcs:       number;
   weighed_kg:        number;
   amount:            number;
+  /** v72 — the price per kg sales set, before the spec; null until set (and on orders confirmed before v72) */
+  sale_price_per_kg: number | null;
+  /** v72 — on a live invoice: the price can no longer change */
+  invoiced:          boolean;
   created_at:        string;
 }
 
@@ -142,6 +146,7 @@ export function useSoLines(soId?: string) {
           pcs: num(raw.pcs), base_price_per_kg: num(raw.base_price_per_kg), adj_per_kg: num(raw.adj_per_kg),
           price_per_kg: num(raw.price_per_kg), avg_kg: numOrNull(raw.avg_kg), est_amount: numOrNull(raw.est_amount),
           weighed_pcs: num(raw.weighed_pcs), weighed_kg: num(raw.weighed_kg), amount: num(raw.amount),
+          sale_price_per_kg: numOrNull(raw.sale_price_per_kg), invoiced: raw.invoiced === true,
         };
       });
     },
@@ -218,15 +223,24 @@ export function useCreateOrderV2() {
   });
 }
 
-/** FR2-4.2–4.4 — add or replace the line for one booking line. */
+/** FR2-4.2–4.4, 4.8 — add or replace the line for one booking line, with its sale price (v72). */
 export function useSetSoLine() {
   return useOrderMutation(async (v: {
     soId: string; bookingLineId: string; pcs: number; options: OptionPayload[]; schedules: SchedulePayload[];
+    salePrice: number;
   }) => {
-    const { error } = await supabase.rpc('fn2_set_so_line', {
+    const { error } = await supabase.rpc('fn2_set_so_line_priced', {
       p_so_id: v.soId, p_booking_line_id: v.bookingLineId, p_pcs: v.pcs,
-      p_options: v.options, p_schedules: v.schedules,
+      p_options: v.options, p_schedules: v.schedules, p_sale_price: v.salePrice,
     });
+    if (error) throw error;
+  });
+}
+
+/** FR2-4.8 — the line's sale price per kg, until the line is invoiced (v72). */
+export function useSetSalePrice() {
+  return useOrderMutation(async (v: { lineId: string; price: number }) => {
+    const { error } = await supabase.rpc('fn2_set_sale_price', { p_so_line_id: v.lineId, p_price: v.price });
     if (error) throw error;
   });
 }

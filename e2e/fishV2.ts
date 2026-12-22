@@ -89,6 +89,7 @@ export async function confirmedOrder(
     .selectOption({ label: `${bookingNo} · ${lotNo} · ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 2 ตัว` });
   await dialog(s).getByRole('combobox', { name: 'Tier 1 — รูปแบบการแล่' }).selectOption({ label: 'ขอดเกล็ด' });
   await dialog(s).getByRole('group', { name: 'การบรรจุ' }).getByLabel('ลังโฟม', { exact: true }).check();
+  await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('50');
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s)).toBeHidden();
   await s.getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();

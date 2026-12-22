@@ -4,7 +4,7 @@ import { dialog, login, pricedLot } from './fishV2';
 // v61 (SmartFishFlow v2, R6): salesv2 books 2 pieces and confirms a sales
 // order for them; production2 weighs each piece (2.4 + 2.6 kg), issues them
 // from the pool, records 4 kg output and 0.8 kg by-product (yield 80%) and
-// closes the order; sales then see the real amount, 5 kg × 48 = 240 baht,
+// closes the order; sales then see the real amount, 5 kg × 50 = 250 baht,
 // and the order ready to ship.
 
 test('weigh each piece, issue, record output and close a production order', async ({ browser }) => {
@@ -39,6 +39,7 @@ test('weigh each piece, issue, record output and close a production order', asyn
   await dialog(s).getByRole('combobox', { name: 'Tier 1 — รูปแบบการแล่' }).selectOption({ label: 'ขอดเกล็ด' });
   await dialog(s).getByRole('group', { name: 'การบรรจุ' }).getByLabel('ลังโฟม', { exact: true }).check();
   await dialog(s).getByRole('group', { name: 'เอกสารพิเศษ' }).getByLabel('ใบรับรองผลวิเคราะห์ (COA)', { exact: true }).check();
+  await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('50');
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s)).toBeHidden();
   await s.getByRole('button', { name: 'ยืนยันใบสั่งขาย' }).click();
@@ -77,7 +78,7 @@ test('weigh each piece, issue, record output and close a production order', asyn
 
   // Sales already see the real amount, and no estimate once every piece is weighed.
   await s.goto(orderUrl);
-  await expect(s.getByLabel('ยอดจริง (จากน้ำหนักที่ชั่ง)')).toHaveText('240.00');
+  await expect(s.getByLabel('ยอดจริง (จากน้ำหนักที่ชั่ง)')).toHaveText('250.00');
   await expect(s.getByText('รวมประมาณการ', { exact: true })).toHaveCount(0);
   await expect(s.getByText('ยอดประมาณการ (บาท)', { exact: true })).toHaveCount(0);
 
@@ -108,7 +109,7 @@ test('weigh each piece, issue, record output and close a production order', asyn
   // Sales: ready to ship, real amount kept.
   await s.reload();
   await expect(s.getByText('รอจัดส่ง', { exact: true })).toBeVisible();
-  await expect(s.getByLabel('ยอดจริง (จากน้ำหนักที่ชั่ง)')).toHaveText('240.00');
+  await expect(s.getByLabel('ยอดจริง (จากน้ำหนักที่ชั่ง)')).toHaveText('250.00');
   await s.goto('/fish/orders');
-  await expect(s.getByRole('row', { name: new RegExp(soNo) })).toContainText('240.00');
+  await expect(s.getByRole('row', { name: new RegExp(soNo) })).toContainText('250.00');
 });
