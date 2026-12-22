@@ -163,10 +163,10 @@ function useBookingMutation<TVars, TOut>(fn: (vars: TVars) => Promise<TOut>) {
   });
 }
 
-/** FR2-3.1–3.4 — book every line or none; returns the new booking id. */
+/** FR2-3.1–3.4 — book every line or none, oldest lot first (v71); returns the new booking id. */
 export function useBook() {
   return useBookingMutation(async (v: { customerId: string; lines: LinePayload[]; note: string }) => {
-    const { data, error } = await supabase.rpc('fn2_book', {
+    const { data, error } = await supabase.rpc('fn2_book_species', {
       p_customer_id: v.customerId, p_lines: v.lines, p_note: v.note.trim() || null,
     });
     if (error) throw error;
@@ -174,11 +174,14 @@ export function useBook() {
   });
 }
 
-/** FR2-3.5 — re-plan a line; a plan short of the free pieces gives the rest back. */
-export function useSetBookingSchedules() {
-  return useBookingMutation(async (v: { lineId: string; schedules: SchedulePayload[]; reason: string }) => {
-    const { error } = await supabase.rpc('fn2_set_booking_schedules', {
-      p_line_id: v.lineId, p_schedules: v.schedules, p_reason: v.reason.trim() || null,
+/**
+ * FR2-3.5 — one delivery plan for the booking's lines of one size; a plan short
+ * of the free pieces gives the rest back, newest lot first (v71).
+ */
+export function useSetBookingPlan() {
+  return useBookingMutation(async (v: { lineIds: string[]; schedules: SchedulePayload[]; reason: string }) => {
+    const { error } = await supabase.rpc('fn2_set_booking_plan', {
+      p_line_ids: v.lineIds, p_schedules: v.schedules, p_reason: v.reason.trim() || null,
     });
     if (error) throw error;
   });

@@ -16,8 +16,43 @@ export async function login(browser: Browser, role: string): Promise<Page> {
 }
 export const dialog = (p: Page) => p.getByRole('dialog');
 
-/** A received, priced v2 lot: 10 TUNA 3–6 kg bought at 100 baht a piece, all 10 arrive, approved at 48 baht/kg. */
+const API = 'http://127.0.0.1:55437';
+
+/**
+ * Write off every free piece of the OTHER company's pool. Booking takes the
+ * oldest lot first (v71), so a spec that wants its own lot booked empties what
+ * earlier specs left. Held pieces stay held.
+ */
+export async function drainPool(): Promise<void> {
+  const auth = await fetch(`${API}/auth/v1/token?grant_type=password`, {
+    method: 'POST', body: JSON.stringify({ email: 'admin2@e2e.test', password: 'e2e-fixture' }),
+  });
+  const headers = { authorization: `Bearer ${(await auth.json()).access_token}`, 'content-type': 'application/json' };
+  const res = await fetch(`${API}/rest/v1/v2_pool_balance?select=lot_group_id,available_pcs&available_pcs=gt.0`, { headers });
+  for (const g of await res.json() as { lot_group_id: string; available_pcs: number }[]) {
+    const r = await fetch(`${API}/rest/v1/rpc/fn2_adjust_pool`, {
+      method: 'POST', headers,
+      body: JSON.stringify({ p_lot_group_id: g.lot_group_id, p_pcs: -g.available_pcs, p_reason: 'e2e' }),
+    });
+    expect(r.ok, await r.text()).toBe(true);
+  }
+}
+
+/** Set the one price of a species and size, as the signed-in buyer on the pricing page. */
+export async function setPrice(p: Page, size: RegExp, price: string): Promise<void> {
+  await p.goto('/fish/pricing');
+  await p.getByRole('article', { name: size }).getByRole('button', { name: 'กำหนดราคา' }).click();
+  await dialog(p).getByLabel('ราคา/กก. (บาท)').fill(price);
+  await dialog(p).getByRole('button', { name: 'ยืนยัน' }).click();
+  await expect(dialog(p)).toBeHidden();
+}
+
+/**
+ * A received, priced v2 lot, the only one with free pieces: 10 TUNA 3–6 kg
+ * bought at 100 baht a piece, all 10 arrive, priced 48 baht/kg.
+ */
 export async function pricedLot(browser: Browser): Promise<string> {
+  await drainPool();
   const p = await login(browser, 'purchase2');
   await p.goto('/fish/lots/new');
   await p.locator('select').first().selectOption({ label: 'TUNA · ปลาทูน่า' });
@@ -34,21 +69,8 @@ export async function pricedLot(browser: Browser): Promise<string> {
   await dialog(p).getByRole('button', { name: 'ยืนยัน' }).click();
   await expect(dialog(p)).toBeHidden();
 
-  await p.goto('/fish/pricing');
-  const row = p.getByRole('article', { name: new RegExp(`${lotNo}.*ทูน่า 3–6`) });
-  await row.getByRole('button', { name: 'ขอราคา' }).click();
-  await dialog(p).getByLabel('ราคา/กก. (บาท)').fill('48');
-  await dialog(p).getByRole('button', { name: 'ขอราคา' }).click();
-  await expect(dialog(p)).toBeHidden();
+  await setPrice(p, /ปลาทูน่า ทูน่า 3–6/, '48');
   await p.context().close();
-
-  const h = await login(browser, 'hosales2');
-  await h.goto('/fish/pricing');
-  await h.getByRole('article', { name: new RegExp(lotNo) }).getByRole('button', { name: 'อนุมัติ' }).click();
-  await dialog(h).getByLabel('ราคา/กก. (บาท)').fill('48');
-  await dialog(h).getByRole('button', { name: 'อนุมัติ' }).click();
-  await expect(dialog(h)).toBeHidden();
-  await h.context().close();
   return lotNo;
 }
 
@@ -69,7 +91,7 @@ export async function closedOrder(
   await s.getByLabel('ลูกค้า', { exact: true }).fill(customer.search);
   await s.getByRole('button', { name: customer.pick }).click();
   await s.getByRole('combobox', { name: 'รายการ 1', exact: true })
-    .selectOption({ label: `${lotNo} · ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 10 ตัว · 48.00 บ./กก.` });
+    .selectOption({ label: 'ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 10 ตัว · 48.00 บ./กก.' });
   await s.getByLabel('จำนวน (ตัว) 1', { exact: true }).fill('2');
   await s.getByRole('button', { name: 'เพิ่มวันส่ง' }).click();
   await expect(s.getByText('วางแผนแล้ว 2/2 ตัว')).toBeVisible();

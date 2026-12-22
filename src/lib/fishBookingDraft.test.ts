@@ -1,17 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import {
-  parsePcs, plannedPcs, parseSchedules, parseBookingDraft, estAmount, type LineDraft, type GroupInfo,
+  parsePcs, plannedPcs, parseSchedules, parseBookingDraft, estAmount, type LineDraft, type SizeInfo,
 } from './fishBookingDraft';
 import { th } from '@/i18n/th';
 
 const B = th.fish.bookings;
 const TODAY = '2026-12-07';
-const groups = new Map<string, GroupInfo>([
-  ['g1', { label: 'LOT-1 1–2 กก.', available: 10 }],
-  ['g2', { label: 'LOT-1 2–4 กก.', available: 4 }],
+const groups = new Map<string, SizeInfo>([
+  ['g1', { label: 'ปลา 1–2 กก.', available: 10 }],
+  ['g2', { label: 'ปลา 2–4 กก.', available: 4 }],
 ]);
 const line = (over: Partial<LineDraft>): LineDraft => ({
-  key: 'k', groupId: 'g1', pcs: '6',
+  key: 'k', sizeId: 'g1', pcs: '6',
   schedules: [{ date: '2026-12-08', siteId: 's1', pcs: '4' }, { date: '2026-12-09', siteId: 's2', pcs: '2' }],
   ...over,
 });
@@ -51,24 +51,24 @@ describe('parseSchedules', () => {
 });
 
 describe('parseBookingDraft', () => {
-  it('builds the fn2_book payload', () => {
-    const r = parseBookingDraft('c1', [line({}), line({ key: 'k2', groupId: 'g2', pcs: '1', schedules: [{ date: TODAY, siteId: 's1', pcs: '1' }] })], groups, TODAY);
+  it('builds the fn2_book_species payload', () => {
+    const r = parseBookingDraft('c1', [line({}), line({ key: 'k2', sizeId: 'g2', pcs: '1', schedules: [{ date: TODAY, siteId: 's1', pcs: '1' }] })], groups, TODAY);
     expect(r).toEqual({ lines: [
-      { lot_group_id: 'g1', pcs: 6, schedules: [
+      { weight_class_id: 'g1', pcs: 6, schedules: [
         { delivery_date: '2026-12-08', site_id: 's1', pcs: 4 }, { delivery_date: '2026-12-09', site_id: 's2', pcs: 2 }] },
-      { lot_group_id: 'g2', pcs: 1, schedules: [{ delivery_date: TODAY, site_id: 's1', pcs: 1 }] },
+      { weight_class_id: 'g2', pcs: 1, schedules: [{ delivery_date: TODAY, site_id: 's1', pcs: 1 }] },
     ] });
   });
   it('names what is missing or wrong', () => {
     expect(parseBookingDraft(null, [line({})], groups, TODAY)).toEqual({ error: B.needCustomer });
     expect(parseBookingDraft('c1', [], groups, TODAY)).toEqual({ error: B.needLine });
-    expect(parseBookingDraft('c1', [line({ groupId: '' })], groups, TODAY)).toEqual({ error: B.needGroup });
-    expect(parseBookingDraft('c1', [line({ groupId: 'gone' })], groups, TODAY)).toEqual({ error: B.needGroup });
+    expect(parseBookingDraft('c1', [line({ sizeId: '' })], groups, TODAY)).toEqual({ error: B.needGroup });
+    expect(parseBookingDraft('c1', [line({ sizeId: 'gone' })], groups, TODAY)).toEqual({ error: B.needGroup });
     expect(parseBookingDraft('c1', [line({}), line({ key: 'k2' })], groups, TODAY)).toEqual({ error: B.dupGroup });
     expect(parseBookingDraft('c1', [line({ pcs: '2.5' })], groups, TODAY)).toEqual({ error: B.pcsWhole });
-    expect(parseBookingDraft('c1', [line({ groupId: 'g2', pcs: '5' })], groups, TODAY)).toEqual({ error: B.overAvail('LOT-1 2–4 กก.', 4) });
+    expect(parseBookingDraft('c1', [line({ sizeId: 'g2', pcs: '5' })], groups, TODAY)).toEqual({ error: B.overAvail('ปลา 2–4 กก.', 4) });
     expect(parseBookingDraft('c1', [line({ schedules: [] })], groups, TODAY)).toEqual({ error: B.needSchedule });
-    expect(parseBookingDraft('c1', [line({ pcs: '7' })], groups, TODAY)).toEqual({ error: B.sumMismatch('LOT-1 1–2 กก.', 6, 7) });
+    expect(parseBookingDraft('c1', [line({ pcs: '7' })], groups, TODAY)).toEqual({ error: B.sumMismatch('ปลา 1–2 กก.', 6, 7) });
   });
 });
 

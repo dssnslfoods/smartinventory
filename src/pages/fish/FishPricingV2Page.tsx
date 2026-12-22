@@ -1,41 +1,35 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Tag, Search, Send, Check, X as XIcon, Gavel, History, Clock, CheckCircle2, Users, TrendingUp, TrendingDown,
-} from 'lucide-react';
+import { Tag, Search, Gavel, History, CheckCircle2, Users, TrendingUp, TrendingDown } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { usePoolGroupBalance, type PoolGroupBalance } from '@/hooks/useFishLotsV2';
 import { usePriceBroadcast } from '@/hooks/useFishPricing';
 import { useBookingLines, useBookings, type BookingLine } from '@/hooks/useFishBookingsV2';
 import { useUserDirectory } from '@/hooks/useFishAllocations';
 import {
-  usePriceRounds, useV2GroupCosts, useRequestPriceV2, useDecidePriceV2, useSetGroupPrice,
-  type PriceRoundRow,
+  usePriceRounds, useSpeciesPrices, useV2GroupCosts, useSetSpeciesPrice,
+  type GroupCost, type SpeciesPrice,
 } from '@/hooks/useFishPricingV2';
-import { roundsByGroup, marginPct, parsePrice, groupCardStatus, bookingTotals, type GroupCardStatus } from '@/lib/fishPriceRounds';
+import { marginPct, parsePrice, bookingTotals } from '@/lib/fishPriceRounds';
+import { priceCards, type PriceCard } from '@/lib/fishPriceCards';
 import { errorMessage } from '@/lib/errors';
 import { fmtKg, fmtBaht, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { Modal, Field, PrimaryButton, SecondaryButton, PriceStatusBadge, BookingStatusBadge, Pager, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { Modal, Field, PrimaryButton, SecondaryButton, BookingStatusBadge, Pager, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
 import { ACCENT, inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fishUiShared';
 
-// Flow v2, FR2-2.1–2.5 — prices per weight-class group, in rounds. purchase
-// asks; ho_sales / executive / admin decide; executive / admin may set a
-// group's price directly. Buttons follow SRS v2 3.2; the fn2_* RPCs enforce
-// the same rules. Every reader here is a cost role (route guard + RLS).
-// One card per group (2026-12-14): its status (waiting for a price, waiting
-// for approval, ready to sell) stands out, its recent rounds are listed, and
-// each round opens who booked at that price.
+// Flow v2 (v71) — one selling price per species and weight class, whatever
+// each lot cost. purchase / admin set it, in as many rounds as needed, and it
+// takes effect at once; ho_sales and executive read. The cost of every lot on
+// hand is listed under the price. Every reader here is a cost role (route
+// guard + RLS).
 
-type View = 'all' | GroupCardStatus | 'history';
-type Target = { groupId: string; label: string; cost: number | null; costPcs: number | null };
+type Status = 'noprice' | 'priced';
+type View = 'all' | Status | 'history';
 type Dialog =
-  | ({ kind: 'request' } & Target)
-  | ({ kind: 'set'; current: number | null } & Target)
-  | ({ kind: 'history' } & Target)
-  | ({ kind: 'track'; roundId: string | null } & Target)
-  | { kind: 'approve' | 'reject'; round: PriceRoundRow; label: string }
+  | { kind: 'set' | 'history'; classId: string }
+  | { kind: 'track'; classId: string; roundId: string | null }
   | null;
 
 const P  = th.fish.pricing;
@@ -45,12 +39,11 @@ const fmtPcs = (n: number) => n.toLocaleString('th-TH');
 const filterStyle = { backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--text)' } as const;
 
 // One look per card status: the colour band, the pill and its icon.
-const STATUS_LOOK: Record<GroupCardStatus, { band: string; pill: string; Icon: typeof Clock }> = {
-  pending: { band: '#f59e0b', pill: 'bg-amber-100 text-amber-800 [.dark_&]:bg-amber-900/40 [.dark_&]:text-amber-300', Icon: Clock },
+const STATUS_LOOK: Record<Status, { band: string; pill: string; Icon: typeof Tag }> = {
   noprice: { band: '#f43f5e', pill: 'bg-rose-100 text-rose-700 [.dark_&]:bg-rose-900/40 [.dark_&]:text-rose-300', Icon: Tag },
   priced:  { band: '#10b981', pill: 'bg-emerald-100 text-emerald-700 [.dark_&]:bg-emerald-900/40 [.dark_&]:text-emerald-300', Icon: CheckCircle2 },
 };
-const ORDER: Record<GroupCardStatus, number> = { pending: 0, noprice: 1, priced: 2 };
+const ORDER: Record<Status, number> = { noprice: 0, priced: 1 };
 
 function Th({ children, right }: { children: React.ReactNode; right?: boolean }) {
   return (
@@ -68,7 +61,7 @@ function Td({ children, right, muted, className }: { children: React.ReactNode; 
   );
 }
 
-function ActBtn({ onClick, children, tone, solid }: { onClick: () => void; children: React.ReactNode; tone?: 'ok' | 'bad'; solid?: boolean }) {
+function ActBtn({ onClick, children, solid }: { onClick: () => void; children: React.ReactNode; solid?: boolean }) {
   return (
     <button
       type="button"
@@ -76,10 +69,8 @@ function ActBtn({ onClick, children, tone, solid }: { onClick: () => void; child
       className={cn(
         'inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors',
         solid ? 'text-white border-transparent hover:opacity-90' : 'hover:bg-[var(--bg-alt)]',
-        !solid && tone === 'ok' && 'text-emerald-700 border-emerald-300 [.dark_&]:text-emerald-400 [.dark_&]:border-emerald-800',
-        !solid && tone === 'bad' && 'text-red-600 border-red-300 [.dark_&]:text-red-400 [.dark_&]:border-red-800',
       )}
-      style={solid ? { backgroundColor: tone === 'ok' ? '#059669' : ACCENT } : tone ? undefined : { borderColor: 'var(--border)', color: 'var(--text)' }}
+      style={solid ? { backgroundColor: ACCENT } : { borderColor: 'var(--border)', color: 'var(--text)' }}
     >
       {children}
     </button>
@@ -98,96 +89,81 @@ function MarginPill({ price, cost }: { price: number | null; cost: number | null
   );
 }
 
-const groupLabel = (lotNo: string | null, cls: string | null) => `${lotNo ?? '–'} · ${cls ?? '–'}`;
-
 export function FishPricingV2Page() {
   const role = useFishRole();
-  const canRequest = role === 'purchase' || role === 'admin';
-  const canDecide  = role === 'ho_sales' || role === 'executive' || role === 'admin';
-  const canSet     = role === 'executive' || role === 'admin';
+  const canSet = role === 'purchase' || role === 'admin';
 
   usePriceBroadcast();
-  const { data: rounds = [], isLoading } = usePriceRounds();
+  const { data: rounds = [] } = usePriceRounds();
+  const { data: prices = [], isLoading } = useSpeciesPrices();
   const { data: pool = [], isLoading: poolLoading } = usePoolGroupBalance();
-  const { data: costs } = useV2GroupCosts();
+  const { data: costs = new Map<string, GroupCost>() } = useV2GroupCosts();
   const { data: users = [] } = useUserDirectory();
+  const { data: bookingLines = [] } = useBookingLines();
 
   const [view, setView] = useState<View>('all');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [dialog, setDialog] = useState<Dialog>(null);
 
-  const byGroup = useMemo(() => roundsByGroup(rounds), [rounds]);
   const names = useMemo(() => new Map(users.map(u => [u.id, u.full_name ?? '–'])), [users]);
-  // FR2-2.1: pieces still booked at each round's price (released ones excluded).
-  const { data: bookingLines = [] } = useBookingLines();
+  // Each lot's round points back to its size's round and weight class.
+  const lotRound = useMemo(() => new Map(rounds.map(r => [r.id, r])), [rounds]);
+  // Pieces still booked at each price round of a size (released ones excluded).
   const booked = useMemo(() => {
     const m = new Map<string, number>();
-    for (const l of bookingLines) m.set(l.price_round_id, (m.get(l.price_round_id) ?? 0) + l.open_pcs);
+    for (const l of bookingLines) {
+      const id = lotRound.get(l.price_round_id)?.species_price_id;
+      if (id) m.set(id, (m.get(id) ?? 0) + l.open_pcs);
+    }
     return m;
-  }, [bookingLines]);
-  const costOf = (groupId: string) => costs?.get(groupId) ?? { pcs: null, kg: null };
+  }, [bookingLines, lotRound]);
+
+  const cards = useMemo(() => priceCards(pool, prices, costs), [pool, prices, costs]);
+  const statusOf = (c: PriceCard<PoolGroupBalance, SpeciesPrice>): Status => (c.current ? 'priced' : 'noprice');
 
   const needle = q.trim().toLowerCase();
-  const matches = (lotNo: string | null, species: string | null, cls: string | null) =>
-    !needle || [lotNo, species, cls].some(v => (v ?? '').toLowerCase().includes(needle));
+  const matches = (...v: string[]) => !needle || v.some(x => x.toLowerCase().includes(needle));
 
-  // FR2-2.1: the groups still on hand, plus any with an open request.
-  const cards = pool
-    .filter(g => g.on_hand_pcs > 0 || byGroup.get(g.lot_group_id)?.pending)
-    .map(g => ({ g, state: byGroup.get(g.lot_group_id), status: groupCardStatus(byGroup.get(g.lot_group_id)) }));
-  const counts = { all: cards.length, noprice: 0, pending: 0, priced: 0 } as Record<'all' | GroupCardStatus, number>;
-  for (const c of cards) counts[c.status] += 1;
+  const counts = { all: cards.length, noprice: 0, priced: 0 } as Record<'all' | Status, number>;
+  for (const c of cards) counts[statusOf(c)] += 1;
   const shown = cards
-    .filter(c => (view === 'all' || c.status === view) && matches(c.g.lot_no, c.g.species, c.g.weight_class))
-    .sort((a, b) => ORDER[a.status] - ORDER[b.status] || a.g.lot_no.localeCompare(b.g.lot_no) || a.g.min_kg - b.g.min_kg);
-  const history = rounds.filter(r => matches(r.lot_no, r.species, r.weight_class));
+    .filter(c => (view === 'all' || statusOf(c) === view) && matches(c.species, c.weight_class, ...c.lots.map(l => l.lot_no)))
+    .sort((a, b) => ORDER[statusOf(a)] - ORDER[statusOf(b)] || a.species.localeCompare(b.species, 'th') || a.min_kg - b.min_kg);
+  const history = prices.filter(r => matches(r.species, r.weight_class));
   const pages = Math.ceil(history.length / PAGE_SIZE);
   const current = Math.min(page, Math.max(pages, 1));
-
-  const target = (g: PoolGroupBalance): Target => ({
-    groupId: g.lot_group_id, label: groupLabel(g.lot_no, g.weight_class),
-    cost: costOf(g.lot_group_id).kg, costPcs: costOf(g.lot_group_id).pcs,
-  });
 
   const views: { id: View; label: string; count?: number; dot?: string }[] = [
     { id: 'all',     label: P2.filterAll,     count: counts.all },
     { id: 'noprice', label: P2.filterNoPrice, count: counts.noprice, dot: STATUS_LOOK.noprice.band },
-    { id: 'pending', label: P2.filterPending, count: counts.pending, dot: STATUS_LOOK.pending.band },
     { id: 'priced',  label: P2.filterPriced,  count: counts.priced,  dot: STATUS_LOOK.priced.band },
     { id: 'history', label: P2.tabHistory },
   ];
 
-  const card = ({ g, state, status }: (typeof cards)[number]) => {
+  const card = (c: PriceCard<PoolGroupBalance, SpeciesPrice>) => {
+    const status = statusOf(c);
     const look = STATUS_LOOK[status];
-    const cur = state?.current ?? null;
-    const pend = state?.pending ?? null;
-    const gc = costOf(g.lot_group_id);
-    const label = groupLabel(g.lot_no, g.weight_class);
-    // Newest first; requests not yet decided have no round number.
-    const recent = [...(state?.rounds ?? [])].reverse();
+    const cur = c.current;
+    const label = `${c.species} ${c.weight_class}`;
     return (
-      <article key={g.lot_group_id} aria-label={`${g.lot_no} · ${g.species} ${g.weight_class}`} data-status={status}
+      <article key={c.weight_class_id} aria-label={label} data-status={status}
         className="rounded-2xl border overflow-hidden flex flex-col shadow-sm hover:shadow-md transition-shadow"
         style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
         <div className="h-1.5" style={{ backgroundColor: look.band }} />
         <div className="p-4 flex flex-col gap-3 flex-1">
-          {/* Who and where */}
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <Link to={`/fish/lots/${g.lot_id}`} className="font-mono text-xs hover:underline" style={{ color: 'var(--text-muted)' }}>{g.lot_no}</Link>
-              <h3 className="text-base font-bold leading-tight" style={{ color: 'var(--text)' }}>{g.species} <span style={{ color: ACCENT_INK }}>{g.weight_class}</span></h3>
-            </div>
+            <h3 className="min-w-0 text-base font-bold leading-tight" style={{ color: 'var(--text)' }}>{c.species} <span style={{ color: ACCENT_INK }}>{c.weight_class}</span></h3>
             <span className={cn('inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold whitespace-nowrap', look.pill)} title={P2.cardStatusHint[status]}>
               <look.Icon size={13} />{P2.cardStatus[status]}
             </span>
           </div>
 
-          {/* Stock and cost */}
+          {/* Stock and cost, every lot together */}
           <div className="grid grid-cols-3 gap-2 text-center">
-            <Tile label={P2.availPcs} value={fmtPcs(g.available_pcs)} sub={P2.stock(fmtPcs(g.available_pcs), fmtPcs(g.on_hand_pcs))} />
-            <Tile label={P2.onHandKg} value={fmtKg(g.on_hand_kg)} sub={g.avg_kg === null ? undefined : `${fmtKg(g.avg_kg)} ${P2.avgKg}`} />
-            <Tile label={th.fish.lotsV2.costPerPcs} value={fmtBaht(gc.pcs)} sub={gc.kg === null ? undefined : `≈ ${fmtBaht(gc.kg)}/กก.`} />
+            <Tile label={P2.availPcs} value={fmtPcs(c.available_pcs)} sub={P2.stock(fmtPcs(c.available_pcs), fmtPcs(c.on_hand_pcs))} />
+            <Tile label={P2.onHandKg} value={fmtKg(c.on_hand_kg)} sub={P2.lotCount(c.lots.length)} />
+            <Tile label={P2.avgCostPcs} value={fmtBaht(c.cost.pcs)} sub={c.cost.kg === null ? undefined : `≈ ${fmtBaht(c.cost.kg)}/กก.`} />
           </div>
 
           {/* The price in force */}
@@ -196,12 +172,12 @@ export function FishPricingV2Page() {
               <>
                 <div>
                   <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{P2.currentPrice}</span>
-                  <span className="text-2xl font-extrabold tabular-nums" style={{ color: 'var(--text)' }} data-testid="current-price">{fmtBaht(cur.approved_price_per_kg)}</span>
+                  <span className="text-2xl font-extrabold tabular-nums" style={{ color: 'var(--text)' }} data-testid="current-price">{fmtBaht(cur.price_per_kg)}</span>
                   <span className="ml-1 text-xs" style={{ color: 'var(--text-muted)' }}>{P2.perKg}</span>
                 </div>
                 <div className="text-right space-y-1">
-                  <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{P2.roundNo(cur.round_no ?? 0)} · {cur.source === 'DIRECT' ? P.sourceDirect : P.sourceRequest}</span>
-                  <MarginPill price={cur.approved_price_per_kg} cost={gc.kg} />
+                  <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{P2.roundNo(cur.round_no)} · {fmtDateTime(cur.set_at)}</span>
+                  <MarginPill price={cur.price_per_kg} cost={c.cost.kg} />
                 </div>
               </>
             ) : (
@@ -209,79 +185,71 @@ export function FishPricingV2Page() {
             )}
           </div>
 
-          {/* An open request */}
-          {pend && (
-            <div className="rounded-xl border border-amber-300 bg-amber-50 [.dark_&]:bg-amber-900/20 [.dark_&]:border-amber-800 px-3 py-2.5 space-y-2">
-              <div className="flex items-start justify-between gap-2">
-                <div className="text-sm" style={{ color: 'var(--text)' }}>
-                  <span className="font-semibold">{P2.pendingBox(fmtBaht(pend.requested_price_per_kg), pend.requested_by ? names.get(pend.requested_by) ?? '–' : '–')}</span>
-                  <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>
-                    {fmtDateTime(pend.created_at)}{cur ? ` · ${P2.pendingOver}` : ''}
-                  </span>
-                </div>
-                <MarginPill price={pend.requested_price_per_kg} cost={pend.cost_per_kg_snapshot} />
-              </div>
-              {canDecide && (
-                <div className="grid grid-cols-2 gap-2">
-                  <ActBtn solid tone="ok" onClick={() => setDialog({ kind: 'approve', round: pend, label })}><Check size={13} />{P.actApprove}</ActBtn>
-                  <ActBtn tone="bad" onClick={() => setDialog({ kind: 'reject', round: pend, label })}><XIcon size={13} />{P.actReject}</ActBtn>
-                </div>
-              )}
-            </div>
-          )}
+          {/* What each lot cost: for setting the price, not part of it */}
+          <details className="rounded-lg border px-3 py-2" style={{ borderColor: 'var(--border)' }}>
+            <summary className="text-xs font-semibold cursor-pointer" style={{ color: 'var(--text-muted)' }}>{P2.lotCosts(c.lots.length)}</summary>
+            <ul className="mt-1.5 space-y-1">
+              {c.lots.map(l => {
+                const gc = costs.get(l.lot_group_id);
+                return (
+                  <li key={l.lot_group_id} className="flex items-center justify-between gap-2 text-xs">
+                    <Link to={`/fish/lots/${l.lot_id}`} className="font-mono hover:underline" style={{ color: ACCENT_INK }}>{l.lot_no}</Link>
+                    <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
+                      {P2.lotLine(fmtPcs(l.available_pcs), fmtBaht(gc?.pcs ?? null), fmtBaht(gc?.kg ?? null))}
+                    </span>
+                    {cur && <MarginPill price={cur.price_per_kg} cost={gc?.kg ?? null} />}
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
 
           {/* Price history, each round with its bookings */}
           <div>
             <h4 className="text-xs font-semibold mb-1.5 flex items-center gap-1" style={{ color: 'var(--text-muted)' }}><History size={12} />{P2.historyMini}</h4>
-            {recent.length === 0 ? (
+            {c.rounds.length === 0 ? (
               <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{P2.historyNone}</p>
             ) : (
               <ol className="space-y-1" aria-label={P2.historyMini}>
-                {recent.slice(0, 4).map(r => {
+                {c.rounds.slice(0, 4).map(r => {
                   const n = booked.get(r.id) ?? 0;
                   return (
                     <li key={r.id} className="flex items-center gap-2 text-xs">
-                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: r.status === 'APPROVED' ? '#10b981' : r.status === 'PENDING' ? '#f59e0b' : r.status === 'REJECTED' ? '#ef4444' : '#9ca3af' }} />
-                      <span className="w-12 shrink-0" style={{ color: 'var(--text-muted)' }}>{r.round_no === null ? '–' : P2.roundNo(r.round_no)}</span>
-                      <span className="w-16 shrink-0 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>
-                        {fmtBaht(r.approved_price_per_kg ?? r.requested_price_per_kg)}
-                      </span>
-                      <PriceStatusBadge status={r.status} />
-                      <span className="hidden sm:inline truncate" style={{ color: 'var(--text-muted)' }}>{fmtDateTime(r.decided_at ?? r.created_at)}</span>
-                      {r.round_no !== null && (
-                        <button type="button" onClick={() => setDialog({ kind: 'track', roundId: r.id, ...target(g) })}
-                          className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium hover:bg-[var(--bg-alt)] whitespace-nowrap"
-                          style={{ borderColor: 'var(--border)', color: n > 0 ? ACCENT : 'var(--text-muted)' }}>
-                          <Users size={11} />{P2.bookedBtn(fmtPcs(n))}
-                        </button>
-                      )}
+                      <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: r.superseded_at ? '#9ca3af' : '#10b981' }} />
+                      <span className="w-12 shrink-0" style={{ color: 'var(--text-muted)' }}>{P2.roundNo(r.round_no)}</span>
+                      <span className="w-16 shrink-0 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{fmtBaht(r.price_per_kg)}</span>
+                      <span className="hidden sm:inline truncate" style={{ color: 'var(--text-muted)' }}>{fmtDateTime(r.set_at)}</span>
+                      <button type="button" onClick={() => setDialog({ kind: 'track', classId: c.weight_class_id, roundId: r.id })}
+                        className="ml-auto inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-medium hover:bg-[var(--bg-alt)] whitespace-nowrap"
+                        style={{ borderColor: 'var(--border)', color: n > 0 ? ACCENT : 'var(--text-muted)' }}>
+                        <Users size={11} />{P2.bookedBtn(fmtPcs(n))}
+                      </button>
                     </li>
                   );
                 })}
               </ol>
             )}
-            {recent.length > 4 && (
-              <button type="button" onClick={() => setDialog({ kind: 'history', ...target(g) })} className="mt-1 text-[11px] hover:underline" style={{ color: ACCENT_INK }}>
-                {P2.moreHistory(recent.length)}
+            {c.rounds.length > 4 && (
+              <button type="button" onClick={() => setDialog({ kind: 'history', classId: c.weight_class_id })} className="mt-1 text-[11px] hover:underline" style={{ color: ACCENT_INK }}>
+                {P2.moreHistory(c.rounds.length)}
               </button>
             )}
           </div>
 
-          {/* Actions */}
           <div className="mt-auto pt-2 flex flex-wrap gap-2 border-t" style={{ borderColor: 'var(--border)' }}>
-            {canRequest && !pend && (
-              <ActBtn solid={status === 'noprice'} onClick={() => setDialog({ kind: 'request', ...target(g) })}><Send size={13} />{P.actRequest}</ActBtn>
-            )}
             {canSet && (
-              <ActBtn onClick={() => setDialog({ kind: 'set', current: cur?.approved_price_per_kg ?? null, ...target(g) })}><Gavel size={13} />{P.actSetPrice}</ActBtn>
+              <ActBtn solid={status === 'noprice'} onClick={() => setDialog({ kind: 'set', classId: c.weight_class_id })}><Gavel size={13} />{P.actSetPrice}</ActBtn>
             )}
-            <ActBtn onClick={() => setDialog({ kind: 'track', roundId: null, ...target(g) })}><Users size={13} />{P2.trackBtn}</ActBtn>
-            <ActBtn onClick={() => setDialog({ kind: 'history', ...target(g) })}><History size={13} />{P.actHistory}</ActBtn>
+            <ActBtn onClick={() => setDialog({ kind: 'track', classId: c.weight_class_id, roundId: null })}><Users size={13} />{P2.trackBtn}</ActBtn>
+            <ActBtn onClick={() => setDialog({ kind: 'history', classId: c.weight_class_id })}><History size={13} />{P.actHistory}</ActBtn>
           </div>
         </div>
       </article>
     );
   };
+
+  const picked = dialog ? cards.find(c => c.weight_class_id === dialog.classId) : undefined;
+  const pickedLabel = picked ? `${picked.species} ${picked.weight_class}` : '';
 
   return (
     <div className="space-y-5">
@@ -329,30 +297,29 @@ export function FishPricingV2Page() {
         <div className="rounded-xl border overflow-hidden" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
           {history.length === 0 ? <Empty text={P.emptyHistory} /> : (
             <>
-              <RoundTable rows={history.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)} names={names} booked={booked} withGroup />
+              <RoundTable rows={history.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE)} names={names} booked={booked} withSize />
               <Pager page={current} pages={pages} total={history.length} onPage={setPage} />
             </>
           )}
         </div>
       )}
 
-      {dialog?.kind === 'request' && <RequestDialog target={dialog} onClose={() => setDialog(null)} />}
-      {(dialog?.kind === 'approve' || dialog?.kind === 'reject') && (
-        <DecideDialog round={dialog.round} label={dialog.label} approve={dialog.kind === 'approve'} onClose={() => setDialog(null)} />
+      {dialog?.kind === 'set' && picked && (
+        <SetPriceDialog card={picked} label={pickedLabel} onClose={() => setDialog(null)} />
       )}
-      {dialog?.kind === 'set' && <SetPriceDialog target={dialog} current={dialog.current} onClose={() => setDialog(null)} />}
-      {dialog?.kind === 'history' && (
-        <Modal title={`${P2.historyTitle} · ${dialog.label}`} onClose={() => setDialog(null)} width="max-w-5xl">
-          {(byGroup.get(dialog.groupId)?.rounds.length ?? 0) === 0
+      {dialog?.kind === 'history' && picked && (
+        <Modal title={`${P2.historyTitle} · ${pickedLabel}`} onClose={() => setDialog(null)} width="max-w-4xl">
+          {picked.rounds.length === 0
             ? <p className="text-sm py-4" style={{ color: 'var(--text-muted)' }}>{P.emptyHistory}</p>
-            : <RoundTable rows={[...byGroup.get(dialog.groupId)!.rounds].reverse()} names={names} booked={booked} />}
+            : <RoundTable rows={picked.rounds} names={names} booked={booked} />}
         </Modal>
       )}
-      {dialog?.kind === 'track' && (
+      {dialog?.kind === 'track' && picked && (
         <BookingTrackDialog
-          label={dialog.label}
-          rounds={(byGroup.get(dialog.groupId)?.rounds ?? []).filter(r => r.round_no !== null)}
-          lines={bookingLines.filter(l => l.lot_group_id === dialog.groupId)}
+          label={pickedLabel}
+          rounds={picked.rounds}
+          lines={bookingLines.filter(l => lotRound.get(l.price_round_id)?.weight_class_id === dialog.classId)}
+          roundOf={id => lotRound.get(id)?.species_price_id ?? null}
           initialRound={dialog.roundId}
           names={names}
           onClose={() => setDialog(null)}
@@ -372,25 +339,24 @@ function Tile({ label, value, sub }: { label: string; value: string; sub?: strin
   );
 }
 
-/** Who booked at each price round of a group: bookings, pieces, what went into sales orders. */
-function BookingTrackDialog({ label, rounds, lines, initialRound, names, onClose }: {
-  label: string; rounds: PriceRoundRow[]; lines: BookingLine[]; initialRound: string | null;
-  names: Map<string, string>; onClose: () => void;
+/** Who booked at each price round of a size: bookings, pieces, what went into sales orders. */
+function BookingTrackDialog({ label, rounds, lines, roundOf, initialRound, names, onClose }: {
+  label: string; rounds: SpeciesPrice[]; lines: BookingLine[]; roundOf: (lotRoundId: string) => string | null;
+  initialRound: string | null; names: Map<string, string>; onClose: () => void;
 }) {
   const { data: bookings = [] } = useBookings();
   const [roundId, setRoundId] = useState<string | null>(initialRound);
   const byBooking = useMemo(() => new Map(bookings.map(b => [b.id, b])), [bookings]);
   const roundById = useMemo(() => new Map(rounds.map(r => [r.id, r])), [rounds]);
   const rows = lines
-    .filter(l => roundId === null || l.price_round_id === roundId)
+    .filter(l => roundId === null || roundOf(l.price_round_id) === roundId)
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   const sum = bookingTotals(rows);
-  const newest = [...rounds].reverse();
 
   return (
     <Modal title={`${P2.trackTitle} · ${label}`} onClose={onClose} width="max-w-5xl">
       <div className="flex flex-wrap gap-1.5" role="tablist" aria-label={P2.round}>
-        {[{ id: null as string | null, text: P2.allRounds }, ...newest.map(r => ({ id: r.id as string | null, text: `${P2.roundNo(r.round_no ?? 0)} · ${fmtBaht(r.approved_price_per_kg)}` }))].map(c => (
+        {[{ id: null as string | null, text: P2.allRounds }, ...rounds.map(r => ({ id: r.id as string | null, text: `${P2.roundNo(r.round_no)} · ${fmtBaht(r.price_per_kg)}` }))].map(c => (
           <button key={c.id ?? 'all'} type="button" role="tab" aria-selected={roundId === c.id} onClick={() => setRoundId(c.id)}
             className={cn('px-3 py-1 rounded-full text-xs font-medium border transition-colors', roundId === c.id ? 'text-white border-transparent' : 'hover:bg-[var(--bg-alt)]')}
             style={roundId === c.id ? { backgroundColor: ACCENT } : { borderColor: 'var(--border)', color: 'var(--text)' }}>
@@ -417,14 +383,14 @@ function BookingTrackDialog({ label, rounds, lines, initialRound, names, onClose
             <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
               {rows.map(l => {
                 const b = byBooking.get(l.booking_id);
-                const r = roundById.get(l.price_round_id);
+                const r = roundById.get(roundOf(l.price_round_id) ?? '');
                 return (
                   <tr key={l.line_id}>
                     <Td className="font-mono text-xs whitespace-nowrap"><Link to={`/fish/bookings/${l.booking_id}`} className="hover:underline" style={{ color: ACCENT_INK }}>{l.booking_no}</Link></Td>
                     <Td>{b?.customer?.name ?? '–'}</Td>
                     <Td muted>{l.sales_user_id ? names.get(l.sales_user_id) ?? '–' : '–'}</Td>
                     <Td className="whitespace-nowrap">{fmtDateTime(l.created_at)}</Td>
-                    <Td className="whitespace-nowrap">{r ? P2.roundNo(r.round_no ?? 0) : P2.roundNo(l.round_no)} · {fmtBaht(l.price_per_kg)}</Td>
+                    <Td className="whitespace-nowrap">{r ? `${P2.roundNo(r.round_no)} · ` : ''}{fmtBaht(l.price_per_kg)}</Td>
                     <Td right>{fmtPcs(l.pcs)}</Td>
                     <Td right muted>{fmtPcs(l.released_pcs)}</Td>
                     <Td right>{fmtPcs(l.in_so_pcs)}</Td>
@@ -441,38 +407,29 @@ function BookingTrackDialog({ label, rounds, lines, initialRound, names, onClose
   );
 }
 
-/** FR2-2.5 — rounds with where each price came from, who asked and who decided. */
-function RoundTable({ rows, names, booked, withGroup }: {
-  rows: PriceRoundRow[]; names: Map<string, string>; booked: Map<string, number>; withGroup?: boolean;
+/** FR2-2.5 — the rounds of a size: the price, when, and who set it. */
+function RoundTable({ rows, names, booked, withSize }: {
+  rows: SpeciesPrice[]; names: Map<string, string>; booked: Map<string, number>; withSize?: boolean;
 }) {
-  const who = (id: string | null) => (id ? names.get(id) ?? '–' : '–');
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead><tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-          <Th>{P.requestedAt}</Th>
-          {withGroup && <><Th>{P.lot}</Th><Th>{P2.weightClass}</Th></>}
-          <Th>{P2.round}</Th><Th>{P.source}</Th><Th right>{P.costSnapshot}</Th><Th right>{P2.proposed}</Th>
-          <Th right>{P.price}</Th><Th right>{P2.bookedPcs}</Th><Th>{P.status}</Th><Th>{P2.requestedBy}</Th><Th>{P2.decidedBy}</Th><Th>{P.note}</Th>
+          <Th>{P2.setAt}</Th>
+          {withSize && <><Th>{P.species}</Th><Th>{P2.weightClass}</Th></>}
+          <Th>{P2.round}</Th><Th right>{P.price}</Th><Th right>{P2.bookedPcs}</Th><Th>{P.status}</Th><Th>{P2.setBy}</Th><Th>{P.note}</Th>
         </tr></thead>
         <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
           {rows.map(r => (
             <tr key={r.id}>
-              <Td className="whitespace-nowrap">{fmtDateTime(r.created_at)}</Td>
-              {withGroup && <><Td className="font-mono text-xs whitespace-nowrap">{r.lot_no ?? '–'}</Td><Td>{r.weight_class ?? '–'}</Td></>}
-              <Td>{r.round_no === null ? '–' : P2.roundNo(r.round_no)}</Td>
-              <Td>{r.source === 'DIRECT' ? P.sourceDirect : P.sourceRequest}</Td>
-              <Td right>{fmtBaht(r.cost_per_kg_snapshot)}</Td>
-              <Td right>{fmtBaht(r.requested_price_per_kg)}</Td>
-              <Td right><span className="font-medium">{fmtBaht(r.approved_price_per_kg)}</span></Td>
-              <Td right>{r.round_no === null ? '–' : (booked.get(r.id) ?? 0).toLocaleString('th-TH')}</Td>
-              <Td>
-                <PriceStatusBadge status={r.status} />
-                {r.decided_at && <span className="block text-[11px] mt-0.5" style={{ color: 'var(--text-muted)' }}>{fmtDateTime(r.decided_at)}</span>}
-              </Td>
-              <Td muted>{r.source === 'DIRECT' ? '–' : who(r.requested_by)}</Td>
-              <Td muted>{who(r.decided_by)}</Td>
-              <Td muted>{r.reject_reason ?? r.decision_note ?? ''}</Td>
+              <Td className="whitespace-nowrap">{fmtDateTime(r.set_at)}</Td>
+              {withSize && <><Td>{r.species}</Td><Td>{r.weight_class}</Td></>}
+              <Td>{P2.roundNo(r.round_no)}</Td>
+              <Td right><span className="font-medium">{fmtBaht(r.price_per_kg)}</span></Td>
+              <Td right>{(booked.get(r.id) ?? 0).toLocaleString('th-TH')}</Td>
+              <Td>{r.superseded_at ? P2.replaced : P2.inForce}</Td>
+              <Td muted>{r.set_by ? names.get(r.set_by) ?? '–' : '–'}</Td>
+              <Td muted>{r.note ?? ''}</Td>
             </tr>
           ))}
         </tbody>
@@ -499,128 +456,44 @@ function PriceField({ value, onChange, cost, hint }: { value: string; onChange: 
   );
 }
 
-function CostLine({ cost, costPcs }: { cost: number | null; costPcs: number | null }) {
-  return (
-    <div className="text-sm">
-      <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{th.fish.lotsV2.costPerPcs}</span>
-      <span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(costPcs)}</span>
-      {cost !== null && <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{P2.costPerKgEst(fmtBaht(cost))}</span>}
-    </div>
-  );
-}
-
 function checkPrice(s: string): { price: number } | { error: string } {
   if (s.trim() === '') return { error: P.priceRequired };
   const n = parsePrice(s);
   return n === null ? { error: P.priceNonNeg } : { price: n };
 }
 
-function RequestDialog({ target, onClose }: { target: Target; onClose: () => void }) {
-  const request = useRequestPriceV2();
-  const [price, setPrice] = useState('');
-  const [error, setError] = useState<string | null>(null);
-  const submit = async () => {
-    const c = checkPrice(price);
-    if ('error' in c) { setError(c.error); return; }
-    try { await request.mutateAsync({ groupId: target.groupId, price: c.price }); onClose(); }
-    catch (e) { setError(errorMessage(e)); }
-  };
-  return (
-    <Modal
-      title={`${P2.requestTitle} · ${target.label}`}
-      onClose={onClose}
-      footer={<>
-        <SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton>
-        <PrimaryButton onClick={submit} busy={request.isPending}>{P.actRequest}</PrimaryButton>
-      </>}
-    >
-      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{P2.requestBody}</p>
-      <CostLine cost={target.cost} costPcs={target.costPcs} />
-      <PriceField value={price} onChange={setPrice} cost={target.cost} />
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
-    </Modal>
-  );
-}
-
-function DecideDialog({ round, label, approve, onClose }: { round: PriceRoundRow; label: string; approve: boolean; onClose: () => void }) {
-  const decide = useDecidePriceV2();
-  const [price, setPrice] = useState(round.requested_price_per_kg !== null ? String(round.requested_price_per_kg) : '');
-  const [reason, setReason] = useState('');
-  const [error, setError] = useState<string | null>(null);
-
-  const submit = async () => {
-    let n: number | null = null;
-    if (approve) {
-      const c = checkPrice(price);
-      if ('error' in c) { setError(c.error); return; }
-      n = c.price;
-    } else if (!reason.trim()) { setError(th.fish.lots.reasonRequired); return; }
-    try {
-      await decide.mutateAsync({ id: round.id, approve, price: n, reason: reason.trim() });
-      onClose();
-    } catch (e) { setError(errorMessage(e)); }
-  };
-
-  return (
-    <Modal
-      title={`${approve ? P.approveTitle : P.rejectTitle} · ${label}`}
-      onClose={onClose}
-      footer={<>
-        <SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton>
-        <PrimaryButton tone={approve ? 'accent' : 'danger'} onClick={submit} busy={decide.isPending}>
-          {approve ? P.actApprove : P.actReject}
-        </PrimaryButton>
-      </>}
-    >
-      <div className="grid grid-cols-2 gap-3 text-sm">
-        <div><span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{P.costSnapshot}</span><span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(round.cost_per_kg_snapshot)}</span></div>
-        <div><span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{P2.proposed}</span><span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(round.requested_price_per_kg)}</span></div>
-      </div>
-      {approve ? (
-        <>
-          <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{P2.approveBody}</p>
-          <PriceField value={price} onChange={setPrice} cost={round.cost_per_kg_snapshot} />
-          <Field label={P.approveNote}>
-            <input value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} />
-          </Field>
-        </>
-      ) : (
-        <Field label={P.rejectReason}>
-          <textarea rows={3} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} autoFocus aria-label={P.rejectReason} />
-        </Field>
-      )}
-      {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
-    </Modal>
-  );
-}
-
-function SetPriceDialog({ target, current, onClose }: { target: Target; current: number | null; onClose: () => void }) {
-  const setPriceRpc = useSetGroupPrice();
-  const [price, setPrice] = useState(current !== null ? String(current) : '');
-  const [reason, setReason] = useState('');
+function SetPriceDialog({ card, label, onClose }: { card: PriceCard<PoolGroupBalance, SpeciesPrice>; label: string; onClose: () => void }) {
+  const save = useSetSpeciesPrice();
+  const cur = card.current?.price_per_kg ?? null;
+  const [price, setPrice] = useState(cur !== null ? String(cur) : '');
+  const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const submit = async () => {
     const c = checkPrice(price);
     if ('error' in c) { setError(c.error); return; }
-    try { await setPriceRpc.mutateAsync({ groupId: target.groupId, price: c.price, reason: reason.trim() }); onClose(); }
+    try { await save.mutateAsync({ weightClassId: card.weight_class_id, price: c.price, note }); onClose(); }
     catch (e) { setError(errorMessage(e)); }
   };
 
   return (
     <Modal
-      title={`${P.setTitle} · ${target.label}`}
+      title={`${P2.setTitle} · ${label}`}
       onClose={onClose}
       footer={<>
         <SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton>
-        <PrimaryButton onClick={submit} busy={setPriceRpc.isPending}>{th.common.confirm}</PrimaryButton>
+        <PrimaryButton onClick={submit} busy={save.isPending}>{th.common.confirm}</PrimaryButton>
       </>}
     >
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{P2.setBody}</p>
-      <CostLine cost={target.cost} costPcs={target.costPcs} />
-      <PriceField value={price} onChange={setPrice} cost={target.cost} hint={current !== null ? `${P.currentPrice}: ${fmtBaht(current)}` : undefined} />
+      <div className="text-sm">
+        <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{P2.avgCostPcs}</span>
+        <span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(card.cost.pcs)}</span>
+        {card.cost.kg !== null && <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{P2.costPerKgEst(fmtBaht(card.cost.kg))}</span>}
+      </div>
+      <PriceField value={price} onChange={setPrice} cost={card.cost.kg} hint={cur !== null ? `${P.currentPrice}: ${fmtBaht(cur)}` : undefined} />
       <Field label={P.setReason}>
-        <textarea rows={2} value={reason} onChange={e => setReason(e.target.value)} className={inputCls} style={inputStyle} />
+        <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} className={inputCls} style={inputStyle} />
       </Field>
       {error && <p className="text-xs text-red-500" role="alert">{error}</p>}
     </Modal>

@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { useSellableGroups, type SellableGroup } from '@/hooks/useFishPricingV2';
+import { useSellableSizes, type SellableSize } from '@/hooks/useFishPricingV2';
 import { boardRow, boardTotals, diffBoard, type BoardEvent, type BoardSource } from '@/lib/fishBookingBoard';
 
-// Flow v2 live booking board. useSellableGroups refetches on the realtime
+// Flow v2 live booking board. useSellableSizes refetches on the realtime
 // stock_changed / price_changed broadcast, and every 10 s should a broadcast
 // be missed; each new snapshot
 // is compared with the last one to feed the movement list. Client only.
@@ -11,10 +11,10 @@ import { boardRow, boardTotals, diffBoard, type BoardEvent, type BoardSource } f
 /** Fallback poll of the live board and the booking form. */
 export const LIVE_POLL_MS = 10_000;
 
-interface Seen { data: SellableGroup[] | undefined; map: Map<string, BoardSource> | null }
+interface Seen { data: SellableSize[] | undefined; map: Map<string, BoardSource> | null }
 
 export function useBookingBoard() {
-  const q = useSellableGroups(LIVE_POLL_MS);
+  const q = useSellableSizes(LIVE_POLL_MS);
   const data = q.data;
   const [seen, setSeen] = useState<Seen>({ data: undefined, map: null });
   const [events, setEvents] = useState<BoardEvent[]>([]);
@@ -25,7 +25,7 @@ export function useBookingBoard() {
   if (data && data !== seen.data) {
     const prev = seen.map;
     const ev = prev ? diffBoard(prev, data, q.dataUpdatedAt) : [];
-    setSeen({ data, map: new Map(data.map(g => [g.lot_group_id, g])) });
+    setSeen({ data, map: new Map(data.map(g => [g.weight_class_id, g])) });
     if (ev.length > 0) {
       setEvents(e => [...ev.reverse(), ...e].slice(0, 30));
       setClosed(c => {

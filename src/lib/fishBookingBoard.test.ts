@@ -2,8 +2,8 @@ import { describe, it, expect } from 'vitest';
 import { onHandPcs, heatOf, boardRow, boardTotals, diffBoard, type BoardSource } from './fishBookingBoard';
 
 const src = (over: Partial<BoardSource> = {}): BoardSource => ({
-  lot_group_id: 'g1', lot_id: 'l1', lot_no: 'LOT-1', species: 'ปลาทูน่า', weight_class: '3–6 กก.', min_kg: 3,
-  available_pcs: 6, on_hand_kg: 45, avg_kg: 4.5, price_per_kg: 48, round_no: 1, ...over,
+  weight_class_id: 'g1', species: 'ปลาทูน่า', weight_class: '3–6 กก.', min_kg: 3,
+  available_pcs: 6, on_hand_kg: 45, avg_kg: 4.5, price_per_kg: 48, ...over,
 });
 
 describe('onHandPcs', () => {
@@ -32,21 +32,21 @@ describe('boardRow / heatOf', () => {
 
 describe('boardTotals', () => {
   it('sums groups', () => {
-    const t = boardTotals([boardRow(src()), boardRow(src({ lot_group_id: 'g2', available_pcs: 10 }))]);
+    const t = boardTotals([boardRow(src()), boardRow(src({ weight_class_id: 'g2', available_pcs: 10 }))]);
     expect(t).toEqual({ groups: 2, onHand: 20, booked: 4, available: 16, pct: 20 });
   });
   it('empty board', () => { expect(boardTotals([]).pct).toBe(0); });
 });
 
 describe('diffBoard', () => {
-  const prev = new Map([['g1', src()], ['g2', src({ lot_group_id: 'g2', lot_no: 'LOT-2', available_pcs: 2 })]]);
+  const prev = new Map([['g1', src()], ['g2', src({ weight_class_id: 'g2', available_pcs: 2 })]]);
   it('booked, released, price, opened, closed', () => {
-    const ev = diffBoard(prev, [src({ available_pcs: 4, price_per_kg: 45 }), src({ lot_group_id: 'g3', available_pcs: 7 })], 1000);
+    const ev = diffBoard(prev, [src({ available_pcs: 4, price_per_kg: 45 }), src({ weight_class_id: 'g3', available_pcs: 7 })], 1000);
     expect(ev.map(e => [e.kind, e.groupId, e.value])).toEqual([
       ['booked', 'g1', 2], ['price', 'g1', 45], ['opened', 'g3', 7], ['closed', 'g2', 2],
     ]);
-    expect(ev[0].label).toBe('ปลาทูน่า 3–6 กก. · LOT-1');
-    expect(diffBoard(prev, [src({ available_pcs: 9 }), src({ lot_group_id: 'g2', available_pcs: 2 })], 1)[0])
+    expect(ev[0].label).toBe('ปลาทูน่า 3–6 กก.');
+    expect(diffBoard(prev, [src({ available_pcs: 9 }), src({ weight_class_id: 'g2', available_pcs: 2 })], 1)[0])
       .toMatchObject({ kind: 'released', value: 3 });
   });
   it('nothing moved', () => {

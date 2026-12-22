@@ -7,17 +7,14 @@
 // stock_changed broadcast refetches the list are compared to tell what moved.
 
 export interface BoardSource {
-  lot_group_id:  string;
-  lot_id:        string;
-  lot_no:        string;
-  species:       string;
-  weight_class:  string;
-  min_kg:        number;
-  available_pcs: number;
-  on_hand_kg:    number;
-  avg_kg:        number | null;
-  price_per_kg:  number;
-  round_no:      number;
+  weight_class_id: string;
+  species:         string;
+  weight_class:    string;
+  min_kg:          number;
+  available_pcs:   number;
+  on_hand_kg:      number;
+  avg_kg:          number | null;
+  price_per_kg:    number;
 }
 
 export type Heat = 'hot' | 'low' | 'normal';
@@ -70,7 +67,7 @@ export interface BoardEvent {
   at:      number;
 }
 
-const labelOf = (r: BoardSource) => `${r.species} ${r.weight_class} · ${r.lot_no}`;
+const labelOf = (r: BoardSource) => `${r.species} ${r.weight_class}`;
 
 /**
  * What moved between two snapshots. A group leaving the list was booked out
@@ -79,11 +76,11 @@ const labelOf = (r: BoardSource) => `${r.species} ${r.weight_class} · ${r.lot_n
 export function diffBoard(prev: ReadonlyMap<string, BoardSource>, next: readonly BoardSource[], at: number): BoardEvent[] {
   const out: BoardEvent[] = [];
   const ev = (kind: BoardEventKind, r: BoardSource, value: number) =>
-    out.push({ id: `${at}-${r.lot_group_id}-${kind}`, kind, groupId: r.lot_group_id, label: labelOf(r), value, at });
+    out.push({ id: `${at}-${r.weight_class_id}-${kind}`, kind, groupId: r.weight_class_id, label: labelOf(r), value, at });
   const seen = new Set<string>();
   for (const r of next) {
-    seen.add(r.lot_group_id);
-    const p = prev.get(r.lot_group_id);
+    seen.add(r.weight_class_id);
+    const p = prev.get(r.weight_class_id);
     if (!p) { ev('opened', r, r.available_pcs); continue; }
     const d = p.available_pcs - r.available_pcs;
     if (d > 0) ev('booked', r, d);

@@ -39,7 +39,9 @@ export function FishOrderNewV2Page() {
       const p = m.get(l.booking_id) ?? {
         booking_id: l.booking_id, booking_no: l.booking_no, lines: [], free: 0, in_so: 0,
       };
-      p.lines.push(`${l.lot_no} ${l.weight_class}`);
+      // One entry per species and size; the lots behind it are not listed.
+      const item = `${l.species} ${l.weight_class}`;
+      if (!p.lines.includes(item)) p.lines.push(item);
       p.free += l.free_pcs;
       p.in_so += l.in_so_pcs;
       m.set(l.booking_id, p);

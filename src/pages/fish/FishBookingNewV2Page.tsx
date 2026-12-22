@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Plus, Minus, Search, Trash2, Loader2, Check, ShoppingCart, UserRound } from 'lucide-react';
 import { useSearchCustomers, useCustomerSites, type CustomerHit } from '@/hooks/useFishMasterV2';
-import { useSellableGroups } from '@/hooks/useFishPricingV2';
+import { useSellableSizes } from '@/hooks/useFishPricingV2';
 import { useBook } from '@/hooks/useFishBookingsV2';
 import { LIVE_POLL_MS } from '@/hooks/useBookingBoard';
 import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtKg, todayBangkok } from '@/lib/fishFormat';
-import { estAmount, parseBookingDraft, parsePcs, type GroupInfo, type LineDraft } from '@/lib/fishBookingDraft';
+import { estAmount, parseBookingDraft, parsePcs, type SizeInfo, type LineDraft } from '@/lib/fishBookingDraft';
 import { th } from '@/i18n/th';
 import { Field, PrimaryButton, SecondaryButton, FormError } from '@/components/fish/FishUi';
 import { BookingScheduleEditor } from '@/components/fish/BookingScheduleEditor';
@@ -15,15 +15,16 @@ import { ACCENT, inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fish
 import { boardRow } from '@/lib/fishBookingBoard';
 import { cn } from '@/utils/format';
 
-// Flow v2, FR2-3.1–3.4 — sales book pieces of priced weight-class groups for
+// Flow v2, FR2-3.1–3.4 — sales book pieces of a priced species and size for
 // a customer with an SAP code, each line split into a delivery plan. The
-// price shown is the round in force; fn2_book locks it on the line. The
+// price shown is the size's one price; fn2_book_species takes the oldest lot
+// first and locks it on the lines. The
 // sellable list is live (realtime broadcast), so a line warns as soon as
 // someone else books the pieces it wants.
 
 const B = th.fish.bookings;
 let seq = 0;
-const newLine = (groupId = ''): LineDraft => ({ key: `l${++seq}`, groupId, pcs: '', schedules: [] });
+const newLine = (sizeId = ''): LineDraft => ({ key: `l${++seq}`, sizeId, pcs: '', schedules: [] });
 
 export function FishBookingNewV2Page() {
   const navigate = useNavigate();
@@ -31,27 +32,27 @@ export function FishBookingNewV2Page() {
   const today = todayBangkok();
   const [term, setTerm] = useState('');
   const [customer, setCustomer] = useState<CustomerHit | null>(null);
-  // "จองเลย" on the live board opens the form with its group picked.
+  // "จองเลย" on the live board opens the form with its size picked.
   const [params] = useSearchParams();
-  const [lines, setLines] = useState<LineDraft[]>(() => [newLine(params.get('group') ?? '')]);
+  const [lines, setLines] = useState<LineDraft[]>(() => [newLine(params.get('size') ?? '')]);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const hits = useSearchCustomers(customer ? '' : term);
   const { data: allSites = [] } = useCustomerSites(customer?.id ?? null);
   const sites = useMemo(() => allSites.filter(s => s.is_active), [allSites]);
-  const { data: sellable = [], isLoading: loadingGroups } = useSellableGroups(LIVE_POLL_MS);
+  const { data: sellable = [], isLoading: loadingSizes } = useSellableSizes(LIVE_POLL_MS);
 
-  const groups = useMemo(() => new Map(sellable.map(g => [g.lot_group_id, g])), [sellable]);
-  const groupInfo = useMemo(() => new Map<string, GroupInfo>(sellable.map(g => [
-    g.lot_group_id, { label: `${g.lot_no} ${g.weight_class}`, available: g.available_pcs },
+  const sizes = useMemo(() => new Map(sellable.map(g => [g.weight_class_id, g])), [sellable]);
+  const sizeInfo = useMemo(() => new Map<string, SizeInfo>(sellable.map(g => [
+    g.weight_class_id, { label: `${g.species} ${g.weight_class}`, available: g.available_pcs },
   ])), [sellable]);
 
   const setLine = (key: string, patch: Partial<LineDraft>) =>
     setLines(ls => ls.map(l => (l.key === key ? { ...l, ...patch } : l)));
 
   const total = lines.reduce<number | null>((sum, l) => {
-    const g = groups.get(l.groupId);
+    const g = sizes.get(l.sizeId);
     const pcs = parsePcs(l.pcs);
     if (!g || pcs === null) return sum;
     const e = estAmount(pcs, g.avg_kg, g.price_per_kg);
@@ -66,7 +67,7 @@ export function FishBookingNewV2Page() {
   };
 
   const submit = async () => {
-    const parsed = parseBookingDraft(customer?.id ?? null, lines, groupInfo, today);
+    const parsed = parseBookingDraft(customer?.id ?? null, lines, sizeInfo, today);
     if ('error' in parsed) { setError(parsed.error); return; }
     setError(null);
     try {
@@ -77,9 +78,9 @@ export function FishBookingNewV2Page() {
     }
   };
 
-  const stepDone = [!!customer, lines.some(l => groups.has(l.groupId) && parsePcs(l.pcs) !== null), false];
+  const stepDone = [!!customer, lines.some(l => sizes.has(l.sizeId) && parsePcs(l.pcs) !== null), false];
   const steps = [B.stepCustomer, B.stepFish, B.stepConfirm];
-  const sumPcs = lines.reduce((n, l) => n + (groups.has(l.groupId) ? parsePcs(l.pcs) ?? 0 : 0), 0);
+  const sumPcs = lines.reduce((n, l) => n + (sizes.has(l.sizeId) ? parsePcs(l.pcs) ?? 0 : 0), 0);
   const card = 'rounded-2xl border p-5 space-y-3 shadow-sm';
   const cardStyle = { backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' } as const;
 
@@ -162,11 +163,11 @@ export function FishBookingNewV2Page() {
 
         {/* Lines (FR2-3.1, 3.3, 3.4) */}
         {lines.map((l, i) => {
-          const g = groups.get(l.groupId);
+          const g = sizes.get(l.sizeId);
           const row = g ? boardRow(g) : null;
           const pcs = parsePcs(l.pcs);
           const est = g && pcs !== null ? estAmount(pcs, g.avg_kg, g.price_per_kg) : null;
-          const gone = !!l.groupId && !g && !loadingGroups;
+          const gone = !!l.sizeId && !g && !loadingSizes;
           const taken = g && pcs !== null && pcs > g.available_pcs;
           const step = (d: number) => {
             const n = Math.max(1, (pcs ?? 0) + d);
@@ -178,11 +179,11 @@ export function FishBookingNewV2Page() {
                 <span className="mt-6 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0" style={{ backgroundColor: ACCENT }}>{i + 1}</span>
                 <div className="flex-1 grid grid-cols-1 sm:grid-cols-[1fr_12rem] gap-3">
                   <Field label={`${B.lines} ${i + 1}`}>
-                    <select value={l.groupId} onChange={e => setLine(l.key, { groupId: e.target.value })} className={inputCls} style={inputStyle} aria-label={`${B.lines} ${i + 1}`}>
-                      <option value="">{loadingGroups ? th.common.loading : sellable.length === 0 ? B.noSellable : B.pickGroup}</option>
+                    <select value={l.sizeId} onChange={e => setLine(l.key, { sizeId: e.target.value })} className={inputCls} style={inputStyle} aria-label={`${B.lines} ${i + 1}`}>
+                      <option value="">{loadingSizes ? th.common.loading : sellable.length === 0 ? B.noSellable : B.pickGroup}</option>
                       {sellable.map(o => (
-                        <option key={o.lot_group_id} value={o.lot_group_id}>
-                          {B.groupOption(o.lot_no, o.species, o.weight_class, o.available_pcs, fmtBaht(o.price_per_kg))}
+                        <option key={o.weight_class_id} value={o.weight_class_id}>
+                          {B.groupOption(o.species, o.weight_class, o.available_pcs, fmtBaht(o.price_per_kg))}
                         </option>
                       ))}
                     </select>
@@ -206,7 +207,6 @@ export function FishBookingNewV2Page() {
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs" style={{ color: 'var(--text-muted)' }}>
                     <span>
                       {B.lockedPrice} <span className="font-semibold" style={{ color: ACCENT_INK }}>{fmtBaht(row.price_per_kg)}</span>
-                      {' · '}{th.fish.pricingV2.roundNo(row.round_no)}
                       {row.avg_kg !== null && <> · {th.fish.pricingV2.avgKg} {fmtKg(row.avg_kg)}</>}
                       {est !== null && <> · {B.estAmount} <span className="tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(est)}</span></>}
                     </span>
@@ -249,7 +249,7 @@ export function FishBookingNewV2Page() {
         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>{customer?.name ?? B.needCustomer}</p>
         <ul className="space-y-1.5 text-xs">
           {lines.map(l => {
-            const g = groups.get(l.groupId);
+            const g = sizes.get(l.sizeId);
             const pcs = parsePcs(l.pcs);
             if (!g) return null;
             return (
@@ -264,7 +264,7 @@ export function FishBookingNewV2Page() {
           })}
         </ul>
         <div className="flex justify-between text-xs" style={{ color: 'var(--text-muted)' }}>
-          <span>{B.sumLines(lines.filter(l => groups.has(l.groupId)).length)}</span>
+          <span>{B.sumLines(lines.filter(l => sizes.has(l.sizeId)).length)}</span>
           <span className="tabular-nums">{B.sumPcs(sumPcs.toLocaleString('th-TH'))}</span>
         </div>
         <div className="flex items-baseline justify-between gap-3 pt-2 border-t" style={{ borderColor: 'var(--border)' }}>

@@ -25,7 +25,9 @@ test('executive dashboard v2 and the guarded flow switch', async ({ browser }) =
   await expect(row).toContainText('40.00');
 
   const rounds = e.getByRole('region', { name: 'ผลการขายตามรอบราคา' });
-  const round = rounds.getByRole('row', { name: new RegExp(lotNo) });
+  // The lot takes the size's price on receipt and the spec sets it again: the
+  // bookings sit on the round in force.
+  const round = rounds.getByRole('row', { name: new RegExp(`${lotNo}.*ปัจจุบัน`) });
   await expect(round).toContainText('48.00');
   await expect(round).toContainText('2 / 10');
 

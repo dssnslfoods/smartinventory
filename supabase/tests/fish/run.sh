@@ -141,6 +141,7 @@ P -f "$HERE/p26_v2_pieces_cost.sql" >/dev/null
 P -f "$HERE/p27_v2_adjust_pool.sql" >/dev/null
 P -f "$HERE/p28_v2_invoice.sql" >/dev/null
 P -f "$HERE/p29_v2_stop_order.sql" >/dev/null
+P -f "$HERE/p31_v2_species_price.sql" >/dev/null
 
 # Lock order (v34), on a third copy: one order with output recorded, then a
 # further issue and a close at once. A separate session holds the allocation so

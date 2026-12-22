@@ -74,7 +74,7 @@ function Tile({ r, change, now, canBook }: { r: BoardRow; change: BoardEvent | u
   const bar = r.heat === 'low' ? '#f43f5e' : r.heat === 'hot' ? '#f97316' : '#0891b2';
   return (
     <article
-      aria-label={`${r.species} ${r.weight_class} ${r.lot_no}`}
+      aria-label={`${r.species} ${r.weight_class}`}
       data-heat={r.heat}
       className="relative rounded-2xl border p-4 flex flex-col gap-3 transition-shadow hover:shadow-md"
       style={{
@@ -93,7 +93,6 @@ function Tile({ r, change, now, canBook }: { r: BoardRow; change: BoardEvent | u
           <h3 className="font-bold leading-tight truncate" style={{ color: 'var(--text)' }}>
             {r.species} <span style={{ color: '#0891b2' }}>{r.weight_class}</span>
           </h3>
-          <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>{r.lot_no}</span>
         </div>
         <HeatBadge heat={r.heat} />
       </div>
@@ -108,7 +107,7 @@ function Tile({ r, change, now, canBook }: { r: BoardRow; change: BoardEvent | u
         </div>
         <div className="text-right">
           <span className="block text-lg font-bold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(r.price_per_kg)}</span>
-          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{BB.perKg} · {th.fish.pricingV2.roundNo(r.round_no)}</span>
+          <span className="text-[11px]" style={{ color: 'var(--text-muted)' }}>{BB.perKg}</span>
         </div>
       </div>
 
@@ -123,7 +122,7 @@ function Tile({ r, change, now, canBook }: { r: BoardRow; change: BoardEvent | u
       </div>
 
       {canBook && (
-        <Link to={`/fish/bookings/new?group=${r.lot_group_id}`}
+        <Link to={`/fish/bookings/new?size=${r.weight_class_id}`}
           className="mt-auto inline-flex items-center justify-center gap-1.5 py-2 rounded-xl text-sm font-bold text-white transition-transform hover:scale-[1.02] active:scale-95"
           style={{ background: r.heat === 'low' ? 'linear-gradient(90deg,#e11d48,#f97316)' : 'linear-gradient(90deg,#0891b2,#0d9488)' }}>
           <ShoppingCart size={15} />{BB.bookNow}
@@ -135,13 +134,12 @@ function Tile({ r, change, now, canBook }: { r: BoardRow; change: BoardEvent | u
 
 function ClosedTile({ g }: { g: BoardSource }) {
   return (
-    <article aria-label={`${g.species} ${g.weight_class} ${g.lot_no}`} data-heat="closed"
+    <article aria-label={`${g.species} ${g.weight_class}`} data-heat="closed"
       className="relative rounded-2xl border border-dashed p-4 flex flex-col gap-2 opacity-60" style={{ borderColor: 'var(--border)' }}>
       <div className="flex items-start justify-between gap-2">
         <h3 className="font-bold leading-tight line-through" style={{ color: 'var(--text-muted)' }}>{g.species} {g.weight_class}</h3>
         <span className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-bold bg-gray-200 text-gray-700 [.dark_&]:bg-gray-700 [.dark_&]:text-gray-200"><Lock size={11} />{BB.soldOut}</span>
       </div>
-      <span className="font-mono text-[11px]" style={{ color: 'var(--text-muted)' }}>{g.lot_no}</span>
     </article>
   );
 }
@@ -160,9 +158,9 @@ export function LiveBookingBoard({ canBook }: { canBook: boolean }) {
   const needle = q.trim().toLowerCase();
   const order = { low: 0, hot: 1, normal: 2 } as const;
   const shown = rows
-    .filter(r => !needle || [r.species, r.weight_class, r.lot_no].some(v => v.toLowerCase().includes(needle)))
-    .sort((a, b) => order[a.heat] - order[b.heat] || b.booked_pct - a.booked_pct || a.lot_no.localeCompare(b.lot_no) || a.min_kg - b.min_kg);
-  const shownClosed = closed.filter(g => !needle || [g.species, g.weight_class, g.lot_no].some(v => v.toLowerCase().includes(needle)));
+    .filter(r => !needle || [r.species, r.weight_class].some(v => v.toLowerCase().includes(needle)))
+    .sort((a, b) => order[a.heat] - order[b.heat] || b.booked_pct - a.booked_pct || a.species.localeCompare(b.species, 'th') || a.min_kg - b.min_kg);
+  const shownClosed = closed.filter(g => !needle || [g.species, g.weight_class].some(v => v.toLowerCase().includes(needle)));
 
   return (
     <section aria-label={BB.title} className="space-y-4">
@@ -210,8 +208,8 @@ export function LiveBookingBoard({ canBook }: { canBook: boolean }) {
             <div className="rounded-2xl border border-dashed py-10 text-center text-sm" style={{ borderColor: 'var(--border)', color: 'var(--text-muted)' }}>{BB.empty}</div>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 2xl:grid-cols-3 gap-3">
-              {shown.map(r => <Tile key={r.lot_group_id} r={r} change={lastChange.get(r.lot_group_id)} now={now} canBook={canBook} />)}
-              {shownClosed.map(g => <ClosedTile key={g.lot_group_id} g={g} />)}
+              {shown.map(r => <Tile key={r.weight_class_id} r={r} change={lastChange.get(r.weight_class_id)} now={now} canBook={canBook} />)}
+              {shownClosed.map(g => <ClosedTile key={g.weight_class_id} g={g} />)}
             </div>
           )}
         </div>

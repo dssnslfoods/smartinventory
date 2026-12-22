@@ -1,7 +1,7 @@
 import { th } from '@/i18n/th';
 
 // Flow v2, R4 (migration_v59) — the booking form's draft and its checks.
-// fn2_book checks every rule again under the group locks; these only spare
+// fn2_book_species checks every rule again under the group locks; these only spare
 // the user a round trip and point at the row to fix.
 
 export interface ScheduleDraft {
@@ -12,7 +12,8 @@ export interface ScheduleDraft {
 
 export interface LineDraft {
   key:       string;
-  groupId:   string;
+  /** the weight class booked (v71: one item per species and size) */
+  sizeId:    string;
   pcs:       string;
   schedules: ScheduleDraft[];
 }
@@ -24,13 +25,13 @@ export interface SchedulePayload {
 }
 
 export interface LinePayload {
-  lot_group_id: string;
+  weight_class_id: string;
   pcs:          number;
   schedules:    SchedulePayload[];
 }
 
-/** What the form knows of a group it may book. */
-export interface GroupInfo {
+/** What the form knows of a size it may book. */
+export interface SizeInfo {
   label:     string;
   available: number;
 }
@@ -71,7 +72,7 @@ export function parseSchedules(
 export function parseBookingDraft(
   customerId: string | null,
   lines: LineDraft[],
-  groups: Map<string, GroupInfo>,
+  sizes: Map<string, SizeInfo>,
   today: string,
 ): { error: string } | { lines: LinePayload[] } {
   if (!customerId) return { error: B.needCustomer };
@@ -79,10 +80,10 @@ export function parseBookingDraft(
   const seen = new Set<string>();
   const out: LinePayload[] = [];
   for (const l of lines) {
-    const g = groups.get(l.groupId);
-    if (!l.groupId || !g) return { error: B.needGroup };
-    if (seen.has(l.groupId)) return { error: B.dupGroup };
-    seen.add(l.groupId);
+    const g = sizes.get(l.sizeId);
+    if (!l.sizeId || !g) return { error: B.needGroup };
+    if (seen.has(l.sizeId)) return { error: B.dupGroup };
+    seen.add(l.sizeId);
     const pcs = parsePcs(l.pcs);
     if (pcs === null) return { error: B.pcsWhole };
     if (pcs > g.available) return { error: B.overAvail(g.label, g.available) };
@@ -90,7 +91,7 @@ export function parseBookingDraft(
     const s = parseSchedules(l.schedules, today);
     if ('error' in s) return s;
     if (s.sum !== pcs) return { error: B.sumMismatch(g.label, s.sum, pcs) };
-    out.push({ lot_group_id: l.groupId, pcs, schedules: s.schedules });
+    out.push({ weight_class_id: l.sizeId, pcs, schedules: s.schedules });
   }
   return { lines: out };
 }

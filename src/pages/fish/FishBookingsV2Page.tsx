@@ -39,17 +39,17 @@ export function FishBookingsV2Page() {
   const [page, setPage] = useState(1);
 
   const rows: Row[] = useMemo(() => {
-    const agg = new Map<string, { lines: number; open: number; est: number | null }>();
+    const agg = new Map<string, { sizes: Set<string>; open: number; est: number | null }>();
     for (const l of lines) {
-      const a = agg.get(l.booking_id) ?? { lines: 0, open: 0, est: 0 };
-      a.lines += 1;
+      const a = agg.get(l.booking_id) ?? { sizes: new Set<string>(), open: 0, est: 0 };
+      a.sizes.add(`${l.species} ${l.weight_class}`);
       a.open += l.open_pcs;
       a.est = a.est === null || l.est_amount === null ? null : a.est + l.est_amount;
       agg.set(l.booking_id, a);
     }
     return bookings.map(b => {
       const a = agg.get(b.id);
-      return { ...b, lines: a?.lines ?? 0, open_pcs: a?.open ?? 0, est_amount: a ? a.est : null };
+      return { ...b, lines: a?.sizes.size ?? 0, open_pcs: a?.open ?? 0, est_amount: a ? a.est : null };
     });
   }, [bookings, lines]);
 
