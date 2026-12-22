@@ -4,7 +4,8 @@ import { closedOrder, dialog, login } from './fishV2';
 // v69 (SmartFishFlow v2, R13): logistics put a day's stops in their own order
 // — from scratch with the arrows, after the automatic routing by dragging —
 // and the order is still there after a reload. Neither site has a map point,
-// so this also covers ordering stops the automatic routing can only put last.
+// The day's report then prints the stops in that order. No map point also
+// means this covers ordering stops the automatic routing can only put last.
 
 const DAY = new Date(Date.now() + 60 * 86_400_000).toLocaleDateString('en-CA', { timeZone: 'Asia/Bangkok' });
 
@@ -40,6 +41,7 @@ test('order the stops of a day by hand, before and after automatic routing', asy
   await expect(saved()).toHaveCount(2);
   await expect(saved().nth(0)).toContainText(a);
   await expect(saved().nth(0)).toContainText('–');
+  await expect(panel.getByRole('button', { name: 'รายงานรายวัน' })).toBeDisabled();
 
   // From scratch, with the arrows. Cancel keeps nothing.
   await panel.getByRole('button', { name: 'จัดลำดับเอง' }).click();
@@ -98,4 +100,26 @@ test('order the stops of a day by hand, before and after automatic routing', asy
   await expect(panel.getByRole('button', { name: `เลื่อน ${a} ลง` })).toHaveCount(0);
   await panel.getByRole('button', { name: 'บันทึกลำดับ' }).click();
   await expect(panel.getByRole('status')).toHaveText('บันทึกลำดับที่จัดเองแล้ว 1 จุด');
+
+  // The daily report: both stops in order, the one that has left included,
+  // totals, no price; only the sheet is printed.
+  await panel.getByRole('button', { name: 'รายงานรายวัน' }).click();
+  const report = l.getByRole('dialog', { name: 'รายงานการขนส่งรายวัน' });
+  const rows = report.getByRole('row');
+  await expect(rows.nth(1)).toContainText(a);
+  await expect(rows.nth(1)).toContainText('ออกจากคลัง');
+  await expect(rows.nth(2)).toContainText(b);
+  await expect(rows.nth(2)).toContainText('วางแผนแล้ว');
+  await expect(rows.nth(3)).toHaveText(/รวม 2 จุด\s*4\s*8\.000\s*6/);
+  await expect(report).toContainText(DAY.split('-').reverse().join('/'));
+  await expect(report).not.toContainText(/บาท|ราคา/);
+  await expect(report.getByRole('cell', { name: /^(48|240)\.00$/ })).toHaveCount(0);
+  await l.emulateMedia({ media: 'print' });
+  await expect(l.locator('#root')).toBeHidden();
+  await expect(report.getByRole('button')).toHaveCount(0);
+  await expect(rows.nth(1)).toBeVisible();
+  await l.emulateMedia({ media: null });
+  await l.keyboard.press('Escape');
+  await expect(report).toHaveCount(0);
+  await expect(panel.getByRole('button', { name: 'รายงานรายวัน' })).toBeFocused();
 });
