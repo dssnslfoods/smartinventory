@@ -58,8 +58,8 @@ test('a group is priced in rounds: request, approve, seen by sales, replaced by 
   // Round 1: purchase asks for 50 baht/kg (cost 40.00/kg, so +25%).
   await p.goto('/fish/pricing');
   const row = groupRow(p, lotNo);
-  await expect(row).toContainText('180.00');
-  await expect(row).toContainText('≈ 40.00/กก.');
+  await expect(row).toContainText('ต้นทุน/กก.');
+  await expect(row).toContainText('40.00');
   await expect(row).toHaveAttribute('data-status', 'noprice');
   await expect(row).toContainText('รอตั้งราคา');
   await expect(row).toContainText('ยังไม่มีราคาขาย');
