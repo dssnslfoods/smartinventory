@@ -122,6 +122,30 @@ export function usePoSpecRows(poIds: string[]) {
   });
 }
 
+/**
+ * v70 — the selling price per kg of production orders (spec included, no
+ * cost), by po_id. Asked for in parts: one response holds at most 1,000 rows.
+ */
+export function usePoPrices(poIds: string[]) {
+  const ids = [...new Set(poIds)].sort();
+  return useQuery({
+    queryKey: ['fish', 'po-price', ids.join(',')],
+    enabled: ids.length > 0,
+    placeholderData: prev => prev,
+    queryFn: async () => {
+      const prices = new Map<string, number>();
+      for (let i = 0; i < ids.length; i += 500) {
+        const { data, error } = await supabase.rpc('fn2_po_price_rows', { p_po_ids: ids.slice(i, i + 500) });
+        if (error) throw error;
+        for (const r of (data ?? []) as { po_id: string; price_per_kg: number | string | null }[]) {
+          if (r.price_per_kg !== null) prices.set(r.po_id, Number(r.price_per_kg));
+        }
+      }
+      return prices;
+    },
+  });
+}
+
 export function usePieceWeights(poId: string | undefined) {
   return useQuery({
     queryKey: [...KEY, 'weights', poId],
@@ -176,6 +200,14 @@ export function useUpdateWeight() {
 export function useIssueV2() {
   return useProductionMutation(async (v: { poId: string }) => {
     const { error } = await supabase.rpc('fn2_issue', { p_po_id: v.poId });
+    if (error) throw error;
+  });
+}
+
+/** FR2-5.6 (v70) — issue the weighed pieces of many orders, all or none. */
+export function useIssueManyV2() {
+  return useProductionMutation(async (v: { poIds: string[] }) => {
+    const { error } = await supabase.rpc('fn2_issue_many', { p_po_ids: v.poIds });
     if (error) throw error;
   });
 }
