@@ -52,6 +52,12 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s).getByRole('alert')).toHaveText('ระบุรายละเอียดของ "แล่แบบอื่นๆ (ระบุ)"');
   await dialog(s).getByLabel('Tier 1 — รูปแบบการแล่ — ระบุรายละเอียด').fill('ตัดตามแบบที่ลูกค้าส่ง');
+  // v72: sales set the price, above the purchase side's 48 they see here.
+  await expect(dialog(s).getByText(/ฝ่ายจัดซื้อกำหนด 48\.00 บาท\/กก\./)).toBeVisible();
+  await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('48');
+  await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
+  await expect(dialog(s).getByRole('alert')).toHaveText('ราคาขายต้องสูงกว่าราคาที่ฝ่ายจัดซื้อกำหนด (48.00 บาท/กก.)');
+  await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('50');
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s)).toBeHidden();
 
@@ -67,8 +73,8 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await expect(dialog(s).getByRole('group', { name: 'การบรรจุ' }).getByRole('checkbox', { checked: true })).toHaveCount(2);
   await dialog(s).getByRole('button', { name: 'ยกเลิก' }).click();
   await expect(dialog(s)).toBeHidden();
-  // 3 pieces × 4.5 kg (class midpoint, v66) × 48 baht
-  await expect(line).toContainText('648.00');
+  // 3 pieces × 4.5 kg (class midpoint, v66) × 50 baht
+  await expect(line).toContainText('675.00');
   await expect(line.getByRole('row', { name: /หน้าร้าน/ })).toContainText('3');
 
   // The booking now holds 3 in the order and 1 free.
@@ -85,6 +91,14 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await expect(dialog(s)).toBeHidden();
   await expect(s.getByText('ยืนยันแล้ว', { exact: true })).toBeVisible();
   await expect(s.getByRole('button', { name: 'เพิ่มรายการ' })).toHaveCount(0);
+  // The price can still change after confirmation, until the invoice.
+  await line.getByRole('button', { name: 'กำหนดราคาขาย' }).click();
+  await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('60');
+  await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
+  await expect(dialog(s)).toBeHidden();
+  await expect(line).toContainText('ราคาฝ่ายจัดซื้อ/กก.48.00');
+  await expect(line).toContainText('ราคาขาย/กก.60.00');
+  await expect(line).toContainText('810.00');
   const prod = s.getByRole('region', { name: 'ใบสั่งผลิต' });
   await expect(prod.getByRole('row')).toHaveCount(2);
   await expect(prod).toContainText('หน้าร้าน');

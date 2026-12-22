@@ -113,7 +113,7 @@ test('order the stops of a day by hand, before and after automatic routing', asy
   await expect(rows.nth(3)).toHaveText(/รวม 2 จุด\s*4\s*8\.000\s*6/);
   await expect(report).toContainText(DAY.split('-').reverse().join('/'));
   await expect(report).not.toContainText(/บาท|ราคา/);
-  await expect(report.getByRole('cell', { name: /^(48|240)\.00$/ })).toHaveCount(0);
+  await expect(report.getByRole('cell', { name: /^(48|50|250)\.00$/ })).toHaveCount(0);
   await l.emulateMedia({ media: 'print' });
   await expect(l.locator('#root')).toBeHidden();
   await expect(report.getByRole('button')).toHaveCount(0);

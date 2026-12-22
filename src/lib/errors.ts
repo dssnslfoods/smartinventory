@@ -22,6 +22,7 @@ export const ERROR_CODES = [
   'E_INVALID_DATE',
   'E_DUPLICATE',
   'E_IMPORT_INVALID',
+  'E_SALE_PRICE_INVALID',
 ] as const;
 
 export type ErrorCode = typeof ERROR_CODES[number];
@@ -43,6 +44,7 @@ export const ERROR_MESSAGES: Record<ErrorCode, string> = {
   E_INVALID_DATE:           'วันที่ไม่ถูกต้อง',
   E_DUPLICATE:              'มีรหัสหรือข้อมูลนี้อยู่แล้ว',
   E_IMPORT_INVALID:         'ไฟล์นำเข้ามีแถวที่ไม่ถูกต้อง จึงไม่ได้บันทึกข้อมูลใดเลย',
+  E_SALE_PRICE_INVALID:     'ต้องกำหนดราคาขาย/กก. ให้สูงกว่าราคาที่ฝ่ายจัดซื้อกำหนด',
 };
 
 const DUPLICATE = 'มีรหัสหรือข้อมูลนี้อยู่แล้ว';
