@@ -19,14 +19,14 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   // Live board: hosales2 watches while salesv2 books.
   const w = await login(browser, 'hosales2');
   await w.goto('/fish/bookings');
-  const tileOf = (p: typeof s) => p.getByRole('article', { name: new RegExp(`ทูน่า 3–6 กก\\. ${lotNo}`) });
+  const tileOf = (p: typeof s) => p.getByRole('article', { name: /ปลาทูน่า ทูน่า 3–6/ });
   await expect(tileOf(w).getByTestId('left')).toHaveText('10');
   await expect(tileOf(w)).toContainText('จองแล้ว 0 จาก 10 ตัว');
   await expect(tileOf(w).getByRole('link', { name: 'จองเลย' })).toHaveCount(0);
 
-  // "จองเลย" opens the form with the group picked.
+  // "จองเลย" opens the form with the size picked.
   await tileOf(s).getByRole('link', { name: 'จองเลย' }).click();
-  await s.waitForURL(/\/fish\/bookings\/new\?group=[0-9a-f-]{36}$/);
+  await s.waitForURL(/\/fish\/bookings\/new\?size=[0-9a-f-]{36}$/);
   await expect(s.getByRole('combobox', { name: 'รายการ 1', exact: true })).toHaveValue(/^[0-9a-f-]{36}$/);
   await s.goto('/fish/bookings');
   await s.getByRole('link', { name: 'จองปลา', exact: true }).click();
@@ -36,7 +36,7 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   await expect(s.getByText('รหัส SAP 590001')).toBeVisible();
 
   const line = s.getByRole('combobox', { name: 'รายการ 1', exact: true });
-  await line.selectOption({ label: `${lotNo} · ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 10 ตัว · 48.00 บ./กก.` });
+  await line.selectOption({ label: 'ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 10 ตัว · 48.00 บ./กก.' });
   await s.getByRole('button', { name: 'เพิ่มจำนวน 1' }).click();
   await s.getByRole('button', { name: 'เพิ่มจำนวน 1' }).click();
   await expect(s.getByLabel('จำนวน (ตัว) 1', { exact: true })).toHaveValue('2');
@@ -77,16 +77,16 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   await expect(w.getByRole('complementary', { name: 'ความเคลื่อนไหวล่าสุด' })).toContainText('ถูกจอง 4 ตัว');
   await w.context().close();
   await expect(s.getByText('จองอยู่', { exact: true }).first()).toBeVisible();
-  const section = s.getByRole('region', { name: new RegExp(lotNo) });
+  const section = s.getByRole('region', { name: /ปลาทูน่า ทูน่า 3–6/ });
+  await expect(section).not.toContainText(lotNo);
   await expect(section).toContainText('48.00');
-  await expect(section).toContainText('รอบ 1');
   await expect(section.getByRole('row', { name: /หน้าร้าน/ })).toContainText('3');
   await expect(section.getByRole('row', { name: /โกดังลาดพร้าว/ })).toContainText('1');
   const detail = s.url();
 
   // The pieces are held at once.
   await s.goto('/fish/sellable');
-  await expect(s.getByRole('row', { name: new RegExp(lotNo) })).toContainText('6');
+  await expect(s.getByRole('row', { name: /ทูน่า 3–6/ })).toContainText('6');
 
   // Give one back: plan 3 instead of 4, with a reason.
   await s.goto(detail);
@@ -107,11 +107,11 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   // Pricing: the card tracks who booked at round 1 (4 booked, 1 given back, 3 held).
   const h = await login(browser, 'hosales2');
   await h.goto('/fish/pricing');
-  const card = h.getByRole('article', { name: new RegExp(`${lotNo}.*ทูน่า 3–6`) });
+  const card = h.getByRole('article', { name: /ปลาทูน่า ทูน่า 3–6/ });
   await card.getByRole('button', { name: 'จอง 3 ตัว' }).click();
   const track = dialog(h);
   await expect(track).toContainText('ติดตามการจอง');
-  await expect(track.getByRole('tab', { name: /รอบ 1 · 48.00/ })).toHaveAttribute('aria-selected', 'true');
+  await expect(track.getByRole('tab', { name: /รอบ \d+ · 48.00/ })).toHaveAttribute('aria-selected', 'true');
   const bookedLine = track.getByRole('row', { name: new RegExp(bkgNo) });
   await expect(bookedLine).toContainText('ร้านจองตัว');
   await expect(bookedLine).toContainText('salesv2');
@@ -132,7 +132,7 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   await expect(s.getByRole('button', { name: 'ยกเลิกการจอง' })).toHaveCount(0);
 
   await s.goto('/fish/sellable');
-  await expect(s.getByRole('row', { name: new RegExp(lotNo) })).toContainText('10');
+  await expect(s.getByRole('row', { name: /ทูน่า 3–6/ })).toContainText('10');
 });
 
 test('a v1 company keeps demands and allocations and has no bookings page', async ({ browser }) => {

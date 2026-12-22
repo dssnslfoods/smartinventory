@@ -8,7 +8,8 @@ import { confirmedOrder, dialog, login, weighOrder } from './fishV2';
 
 test('summary by delivery date, and issuing several orders at once', async ({ browser }) => {
   test.setTimeout(180_000);
-  const orders = await Promise.all([confirmedOrder(browser), confirmedOrder(browser), confirmedOrder(browser)]);
+  // One after the other: each empties the pool before it buys its lot.
+  const orders = [await confirmedOrder(browser), await confirmedOrder(browser), await confirmedOrder(browser)];
   const p = await login(browser, 'production2');
   await weighOrder(p, orders[0].soNo);
   await weighOrder(p, orders[1].soNo);

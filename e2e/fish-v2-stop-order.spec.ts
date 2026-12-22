@@ -24,7 +24,8 @@ async function planDelivery(l: Page, soNo: string): Promise<string> {
 
 test('order the stops of a day by hand, before and after automatic routing', async ({ browser }) => {
   test.setTimeout(180_000);
-  const orders = await Promise.all([closedOrder(browser), closedOrder(browser)]);
+  // One after the other: each empties the pool before it buys its lot.
+  const orders = [await closedOrder(browser), await closedOrder(browser)];
   const l = await login(browser, 'logistics2');
   const a = await planDelivery(l, orders[0].soNo);
   const b = await planDelivery(l, orders[1].soNo);

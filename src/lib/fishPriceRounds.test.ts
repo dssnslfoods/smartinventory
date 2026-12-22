@@ -1,12 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parsePrice, roundsByGroup, marginPct, groupCardStatus, bookingTotals, type PriceRound } from './fishPriceRounds';
-
-const round = (over: Partial<PriceRound>): PriceRound => ({
-  id: 'r', company_id: 'c', lot_group_id: 'g', round_no: null, source: 'REQUEST', status: 'PENDING',
-  requested_by: 'u', requested_price_per_kg: 100, cost_per_kg_snapshot: 80, approved_price_per_kg: null,
-  decided_by: null, decided_at: null, reject_reason: null, decision_note: null,
-  created_at: '2026-12-07T01:00:00Z', ...over,
-});
+import { parsePrice, marginPct, bookingTotals } from './fishPriceRounds';
 
 describe('parsePrice', () => {
   it('takes baht with up to two decimals, zero included', () => {
@@ -20,22 +13,6 @@ describe('parsePrice', () => {
   });
 });
 
-describe('roundsByGroup', () => {
-  it('finds the current price and the open request of each group', () => {
-    const m = roundsByGroup([
-      round({ id: 'b', status: 'APPROVED', round_no: 2, approved_price_per_kg: 180, created_at: '2026-12-07T03:00:00Z' }),
-      round({ id: 'a', status: 'SUPERSEDED', round_no: 1, approved_price_per_kg: 200, created_at: '2026-12-07T02:00:00Z' }),
-      round({ id: 'c', status: 'PENDING', created_at: '2026-12-07T04:00:00Z' }),
-      round({ id: 'x', lot_group_id: 'h', status: 'REJECTED', reject_reason: 'no' }),
-    ]);
-    const g = m.get('g')!;
-    expect(g.current?.id).toBe('b');
-    expect(g.pending?.id).toBe('c');
-    expect(g.rounds.map(r => r.id)).toEqual(['a', 'b', 'c']);
-    expect(m.get('h')).toEqual({ current: null, pending: null, rounds: [expect.objectContaining({ id: 'x' })] });
-  });
-});
-
 describe('marginPct', () => {
   it('is the margin over cost in percent, one decimal', () => {
     expect(marginPct(225, 180)).toBe(25);
@@ -43,19 +20,6 @@ describe('marginPct', () => {
     expect(marginPct(null, 100)).toBeNull();
     expect(marginPct(100, 0)).toBeNull();
     expect(marginPct(100, null)).toBeNull();
-  });
-});
-
-describe('groupCardStatus', () => {
-  const r = (status: PriceRound['status']) => round({ status });
-  it('an open request wins, even over a current price', () => {
-    expect(groupCardStatus({ current: r('APPROVED'), pending: r('PENDING') })).toBe('pending');
-    expect(groupCardStatus({ current: null, pending: r('PENDING') })).toBe('pending');
-  });
-  it('priced or not', () => {
-    expect(groupCardStatus({ current: r('APPROVED'), pending: null })).toBe('priced');
-    expect(groupCardStatus({ current: null, pending: null })).toBe('noprice');
-    expect(groupCardStatus(undefined)).toBe('noprice');
   });
 });
 

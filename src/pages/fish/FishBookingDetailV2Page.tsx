@@ -2,23 +2,25 @@ import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Loader2, CalendarClock, XCircle, ShoppingCart } from 'lucide-react';
 import {
-  useBooking, useBookingLines, useBookingSchedules, useSetBookingSchedules, useCancelBooking,
-  type BookingLine, type BookingSchedule,
+  useBooking, useBookingLines, useBookingSchedules, useSetBookingPlan, useCancelBooking,
+  type BookingSchedule,
 } from '@/hooks/useFishBookingsV2';
 import { useCreateOrderV2 } from '@/hooks/useFishOrdersV2';
 import { useCustomerSites } from '@/hooks/useFishMasterV2';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { useAuthStore } from '@/stores/authStore';
 import { errorMessage } from '@/lib/errors';
-import { fmtBaht, fmtDate, fmtDateTime, fmtKg, todayBangkok } from '@/lib/fishFormat';
+import { fmtBaht, fmtDate, fmtDateTime, todayBangkok } from '@/lib/fishFormat';
 import { parseSchedules, plannedPcs, type ScheduleDraft } from '@/lib/fishBookingDraft';
+import { bookingSizes, mergePlans, type BookingSize } from '@/lib/fishBookingSizes';
 import { th } from '@/i18n/th';
 import { BookingStatusBadge, Field, Modal, PrimaryButton, SecondaryButton, FormError } from '@/components/fish/FishUi';
 import { BookingScheduleEditor } from '@/components/fish/BookingScheduleEditor';
 import { inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fishUiShared';
 
-// Flow v2, FR2-3.5 — one booking: its lines with the locked price, the
-// delivery plan per line, re-planning (a shorter plan gives pieces back) and
+// Flow v2, FR2-3.5 — one booking: an item per species and size (v73; the lots
+// behind it are not shown) with the locked price and its delivery plan,
+// re-planning (a shorter plan gives pieces back) and
 // cancelling. Since v60 pieces taken into a sales order leave the booking's
 // plan; re-planning and cancelling reach only the free pieces, and the
 // booking opens a sales order (FR2-4.1). Only the owning sales user or admin
@@ -34,7 +36,7 @@ export function FishBookingDetailV2Page() {
   const { data: booking, isLoading } = useBooking(id);
   const { data: lines = [] } = useBookingLines(id);
   const { data: schedules = [], isSuccess: schedulesLoaded } = useBookingSchedules(lines.map(l => l.line_id));
-  const [replan, setReplan] = useState<BookingLine | null>(null);
+  const [replan, setReplan] = useState<BookingSize | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const navigate = useNavigate();
   const createOrder = useCreateOrderV2();
@@ -105,35 +107,31 @@ export function FishBookingDetailV2Page() {
       </div>
       {orderError && <FormError>{orderError}</FormError>}
 
-      {lines.map(l => {
-        const plan = byLine.get(l.line_id) ?? [];
+      {bookingSizes(lines).map(z => {
+        const plan = mergePlans(z.line_ids.flatMap(lineId => byLine.get(lineId) ?? []));
         return (
-          <section key={l.line_id} className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }} aria-label={`${l.lot_no} ${l.weight_class}`}>
+          <section key={z.key} className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }} aria-label={`${z.species} ${z.weight_class}`}>
             <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-3.5 border-b" style={{ borderColor: 'var(--border)' }}>
               <div>
-                <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>
-                  <span className="font-mono">{l.lot_no}</span> · {l.species} {l.weight_class}
-                </p>
+                <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{z.species} {z.weight_class}</p>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
-                  {B.lockedPrice} <span className="font-semibold" style={{ color: ACCENT_INK }}>{fmtBaht(l.price_per_kg)}</span>
-                  {' · '}{th.fish.pricingV2.roundNo(l.round_no)}
-                  {l.avg_kg !== null && <> · {th.fish.pricingV2.avgKg} {fmtKg(l.avg_kg)}</>}
+                  {B.lockedPrice} <span className="font-semibold" style={{ color: ACCENT_INK }}>{fmtBaht(z.price_per_kg)}</span>
                 </p>
               </div>
               {/* Only once the plan is loaded: the dialog starts from it, and an
                   empty start would release the pieces left out on save. */}
-              {canChange && l.free_pcs > 0 && schedulesLoaded && (
-                <SecondaryButton onClick={() => setReplan(l)}><CalendarClock size={15} />{B.actReplan}</SecondaryButton>
+              {canChange && z.free_pcs > 0 && schedulesLoaded && (
+                <SecondaryButton onClick={() => setReplan(z)}><CalendarClock size={15} />{B.actReplan}</SecondaryButton>
               )}
             </div>
             <dl className="grid grid-cols-2 sm:grid-cols-5 gap-3 px-5 py-3 text-sm">
-              <Stat label={B.bookedPcs}   value={fmtPcs(l.pcs)} />
-              <Stat label={B.releasedPcs} value={fmtPcs(l.released_pcs)} />
-              <Stat label={B.inSoPcs}     value={fmtPcs(l.in_so_pcs)} />
-              <Stat label={B.freePcs}     value={fmtPcs(l.free_pcs)} />
-              <Stat label={B.estAmount}   value={l.est_amount === null ? '–' : fmtBaht(l.est_amount)} />
+              <Stat label={B.bookedPcs}   value={fmtPcs(z.pcs)} />
+              <Stat label={B.releasedPcs} value={fmtPcs(z.released_pcs)} />
+              <Stat label={B.inSoPcs}     value={fmtPcs(z.in_so_pcs)} />
+              <Stat label={B.freePcs}     value={fmtPcs(z.free_pcs)} />
+              <Stat label={B.estAmount}   value={z.est_amount === null ? '–' : fmtBaht(z.est_amount)} />
             </dl>
-            {l.release_note && <p className="px-5 pb-2 text-xs" style={{ color: 'var(--text-muted)' }}>{B.releaseNote}: {l.release_note}</p>}
+            {z.release_notes.length > 0 && <p className="px-5 pb-2 text-xs" style={{ color: 'var(--text-muted)' }}>{B.releaseNote}: {z.release_notes.join(', ')}</p>}
             {plan.length > 0 && (
               <table className="w-full text-sm border-t" style={{ borderColor: 'var(--border)' }}>
                 <thead>
@@ -166,7 +164,8 @@ export function FishBookingDetailV2Page() {
 
       {replan && (
         <ReplanDialog
-          line={replan} customerId={booking.customer_id} current={byLine.get(replan.line_id) ?? []}
+          size={replan} customerId={booking.customer_id}
+          current={mergePlans(replan.line_ids.flatMap(lineId => byLine.get(lineId) ?? []))}
           onClose={() => setReplan(null)}
         />
       )}
@@ -185,10 +184,10 @@ function Stat({ label, value }: { label: string; value: string }) {
 }
 
 function ReplanDialog({
-  line, customerId, current, onClose,
-}: { line: BookingLine; customerId: string; current: BookingSchedule[]; onClose: () => void }) {
+  size, customerId, current, onClose,
+}: { size: BookingSize; customerId: string; current: BookingSchedule[]; onClose: () => void }) {
   const today = todayBangkok();
-  const save = useSetBookingSchedules();
+  const save = useSetBookingPlan();
   const { data: allSites = [] } = useCustomerSites(customerId);
   const sites = useMemo(() => allSites.filter(s => s.is_active), [allSites]);
   const [rows, setRows] = useState<ScheduleDraft[]>(() =>
@@ -196,16 +195,16 @@ function ReplanDialog({
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
   const got = plannedPcs(rows);
-  const release = line.free_pcs - got;
+  const release = size.free_pcs - got;
 
   const submit = async () => {
     const parsed = parseSchedules(rows, today);
     if ('error' in parsed) { setError(parsed.error); return; }
-    if (parsed.sum > line.free_pcs) { setError(B.replanOver(line.free_pcs)); return; }
-    if (parsed.sum < line.free_pcs && !reason.trim()) { setError(B.needReason); return; }
+    if (parsed.sum > size.free_pcs) { setError(B.replanOver(size.free_pcs)); return; }
+    if (parsed.sum < size.free_pcs && !reason.trim()) { setError(B.needReason); return; }
     setError(null);
     try {
-      await save.mutateAsync({ lineId: line.line_id, schedules: parsed.schedules, reason });
+      await save.mutateAsync({ lineIds: size.line_ids, schedules: parsed.schedules, reason });
       onClose();
     } catch (e) {
       setError(errorMessage(e));
@@ -214,7 +213,7 @@ function ReplanDialog({
 
   return (
     <Modal
-      title={`${B.replanTitle} · ${line.lot_no} ${line.weight_class}`}
+      title={`${B.replanTitle} · ${size.species} ${size.weight_class}`}
       onClose={onClose}
       width="max-w-2xl"
       footer={<>
@@ -222,8 +221,8 @@ function ReplanDialog({
         <PrimaryButton onClick={submit} busy={save.isPending}>{th.common.save}</PrimaryButton>
       </>}
     >
-      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{B.replanBody(line.free_pcs)}</p>
-      <BookingScheduleEditor rows={rows} onChange={setRows} sites={sites} today={today} want={line.free_pcs} />
+      <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{B.replanBody(size.free_pcs)}</p>
+      <BookingScheduleEditor rows={rows} onChange={setRows} sites={sites} today={today} want={size.free_pcs} />
       {release > 0 && (
         <>
           <p className="text-sm text-amber-600">{B.releaseCount(release)}</p>

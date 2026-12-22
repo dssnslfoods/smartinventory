@@ -15,7 +15,7 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await s.getByLabel('ลูกค้า', { exact: true }).fill('ร้านจอง');
   await s.getByRole('button', { name: /590001.*ร้านจองตัว/ }).click();
   await s.getByRole('combobox', { name: 'รายการ 1', exact: true })
-    .selectOption({ label: `${lotNo} · ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 10 ตัว · 48.00 บ./กก.` });
+    .selectOption({ label: 'ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 10 ตัว · 48.00 บ./กก.' });
   await s.getByLabel('จำนวน (ตัว) 1', { exact: true }).fill('4');
   await s.getByRole('button', { name: 'เพิ่มวันส่ง' }).click();
   await expect(s.getByText('วางแผนแล้ว 4/4 ตัว')).toBeVisible();
@@ -79,7 +79,7 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
 
   // The booking now holds 3 in the order and 1 free.
   await s.goto(bookingUrl);
-  const bline = s.getByRole('region', { name: new RegExp(lotNo) });
+  const bline = s.getByRole('region', { name: /ปลาทูน่า ทูน่า 3–6/ });
   await expect(bline).toContainText('อยู่ในใบสั่งขาย (ตัว)3');
   await expect(bline).toContainText('ว่าง (ตัว)1');
   await expect(bline.getByRole('row', { name: /หน้าร้าน/ })).toContainText('1');
