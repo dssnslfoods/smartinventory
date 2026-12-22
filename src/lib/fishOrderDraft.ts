@@ -1,4 +1,6 @@
 import { th } from '@/i18n/th';
+import { fmtBaht } from '@/lib/fishFormat';
+import { parsePrice } from '@/lib/fishPriceRounds';
 import { parsePcs, parseSchedules, type ScheduleDraft, type SchedulePayload } from '@/lib/fishBookingDraft';
 
 // Flow v2, R5 (migration_v60) — one sales order line's draft: pieces, cut
@@ -125,6 +127,14 @@ export function parseSpec(
     }
   }
   return { options };
+}
+
+/** v72 — the sale price per kg sales set: above the purchase side's price (the booked one). */
+export function parseSalePrice(raw: string, floor: number): { error: string } | { price: number } {
+  const price = parsePrice(raw);
+  if (price === null) return { error: O.salePriceFormat };
+  if (price <= floor) return { error: O.salePriceTooLow(fmtBaht(floor)) };
+  return { price };
 }
 
 /** Baht per kg the picked options add; an option without an adjustment adds 0. */

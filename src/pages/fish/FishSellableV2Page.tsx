@@ -7,7 +7,7 @@ import { SortHeader, Pager, TableSkeleton, EmptyState } from '@/components/fish/
 import { inputCls, compareBy, type SortDir, ACCENT_INK } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-2.5 / SRS 3.1 — what sales may offer: one row per species and
-// weight class with its one price and the pieces of every lot (v71). No cost. Live through the price broadcast, with a 30 s poll as the fallback.
+// weight class with its one price and the pieces of every lot (v73). No cost. Live through the price broadcast, with a 30 s poll as the fallback.
 
 type Col = 'species' | 'weight_class' | 'available_pcs' | 'on_hand_kg' | 'avg_kg'
          | 'price_per_kg' | 'price_approved_at';

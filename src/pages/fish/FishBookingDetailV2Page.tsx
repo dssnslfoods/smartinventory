@@ -18,7 +18,7 @@ import { BookingStatusBadge, Field, Modal, PrimaryButton, SecondaryButton, FormE
 import { BookingScheduleEditor } from '@/components/fish/BookingScheduleEditor';
 import { inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fishUiShared';
 
-// Flow v2, FR2-3.5 — one booking: an item per species and size (v71; the lots
+// Flow v2, FR2-3.5 — one booking: an item per species and size (v73; the lots
 // behind it are not shown) with the locked price and its delivery plan,
 // re-planning (a shorter plan gives pieces back) and
 // cancelling. Since v60 pieces taken into a sales order leave the booking's

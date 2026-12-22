@@ -1,4 +1,4 @@
-// Flow v2 pricing (v71): one card per species and weight class, gathering the
+// Flow v2 pricing (v73): one card per species and weight class, gathering the
 // pool's lots of that size, their cost and the size's price rounds.
 
 export interface CardLot {

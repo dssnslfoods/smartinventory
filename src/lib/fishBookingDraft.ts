@@ -12,7 +12,7 @@ export interface ScheduleDraft {
 
 export interface LineDraft {
   key:       string;
-  /** the weight class booked (v71: one item per species and size) */
+  /** the weight class booked (v73: one item per species and size) */
   sizeId:    string;
   pcs:       string;
   schedules: ScheduleDraft[];

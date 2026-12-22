@@ -163,7 +163,7 @@ function useBookingMutation<TVars, TOut>(fn: (vars: TVars) => Promise<TOut>) {
   });
 }
 
-/** FR2-3.1–3.4 — book every line or none, oldest lot first (v71); returns the new booking id. */
+/** FR2-3.1–3.4 — book every line or none, oldest lot first (v73); returns the new booking id. */
 export function useBook() {
   return useBookingMutation(async (v: { customerId: string; lines: LinePayload[]; note: string }) => {
     const { data, error } = await supabase.rpc('fn2_book_species', {
@@ -176,7 +176,7 @@ export function useBook() {
 
 /**
  * FR2-3.5 — one delivery plan for the booking's lines of one size; a plan short
- * of the free pieces gives the rest back, newest lot first (v71).
+ * of the free pieces gives the rest back, newest lot first (v73).
  */
 export function useSetBookingPlan() {
   return useBookingMutation(async (v: { lineIds: string[]; schedules: SchedulePayload[]; reason: string }) => {

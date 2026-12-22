@@ -9,13 +9,13 @@ import { usePriceBroadcast } from '@/hooks/useFishPricing';
 //
 // fish_price_rounds carries cost (cost_per_kg_snapshot), so only purchase,
 // ho_sales, executive and admin can read it (RLS). sales reads the current
-// price through v2_sellable_groups, which has no cost. Since v71 a price is set
+// price through v2_sellable_groups, which has no cost. Since v73 a price is set
 // per species and weight class, and the database copies it to every lot. Keys sit under ['fish','pricing'] so the price broadcast of v28
 // (which v58 also sends) refetches them.
 
 export type { SellableSize };
 
-/** A price round of one species and weight class (fish_species_prices, v71). */
+/** A price round of one species and weight class (fish_species_prices, v73). */
 export interface SpeciesPrice {
   id:              string;
   company_id:      string;
@@ -32,7 +32,7 @@ export interface SpeciesPrice {
 }
 
 export interface PriceRoundRow extends PriceRound {
-  /** the species-and-size round this copy came from (v71) */
+  /** the species-and-size round this copy came from (v73) */
   species_price_id: string | null;
   weight_class_id:  string | null;
   lot_id:       string | null;
@@ -187,7 +187,7 @@ function usePriceV2Mutation<TVars>(fn: (vars: TVars) => Promise<void>) {
   });
 }
 
-/** v71 — purchase / admin; the class's one price, effective at once. */
+/** v73 — purchase / admin; the class's one price, effective at once. */
 export function useSetSpeciesPrice() {
   return usePriceV2Mutation(async (v: { weightClassId: string; price: number; note: string }) => {
     const { error } = await supabase.rpc('fn2_set_species_price', {

@@ -1,7 +1,7 @@
 -- ============================================================================
--- v71 — SmartFishFlow v2, phase R15: one selling price per species and size
+-- v73 — SmartFishFlow v2, phase R17: one selling price per species and size
 --
--- Source of truth: docs/SRS_Fish_MRP_v2.md, appendix B #26. The owner
+-- Source of truth: docs/SRS_Fish_MRP_v2.md, appendix B #28. The owner
 -- (2026-12-22): each species and weight class has ONE price per kg, whatever
 -- the lot cost; purchase sets it, in as many rounds as needed, and it takes
 -- effect at once; sales see one item without lots, and booking takes the

@@ -1,4 +1,4 @@
-// Flow v2 pricing helpers. Since v71 one price is set per species and weight
+// Flow v2 pricing helpers. Since v73 one price is set per species and weight
 // class (fn2_set_species_price re-checks everything) and copied to each lot as
 // a round; PriceRound is that per-lot copy.
 

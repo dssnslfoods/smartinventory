@@ -1,4 +1,4 @@
-// Flow v2, R15 (migration_v71) — one selling price per species and weight
+// Flow v2, R17 (migration_v73) — one selling price per species and weight
 // class. v2_sellable_groups still has one row per lot and class; sales see one
 // row per class, and fn2_book_species takes the pieces oldest lot first.
 

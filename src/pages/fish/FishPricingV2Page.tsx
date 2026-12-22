@@ -19,7 +19,7 @@ import { cn } from '@/utils/format';
 import { Modal, Field, PrimaryButton, SecondaryButton, BookingStatusBadge, Pager, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
 import { ACCENT, inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fishUiShared';
 
-// Flow v2 (v71) — one selling price per species and weight class, whatever
+// Flow v2 (v73) — one selling price per species and weight class, whatever
 // each lot cost. purchase / admin set it, in as many rounds as needed, and it
 // takes effect at once; ho_sales and executive read. The cost of every lot on
 // hand is listed under the price. Every reader here is a cost role (route

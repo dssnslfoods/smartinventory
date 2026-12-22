@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { dialog, drainPool, login, setPrice } from './fishV2';
 
-// v71 (SmartFishFlow v2, R15): the OTHER company runs flow v2 (e2e/seed.sql).
+// v73 (SmartFishFlow v2, R17): the OTHER company runs flow v2 (e2e/seed.sql).
 // purchase2 sets one price for a species and size; two lots bought at
 // different costs sell as one item at that price, at once, and a later round
 // replaces it. No approval. NSL stays on v1.

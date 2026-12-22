@@ -1,4 +1,4 @@
-// Flow v2 (v71): a booking of one species and size may hold a line per lot
+// Flow v2 (v73): a booking of one species and size may hold a line per lot
 // (oldest lot first). Sales see them as one item.
 
 export interface SizedLine {
