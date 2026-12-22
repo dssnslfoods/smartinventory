@@ -1,9 +1,9 @@
 import { expect, test, type Browser, type Page } from '@playwright/test';
 
-// v57 (SmartFishFlow v2, R2) and v66 (R10): the OTHER company runs flow v2
-// (e2e/seed.sql). purchase2 records a lot bought by the piece, split by weight
-// class with a price per piece, receives it by counting pieces only, and the
-// pool shows pieces per group with kg estimated from the class. NSL stays on v1.
+// v57 (SmartFishFlow v2, R2) and v71 (R15): the OTHER company runs flow v2
+// (e2e/seed.sql). purchase2 records a lot bought by the kg, split by weight
+// class with a price per kg, receives it by counting and weighing each group,
+// and the pool shows pieces and kg per group. NSL stays on v1.
 
 async function login(browser: Browser, role: string): Promise<Page> {
   const ctx = await browser.newContext();
@@ -19,30 +19,29 @@ async function login(browser: Browser, role: string): Promise<Page> {
 }
 const dialog = (p: Page) => p.getByRole('dialog');
 
-test('a v2 lot is bought by the piece per weight class, received by count and shown in the pool', async ({ browser }) => {
+test('a v2 lot is bought by the kg per weight class, weighed at receipt and shown in the pool', async ({ browser }) => {
   const p = await login(browser, 'purchase2');
   await p.goto('/fish/lots/new');
 
   await p.locator('select').first().selectOption({ label: 'TUNA · ปลาทูน่า' });
-  // v66: no lot kg and no price per kg any more.
+  // The lot has no total kg of its own: each group is weighed at receipt.
   await expect(p.getByLabel('น้ำหนักรวม (กก.)', { exact: true })).toHaveCount(0);
-  await expect(p.getByLabel('ราคา/กก. (บาท)')).toHaveCount(0);
 
   await p.getByLabel('กลุ่มน้ำหนัก 1', { exact: true }).selectOption({ label: 'ทูน่า 1–3 กก. (1.000–3.000 กก.)' });
   await p.getByLabel('จำนวนตัว 1', { exact: true }).fill('20');
 
-  // A group with no price per piece is refused before the RPC.
+  // A group with no price per kg is refused before the RPC.
   await p.getByRole('button', { name: 'บันทึก', exact: true }).click();
-  await expect(p.getByRole('alert')).toContainText('ราคา/ตัวของแต่ละกลุ่ม');
-  await p.getByLabel('ราคา/ตัว (บาท) 1', { exact: true }).fill('200');
+  await expect(p.getByRole('alert')).toContainText('ราคา/กก. ของแต่ละกลุ่ม');
+  await p.getByLabel('ราคา/กก. (บาท) 1', { exact: true }).fill('100');
 
   await p.getByRole('button', { name: 'เพิ่มกลุ่ม' }).click();
   await p.getByLabel('กลุ่มน้ำหนัก 2', { exact: true }).selectOption({ label: 'ทูน่า 3–6 กก. (3.000–6.000 กก.)' });
   await p.getByLabel('จำนวนตัว 2', { exact: true }).fill('10');
-  await p.getByLabel('ราคา/ตัว (บาท) 2', { exact: true }).fill('500');
+  await p.getByLabel('ราคา/กก. (บาท) 2', { exact: true }).fill('200');
   const form = p.getByRole('region', { name: 'กลุ่มน้ำหนัก' });
   await expect(form.getByRole('row', { name: /รวมทุกกลุ่ม/ })).toContainText('30');
-  await expect(form.getByRole('row', { name: /รวมทุกกลุ่ม/ })).toContainText('9,000.00');   // 20 × 200 + 10 × 500
+  await expect(form.getByRole('row', { name: /รวมทุกกลุ่ม/ })).toContainText('13,000.00');   // 20 × 2 kg × 100 + 10 × 4.5 kg × 200
 
   await p.getByRole('button', { name: 'บันทึก', exact: true }).click();
   await p.waitForURL(/\/fish\/lots\/[0-9a-f-]{36}/);
@@ -53,20 +52,24 @@ test('a v2 lot is bought by the piece per weight class, received by count and sh
   const groups = p.getByRole('table', { name: 'กลุ่มน้ำหนัก' });
   await expect(groups.getByRole('row', { name: /ทูน่า 1–3 กก\./ })).toContainText('4,000.00');
 
-  // Receive: one fish short in the small group; its cost spreads over the 19.
+  // Receive: one fish short in the small group; the purchase is what is weighed.
   await p.getByRole('button', { name: 'รับเข้า Pool' }).click();
   const d = dialog(p);
-  await expect(d.getByLabel('น้ำหนักรับจริง (กก.) ทูน่า 1–3 กก.')).toHaveCount(0);
   await d.getByLabel('จำนวนตัวรับจริง ทูน่า 1–3 กก.').fill('19');
-  await expect(d.getByText('210.53')).toBeVisible();                     // 4000 ÷ 19
+  await d.getByRole('button', { name: 'ยืนยัน' }).click();
+  await expect(d.getByRole('alert')).toContainText('ต้องใส่น้ำหนัก');
+  await d.getByLabel('น้ำหนักรับจริง (กก.) ทูน่า 1–3 กก.').fill('38');
+  await d.getByLabel('น้ำหนักรับจริง (กก.) ทูน่า 3–6 กก.').fill('46');
+  await expect(d.getByText('มูลค่าตามน้ำหนักจริง 13,000.00 บาท')).toBeVisible();   // 38 × 100 + 46 × 200
   await d.getByRole('button', { name: 'ยืนยัน' }).click();
   await expect(d).toBeHidden();
   await expect(p.getByText('อยู่ใน Pool').first()).toBeVisible();
   const small = groups.getByRole('row', { name: /ทูน่า 1–3 กก\./ });
   await expect(small).toContainText('19');
-  await expect(small).toContainText('210.53');
+  await expect(small).toContainText('38.000');
+  await expect(small).toContainText('100.00');
 
-  // The pool counts pieces per group; kg is estimated from the class midpoint (2 kg).
+  // The pool counts pieces per group, with the weighed kg.
   await p.goto('/fish/pool');
   const row = p.getByRole('table', { name: 'รายล็อตและกลุ่มน้ำหนัก' }).getByRole('row', { name: new RegExp(`${lotNo}.*ทูน่า 1–3`) });
   await expect(row).toContainText('19');

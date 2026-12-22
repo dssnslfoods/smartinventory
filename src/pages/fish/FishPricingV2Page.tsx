@@ -187,7 +187,9 @@ export function FishPricingV2Page() {
           <div className="grid grid-cols-3 gap-2 text-center">
             <Tile label={P2.availPcs} value={fmtPcs(g.available_pcs)} sub={P2.stock(fmtPcs(g.available_pcs), fmtPcs(g.on_hand_pcs))} />
             <Tile label={P2.onHandKg} value={fmtKg(g.on_hand_kg)} sub={g.avg_kg === null ? undefined : `${fmtKg(g.avg_kg)} ${P2.avgKg}`} />
-            <Tile label={th.fish.lotsV2.costPerPcs} value={fmtBaht(gc.pcs)} sub={gc.kg === null ? undefined : `≈ ${fmtBaht(gc.kg)}/กก.`} />
+            {gc.pcs === null
+              ? <Tile label={th.fish.lotsV2.costPerKg} value={fmtBaht(gc.kg)} />
+              : <Tile label={th.fish.lotsV2.costPerPcs} value={fmtBaht(gc.pcs)} sub={gc.kg === null ? undefined : `≈ ${fmtBaht(gc.kg)}/กก.`} />}
           </div>
 
           {/* The price in force */}
@@ -500,6 +502,14 @@ function PriceField({ value, onChange, cost, hint }: { value: string; onChange: 
 }
 
 function CostLine({ cost, costPcs }: { cost: number | null; costPcs: number | null }) {
+  if (costPcs === null) {
+    return (
+      <div className="text-sm">
+        <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{th.fish.lotsV2.costPerKg}</span>
+        <span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(cost)}</span>
+      </div>
+    );
+  }
   return (
     <div className="text-sm">
       <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{th.fish.lotsV2.costPerPcs}</span>

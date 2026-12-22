@@ -11,8 +11,8 @@ export interface PoolGroupRow {
   lot_group_id: string; lot_id: string; lot_no: string; species_id: string; species: string;
   weight_class: string; class_sort: number; min_kg: number; max_kg: number;
   on_hand_pcs: number; held_pcs: number; available_pcs: number;
-  /** v66: stock is valued at cost per piece; kg is known only once weighed. */
-  cost_per_pcs: number | null; stock_value: number | null; received_at: string | null; age_days: number;
+  /** v71: stock is valued at kg × cost per kg; a v66 lot at pieces × cost per piece. */
+  cost_per_kg: number | null; cost_per_pcs: number | null; stock_value: number | null; received_at: string | null; age_days: number;
 }
 export interface PriceRoundRow {
   round_id: string; lot_group_id: string; lot_no: string; species: string; weight_class: string;
@@ -41,7 +41,7 @@ export function usePoolSummaryV2() {
   return useQuery({
     queryKey: [...KEY, 'pool'],
     queryFn: () => report<PoolGroupRow>('rpt2_pool_summary', {},
-      ['class_sort', 'min_kg', 'max_kg', 'on_hand_pcs', 'held_pcs', 'available_pcs', 'cost_per_pcs', 'stock_value', 'age_days'],
+      ['class_sort', 'min_kg', 'max_kg', 'on_hand_pcs', 'held_pcs', 'available_pcs', 'cost_per_kg', 'cost_per_pcs', 'stock_value', 'age_days'],
       ['received_at', 'lot_group_id']),
   });
 }

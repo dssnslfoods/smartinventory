@@ -4,8 +4,8 @@ import { emptyGroup, parseGroups, type GroupDraft, type GroupInput } from '@/lib
 import { todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 
-// Flow v2 lot form state (FR2-1.1 header + FR2-1.2 groups, v66: pieces and
-// baht per piece per group, no kg). Validation here only spares a round trip;
+// Flow v2 lot form state (FR2-1.1 header + FR2-1.2 groups, v71: pieces and
+// baht per kg per group; the kg is weighed at receipt). Validation here only spares a round trip;
 // fn2_create_lot / fn2_update_lot re-check it all.
 
 export type LotV2Draft = {
@@ -24,7 +24,7 @@ export function emptyV2Draft(): LotV2Draft {
   };
 }
 
-/** The lot's other costs: v66 keeps purchase + other costs in other_cost. */
+/** The lot's other costs: v66/v71 keep purchase + other costs in other_cost. */
 export function lotOtherCost(l: Pick<AuctionLot, 'other_cost' | 'purchase_cost'>): number {
   return Math.round((l.other_cost - (l.purchase_cost ?? 0)) * 100) / 100;
 }
@@ -40,7 +40,7 @@ export function v2DraftFromLot(l: AuctionLot, groups: LotGroup[]): LotV2Draft {
       ? groups.map(g => ({
           weight_class_id: g.weight_class_id,
           pcs:   String(g.auctioned_pcs),
-          price: g.price_per_pcs === null ? '' : String(g.price_per_pcs),
+          price: g.price_per_kg === null ? '' : String(g.price_per_kg),
         }))
       : [emptyGroup()],
   };

@@ -3,7 +3,7 @@ import { Plus, Trash2 } from 'lucide-react';
 import { useFishSpecies } from '@/hooks/useFishQuery';
 import { useWeightClasses } from '@/hooks/useFishMasterV2';
 import { fmtBaht, fmtKg } from '@/lib/fishFormat';
-import { emptyGroup, groupTotals, kgRange, parsePcs, type GroupDraft } from '@/lib/fishLotGroups';
+import { emptyGroup, estKg, groupTotals, parsePcs, type GroupDraft } from '@/lib/fishLotGroups';
 import { th } from '@/i18n/th';
 import { DateField, Field, SecondaryButton } from './FishUi';
 import { inputCls, inputStyle } from './fishUiShared';
@@ -11,8 +11,8 @@ import type { LotV2Draft } from './lotV2Draft';
 
 // Flow v2 lot form (FR2-1.1 header, FR2-1.2 weight-class groups), shared by
 // /fish/lots/new and the edit dialog. Parsing lives in lotV2Draft.ts. Since
-// v66 the fish are bought by the piece: each group has pieces and baht per
-// piece, and nobody weighs them here (production weighs each piece later).
+// v71 the fish are bought by the kg: each group has pieces and baht per kg,
+// and the kg shown here is an estimate until the lot is weighed at receipt.
 
 const L  = th.fish.lots;
 const L2 = th.fish.lotsV2;
@@ -40,7 +40,7 @@ export function LotV2Form({
   const classById = new Map(classes.map(c => [c.id, c]));
 
   const other = Number(draft.other_cost) || 0;
-  const sums  = groupTotals(draft.groups);
+  const sums  = groupTotals(draft.groups, id => classById.get(id));
   const total = Math.round((sums.purchase + other) * 100) / 100;
 
   const set = (k: keyof Omit<LotV2Draft, 'groups'>) =>
@@ -110,7 +110,7 @@ export function LotV2Form({
             <table className="w-full text-sm min-w-[640px]">
               <thead>
                 <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                  {[L2.weightClass, L2.groupPcs, L2.pricePerPcs, L2.purchase, L2.kgRange, ''].map((h, i) => (
+                  {[L2.weightClass, L2.groupPcs, L2.pricePerKg, L2.estKg, L2.purchaseEst, ''].map((h, i) => (
                     <th key={i} className={`px-3 py-2 text-xs font-semibold ${i === 0 ? 'text-left' : 'text-right'}`} style={{ color: 'var(--text-muted)' }}>{h}</th>
                   ))}
                 </tr>
@@ -120,7 +120,7 @@ export function LotV2Form({
                   const cls = classById.get(g.weight_class_id);
                   const pcs = parsePcs(g.pcs);
                   const price = Number(g.price);
-                  const range = cls && pcs !== null ? kgRange(pcs, cls.min_kg, cls.max_kg) : null;
+                  const kg = cls && pcs !== null ? estKg(pcs, cls.min_kg, cls.max_kg) : null;
                   return (
                     <tr key={i}>
                       <td className="px-3 py-1.5">
@@ -144,13 +144,13 @@ export function LotV2Form({
                       </td>
                       <td className="px-3 py-1.5 w-32">
                         <input type="number" inputMode="decimal" min="0" step="0.01" value={g.price} onChange={e => setGroup(i, { price: e.target.value })}
-                          className={`${inputCls} text-right`} style={inputStyle} aria-label={`${L2.pricePerPcs} ${i + 1}`} />
-                      </td>
-                      <td className="px-3 py-1.5 w-32 text-right tabular-nums whitespace-nowrap" style={{ color: 'var(--text)' }}>
-                        {pcs !== null && g.price.trim() !== '' && Number.isFinite(price) ? fmtBaht(pcs * price) : '–'}
+                          className={`${inputCls} text-right`} style={inputStyle} aria-label={`${L2.pricePerKg} ${i + 1}`} />
                       </td>
                       <td className="px-3 py-1.5 w-32 text-right tabular-nums whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
-                        {range ? `${fmtKg(range[0])}–${fmtKg(range[1])}` : '–'}
+                        {kg !== null ? fmtKg(kg) : '–'}
+                      </td>
+                      <td className="px-3 py-1.5 w-32 text-right tabular-nums whitespace-nowrap" style={{ color: 'var(--text)' }}>
+                        {kg !== null && g.price.trim() !== '' && Number.isFinite(price) ? fmtBaht(kg * price) : '–'}
                       </td>
                       <td className="px-2 py-1.5 w-10 text-right">
                         <button
@@ -173,8 +173,9 @@ export function LotV2Form({
                   <td className="px-3 py-2 text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>{L2.sumRow}</td>
                   <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{sums.pcs.toLocaleString('th-TH')}</td>
                   <td />
+                  <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{fmtKg(sums.kg)}</td>
                   <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{fmtBaht(sums.purchase)}</td>
-                  <td colSpan={2} />
+                  <td />
                 </tr>
               </tfoot>
             </table>
