@@ -8,7 +8,7 @@ import {
   type LotGroup, type PoolGroupBalance,
 } from '@/hooks/useFishLotsV2';
 import { errorMessage } from '@/lib/errors';
-import { costPerPcs, parseAdjust, parseReceive, type AdjustMode, type ReceiveDraft } from '@/lib/fishLotGroups';
+import { costPerKg, kgRange, parseAdjust, parseReceive, type AdjustMode, type ReceiveDraft } from '@/lib/fishLotGroups';
 import { fmtKg, fmtBaht, fmtDate, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { LotV2Form } from '@/components/fish/LotV2Form';
@@ -87,6 +87,11 @@ export function FishLotDetailV2Page() {
   const received = lot.status === 'IN_POOL';
   const groupById = new Map(groups.map(g => [g.id, g]));
   const canAdjust = received && role === 'admin';
+  // A lot bought by the piece (v66) that was received keeps its per-piece view.
+  const byPiece = received && groups.some(g => g.cost_per_pcs !== null);
+  // Not yet received and without a price per kg: it must be edited first.
+  const needsPrice = lot.status === 'AUCTIONED' && groups.some(g => g.price_per_kg === null);
+  const receivedKg = groups.reduce((n, g) => n + (g.received_kg ?? 0), 0);
   // Pieces each group's earlier adjustments took out: the most it can get back.
   const takenOut = adjustedOut.data ?? new Map<string, number>();
   const adjustGroup = dialog && typeof dialog === 'object' ? groupById.get(dialog.adjust) : undefined;
@@ -112,11 +117,17 @@ export function FishLotDetailV2Page() {
             <div className="flex flex-wrap gap-2">
               <SecondaryButton onClick={() => setDialog('edit')}><Pencil size={14} />{L.actEdit}</SecondaryButton>
               <SecondaryButton onClick={() => setDialog('cancel')}><Ban size={14} />{L.actCancel}</SecondaryButton>
-              <PrimaryButton onClick={() => setDialog('receive')} disabled={groups.length === 0}><PackageCheck size={15} />{L.actReceive}</PrimaryButton>
+              <PrimaryButton onClick={() => setDialog('receive')} disabled={groups.length === 0 || needsPrice}><PackageCheck size={15} />{L.actReceive}</PrimaryButton>
             </div>
           )}
         </div>
       </div>
+
+      {open && needsPrice && (
+        <p className="flex gap-2 text-sm text-fish-warning-ink" role="status">
+          <AlertTriangle size={15} className="shrink-0 mt-0.5" />{L2.needsPrice}
+        </p>
+      )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <Card title={L.cardAuction}>
@@ -130,13 +141,15 @@ export function FishLotDetailV2Page() {
         </Card>
 
         <Card title={L.cardCost}>
-          <Row label={L2.purchaseTotal} value={fmtBaht(lot.purchase_cost)} />
+          <Row label={received ? L2.purchaseTotal : L2.purchaseTotalEst} value={fmtBaht(lot.purchase_cost)} />
           <Row label={L2.otherCostOnly} value={fmtBaht(lotOtherCost(lot))} />
           <Row label={L.totalCost} value={<span className="font-semibold">{fmtBaht(lot.total_cost)}</span>} />
+          {received && !byPiece && <Row label={L2.avgCostPerKg} value={fmtBaht(lot.cost_per_kg)} />}
         </Card>
 
         <Card title={L.cardPool}>
           <Row label={L2.receivedPcs} value={received ? `${fmtPcs(receivedPcs)} ${L2.pcs}` : '–'} />
+          {received && !byPiece && <Row label={L2.receivedKg} value={`${fmtKg(receivedKg)} กก.`} />}
           <Row label={L.receivedAt}  value={fmtDateTime(lot.received_at)} />
           <Row label={L2.onHandPcs}  value={<span className="font-semibold">{received ? `${fmtPcs(onHandPcs)} ${L2.pcs}` : '–'}</span>} />
         </Card>
@@ -150,20 +163,23 @@ export function FishLotDetailV2Page() {
             <thead>
               <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
                 <th rowSpan={2} className="px-4 py-2 text-xs font-semibold text-left align-bottom" style={{ color: 'var(--text-muted)' }}>{L2.weightClass}</th>
-                <th colSpan={3} className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{L2.auctioned}</th>
-                <th colSpan={2} className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{L2.received}</th>
+                <th colSpan={byPiece ? 3 : 4} className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{L2.auctioned}</th>
+                <th colSpan={byPiece ? 2 : 3} className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{L2.received}</th>
                 {received && <th className="px-4 pt-2 text-xs font-semibold text-center" style={{ color: 'var(--text-muted)' }}>{th.fish.terms.onHand}</th>}
                 {canAdjust && <th rowSpan={2} />}
               </tr>
               <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-                {[L2.pcs, L2.pricePerPcs, L2.purchase, L2.pcs, L2.costPerPcs, ...(received ? [L2.pcs] : [])].map((h, i) => (
+                {[...(byPiece
+                    ? [L2.pcs, L2.pricePerPcs, L2.purchase, L2.pcs, L2.costPerPcs]
+                    : [L2.pcs, L2.pricePerKg, L2.estKg, L2.purchaseEst, L2.pcs, L2.kg, L2.costPerKg]),
+                  ...(received ? [L2.pcs] : [])].map((h, i) => (
                   <th key={i} className="px-4 pb-2 text-xs font-medium text-right" style={{ color: 'var(--text-muted)' }}>{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
               {groups.length === 0 ? (
-                <tr><td colSpan={9} className="px-4 py-6 text-sm text-center" style={{ color: 'var(--text-muted)' }}>{th.common.noData}</td></tr>
+                <tr><td colSpan={11} className="px-4 py-6 text-sm text-center" style={{ color: 'var(--text-muted)' }}>{th.common.noData}</td></tr>
               ) : groups.map(g => {
                 const p = poolOf.get(g.id);
                 return (
@@ -175,12 +191,20 @@ export function FishLotDetailV2Page() {
                       )}
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(g.auctioned_pcs)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(g.price_per_pcs)}</td>
+                    <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(byPiece ? g.price_per_pcs : g.price_per_kg)}</td>
+                    {!byPiece && (
+                      <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text-muted)' }}>{fmtKg(g.auctioned_kg)}</td>
+                    )}
                     <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>
-                      {g.price_per_pcs === null ? '–' : fmtBaht(g.auctioned_pcs * g.price_per_pcs)}
+                      {byPiece
+                        ? (g.price_per_pcs === null ? '–' : fmtBaht(g.auctioned_pcs * g.price_per_pcs))
+                        : (g.price_per_kg === null ? '–' : fmtBaht(g.auctioned_kg * g.price_per_kg))}
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(g.received_pcs)}</td>
-                    <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(g.cost_per_pcs)}</td>
+                    {!byPiece && (
+                      <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{g.received_kg === null ? '–' : fmtKg(g.received_kg)}</td>
+                    )}
+                    <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(byPiece ? g.cost_per_pcs : g.cost_per_kg)}</td>
                     {received && (
                       <td className="px-4 py-2 text-right tabular-nums font-medium" style={{ color: 'var(--text)' }}>{fmtPcs(p?.on_hand_pcs ?? 0)}</td>
                     )}
@@ -296,7 +320,7 @@ function EditDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotGrou
 function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotGroup[]; onClose: () => void }) {
   const receive = useReceiveLotV2();
   const [rows, setRows] = useState<ReceiveDraft[]>(() =>
-    groups.map(g => ({ lot_group_id: g.id, pcs: String(g.auctioned_pcs) })));
+    groups.map(g => ({ lot_group_id: g.id, pcs: String(g.auctioned_pcs), kg: '' })));
   const [error, setError] = useState<string | null>(null);
 
   const pcsOf = (i: number) => {
@@ -304,13 +328,23 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
     return /^\d+$/.test(t) ? Number(t) : 0;
   };
   const received = groups.reduce((n, _g, i) => n + pcsOf(i), 0);
-  const costs = costPerPcs(
-    groups.map((g, i) => ({ auctioned_pcs: g.auctioned_pcs, price_per_pcs: g.price_per_pcs ?? 0, received_pcs: pcsOf(i) })),
-    lotOtherCost(lot),
-  );
+  const kgOf = (i: number) => {
+    const n = Number(rows[i]?.kg.trim() || 0);
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  };
+  const weighed = groups.map((g, i) => ({ price_per_kg: g.price_per_kg ?? 0, received_kg: kgOf(i) }));
+  const costs = costPerKg(weighed, lotOtherCost(lot));
+  const totalKg = weighed.reduce((n, g) => n + g.received_kg, 0);
+  const purchase = weighed.reduce((n, g) => n + g.price_per_kg * g.received_kg, 0);
+  // A weight outside what that many fish of the class can weigh: likely a typo.
+  const odd = groups.some((g, i) => {
+    if (!g.weight_class || !(pcsOf(i) > 0) || !(kgOf(i) > 0)) return false;
+    const [lo, hi] = kgRange(pcsOf(i), g.weight_class.min_kg, g.weight_class.max_kg);
+    return kgOf(i) < lo || kgOf(i) > hi;
+  });
   const short = received > 0 && received !== (lot.total_pcs ?? 0);
-  const setRow = (i: number, pcs: string) =>
-    setRows(rs => rs.map((r, j) => (j === i ? { ...r, pcs } : r)));
+  const setRow = (i: number, patch: Partial<ReceiveDraft>) =>
+    setRows(rs => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
 
   const submit = async () => {
     const parsed = parseReceive(rows);
@@ -325,7 +359,7 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
     <Modal
       title={`${L.receiveTitle} · ${lot.lot_no}`}
       onClose={onClose}
-      width="max-w-2xl"
+      width="max-w-3xl"
       footer={<>
         <SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton>
         <PrimaryButton onClick={submit} busy={receive.isPending}>{th.common.confirm}</PrimaryButton>
@@ -333,10 +367,10 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
     >
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{L2.receiveBody}</p>
       <div className="overflow-x-auto">
-        <table className="w-full text-sm min-w-[480px]">
+        <table className="w-full text-sm min-w-[560px]">
           <thead>
             <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
-              {[L2.weightClass, L2.auctioned, L2.receivedPcs, L2.costPerPcs].map((h, i) => (
+              {[L2.weightClass, L2.auctioned, L2.receivedPcs, L2.receivedKg, L2.costPerKg].map((h, i) => (
                 <th key={h} className={`px-3 py-2 text-xs font-semibold ${i === 0 ? 'text-left' : 'text-right'}`} style={{ color: 'var(--text-muted)' }}>{h}</th>
               ))}
             </tr>
@@ -351,11 +385,15 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
                   )}
                 </td>
                 <td className="px-3 py-1.5 text-right tabular-nums text-xs whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>
-                  {fmtPcs(g.auctioned_pcs)} {L2.pcs} · {fmtBaht(g.price_per_pcs)}/{L2.pcs}
+                  {fmtPcs(g.auctioned_pcs)} {L2.pcs} · {fmtBaht(g.price_per_kg)}/กก.
                 </td>
                 <td className="px-3 py-1.5 w-28">
-                  <input type="number" inputMode="numeric" min="0" step="1" value={rows[i]?.pcs ?? ''} onChange={e => setRow(i, e.target.value)}
+                  <input type="number" inputMode="numeric" min="0" step="1" value={rows[i]?.pcs ?? ''} onChange={e => setRow(i, { pcs: e.target.value })}
                     className={`${inputCls} text-right`} style={inputStyle} aria-label={`${L2.receivedPcs} ${g.weight_class?.name ?? i + 1}`} />
+                </td>
+                <td className="px-3 py-1.5 w-32">
+                  <input type="number" inputMode="decimal" min="0" step="0.001" value={rows[i]?.kg ?? ''} onChange={e => setRow(i, { kg: e.target.value })}
+                    className={`${inputCls} text-right`} style={inputStyle} aria-label={`${L2.receivedKg} ${g.weight_class?.name ?? i + 1}`} />
                 </td>
                 <td className="px-3 py-1.5 w-32 text-right tabular-nums font-medium" style={{ color: 'var(--text)' }}>{fmtBaht(costs[i])}</td>
               </tr>
@@ -365,14 +403,25 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
             <tr style={{ backgroundColor: 'var(--bg-alt)' }}>
               <td className="px-3 py-2 text-xs font-semibold" style={{ color: 'var(--text-muted)' }}>{L2.sumRow}</td>
               <td className="px-3 py-2 text-right tabular-nums text-xs" style={{ color: 'var(--text-muted)' }}>
-                {fmtPcs(lot.total_pcs)} {L2.pcs} · {fmtBaht(lot.total_cost)}
+                {fmtPcs(lot.total_pcs)} {L2.pcs}
               </td>
               <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{fmtPcs(received)}</td>
+              <td className="px-3 py-2 text-right tabular-nums font-semibold" style={{ color: 'var(--text)' }}>{fmtKg(totalKg)}</td>
               <td />
             </tr>
           </tfoot>
         </table>
       </div>
+      {totalKg > 0 && (
+        <p className="text-sm tabular-nums" style={{ color: 'var(--text)' }} role="status">
+          {L2.receiveCost(fmtBaht(purchase), fmtBaht(purchase + lotOtherCost(lot)))}
+        </p>
+      )}
+      {odd && (
+        <p className="flex gap-2 text-xs text-fish-warning-ink" role="status">
+          <AlertTriangle size={14} className="shrink-0 mt-0.5" />{L2.receiveOddKg}
+        </p>
+      )}
       {short && (
         <p className="flex gap-2 text-xs text-fish-warning-ink" role="status">
           <AlertTriangle size={14} className="shrink-0 mt-0.5" />{L2.receiveShort}

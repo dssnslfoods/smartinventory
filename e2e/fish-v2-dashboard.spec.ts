@@ -3,8 +3,8 @@ import { closedOrder, login } from './fishV2';
 
 // v63 (SmartFishFlow v2, R8): the golden path ends on the executive
 // dashboard. A closed order for ร้านแดชบอร์ด (2 pieces weighing 5 kg issued at
-// 50 baht/kg from a lot bought at 100 baht a piece, v66) shows as 250.00 sales
-// against 200.00 cost on the margin by customer, its lot's price round is listed, and
+// 50 baht/kg from a lot bought at 20 baht/kg, v71) shows as 250.00 sales
+// against 100.00 cost on the margin by customer, its lot's price round is listed, and
 // its schedule is ready to ship. The Fish admin cannot switch the company back
 // to v1 while v2 work is open, and sees what is open.
 
@@ -21,8 +21,8 @@ test('executive dashboard v2 and the guarded flow switch', async ({ browser }) =
   const row = margin.getByRole('row', { name: /ร้านแดชบอร์ด/ });
   await expect(row).toContainText('5.000');
   await expect(row).toContainText('250.00');
-  await expect(row).toContainText('200.00');
-  await expect(row).toContainText('50.00');
+  await expect(row).toContainText('100.00');
+  await expect(row).toContainText('150.00');
 
   const rounds = e.getByRole('region', { name: 'ผลการขายตามรอบราคา' });
   const round = rounds.getByRole('row', { name: new RegExp(lotNo) });
@@ -32,9 +32,9 @@ test('executive dashboard v2 and the guarded flow switch', async ({ browser }) =
   const fulfil = e.getByRole('region', { name: 'สถานะผลิตและขนส่ง' });
   await expect(fulfil).toContainText('ผลิตเสร็จ รอออกใบจัดส่ง');
 
-  // 10 received, 2 issued: 8 on hand, none held, at 100.00 a piece worth 800.00.
+  // 10 received weighing 45 kg, 2 issued: 8 on hand (36 kg), none held, at 20.00/kg worth 720.00.
   const stock = e.getByRole('region', { name: 'สต๊อกปลา' });
-  await expect(stock.getByRole('row', { name: new RegExp(`${lotNo}.* 8 0 8 100\\.00 800\\.00`) })).toBeVisible();
+  await expect(stock.getByRole('row', { name: new RegExp(`${lotNo}.* 8 0 8 20\\.00 720\\.00`) })).toBeVisible();
 
   // The executive reads; only the Fish admin switches the flow.
   const a = await login(browser, 'admin2');
