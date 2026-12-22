@@ -18,7 +18,10 @@ export interface LotGroup {
   auctioned_kg:    number;
   received_pcs:    number | null;
   received_kg:     number | null;
-  /** v66: baht per piece at the auction, and cost per piece set at receipt. */
+  /** v71: baht per kg at the auction, and cost per kg set at receipt. */
+  price_per_kg:    number | null;
+  cost_per_kg:     number | null;
+  /** v66: the same per piece, on lots bought by the piece. */
   price_per_pcs:   number | null;
   cost_per_pcs:    number | null;
   weight_class?:   { name: string; min_kg: number; max_kg: number; sort_order: number } | null;
@@ -66,6 +69,8 @@ function normaliseGroup(r: Record<string, unknown>): LotGroup {
     auctioned_kg:  num(r.auctioned_kg),
     received_pcs:  numOrNull(r.received_pcs),
     received_kg:   numOrNull(r.received_kg),
+    price_per_kg:  numOrNull(r.price_per_kg),
+    cost_per_kg:   numOrNull(r.cost_per_kg),
     price_per_pcs: numOrNull(r.price_per_pcs),
     cost_per_pcs:  numOrNull(r.cost_per_pcs),
     weight_class:  wc ? {
@@ -83,7 +88,7 @@ export function useLotGroups(lotId: string | undefined) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('fish_lot_groups')
-        .select('id, lot_id, weight_class_id, auctioned_pcs, auctioned_kg, received_pcs, received_kg, price_per_pcs, cost_per_pcs, '
+        .select('id, lot_id, weight_class_id, auctioned_pcs, auctioned_kg, received_pcs, received_kg, price_per_kg, cost_per_kg, price_per_pcs, cost_per_pcs, '
               + 'weight_class:fish_weight_classes(name, min_kg, max_kg, sort_order)')
         .eq('lot_id', lotId!);
       if (error) throw error;

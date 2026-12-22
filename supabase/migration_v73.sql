@@ -18,7 +18,7 @@
 --    are the same species and class.
 -- 5. The per-group price RPCs of v58 are closed to clients.
 --
--- Depends on v57–v61 and v66. Additive: one table, one nullable column, new
+-- Depends on v57–v61, v66 and v71. Additive: one table, one nullable column, new
 -- functions, one trigger. Idempotent. Re-run it after any re-run of v58.
 -- ============================================================================
 
@@ -100,7 +100,8 @@ $$;
 REVOKE ALL ON FUNCTION public.fn2_apply_species_price(UUID, UUID) FROM PUBLIC, anon, authenticated;
 
 -- A received lot takes the price of its species and classes at once. v66
--- writes the groups' received pieces before it moves the lot to IN_POOL.
+-- writes each group's received pieces (v71: and its cost per kg) before it moves
+-- the lot to IN_POOL, so the round opened here takes that cost.
 CREATE OR REPLACE FUNCTION public.fn_trg_species_price_on_receipt()
 RETURNS TRIGGER
 LANGUAGE plpgsql SECURITY DEFINER

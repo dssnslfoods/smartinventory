@@ -22,4 +22,12 @@ describe('priceCards', () => {
     expect(card.current?.round_no).toBe(2);
     expect(card.rounds.map(r => r.round_no)).toEqual([2, 1]);
   });
+
+  it('shows no cost per piece once a lot of the size was bought by the kg', () => {
+    const [card] = priceCards(
+      [lot({ on_hand_pcs: 1, on_hand_kg: 5 }), lot({ lot_group_id: 'b', lot_no: 'LOT-2', on_hand_pcs: 1, on_hand_kg: 15 })],
+      [], new Map([['a', { pcs: 1000, kg: 200 }], ['b', { pcs: null, kg: 400 }]]),
+    );
+    expect(card.cost).toEqual({ pcs: null, kg: 350 });
+  });
 });

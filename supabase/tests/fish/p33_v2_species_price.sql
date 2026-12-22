@@ -1,5 +1,5 @@
 -- v73 tests (SmartFishFlow v2, R17): one price per species and size, booked
--- oldest lot first. Run through run.sh after p29. Works in a weight class of
+-- oldest lot first. Run through run.sh after p31 (lots bought by the kg, v71). Works in a weight class of
 -- its own (SNAPPER 20–30 กก.).
 \set ON_ERROR_STOP 1
 \set NSL '''00000000-0000-0000-0000-000000000001'''
@@ -38,11 +38,11 @@ SET ROLE authenticated;
 -- ── Two lots of one size, bought at different prices ──
 SELECT t_as('purchase');
 CREATE TEMP TABLE a AS SELECT * FROM fn2_create_lot(current_date, :SNAPPER, 'R17 เก่า', 0, NULL,
-  jsonb_build_array(jsonb_build_object('weight_class_id', :'cls', 'pcs', 3, 'price_per_pcs', 1000)));
-SELECT fn2_receive_lot((SELECT id FROM a), (SELECT jsonb_agg(jsonb_build_object('lot_group_id', id, 'pcs', 3)) FROM fish_lot_groups WHERE lot_id = (SELECT id FROM a)));
+  jsonb_build_array(jsonb_build_object('weight_class_id', :'cls', 'pcs', 3, 'price_per_kg', 40)));
+SELECT fn2_receive_lot((SELECT id FROM a), (SELECT jsonb_agg(jsonb_build_object('lot_group_id', id, 'pcs', 3, 'kg', 75)) FROM fish_lot_groups WHERE lot_id = (SELECT id FROM a)));
 CREATE TEMP TABLE b AS SELECT * FROM fn2_create_lot(current_date, :SNAPPER, 'R17 ใหม่', 0, NULL,
-  jsonb_build_array(jsonb_build_object('weight_class_id', :'cls', 'pcs', 5, 'price_per_pcs', 2000)));
-SELECT fn2_receive_lot((SELECT id FROM b), (SELECT jsonb_agg(jsonb_build_object('lot_group_id', id, 'pcs', 5)) FROM fish_lot_groups WHERE lot_id = (SELECT id FROM b)));
+  jsonb_build_array(jsonb_build_object('weight_class_id', :'cls', 'pcs', 5, 'price_per_kg', 80)));
+SELECT fn2_receive_lot((SELECT id FROM b), (SELECT jsonb_agg(jsonb_build_object('lot_group_id', id, 'pcs', 5, 'kg', 125)) FROM fish_lot_groups WHERE lot_id = (SELECT id FROM b)));
 SELECT id AS ga FROM fish_lot_groups WHERE lot_id = (SELECT id FROM a) \gset
 SELECT id AS gb FROM fish_lot_groups WHERE lot_id = (SELECT id FROM b) \gset
 
@@ -65,12 +65,20 @@ SELECT t_ok('V73 the rounds of the size are kept', count(*) = 2 AND count(*) FIL
   FROM fish_species_prices WHERE weight_class_id = :'cls';
 
 CREATE TEMP TABLE c AS SELECT * FROM fn2_create_lot(current_date, :SNAPPER, 'R17 มาทีหลัง', 0, NULL,
-  jsonb_build_array(jsonb_build_object('weight_class_id', :'cls', 'pcs', 2, 'price_per_pcs', 3000)));
-SELECT fn2_receive_lot((SELECT id FROM c), (SELECT jsonb_agg(jsonb_build_object('lot_group_id', id, 'pcs', 2)) FROM fish_lot_groups WHERE lot_id = (SELECT id FROM c)));
+  jsonb_build_array(jsonb_build_object('weight_class_id', :'cls', 'pcs', 2, 'price_per_kg', 120)));
+SELECT fn2_receive_lot((SELECT id FROM c), (SELECT jsonb_agg(jsonb_build_object('lot_group_id', id, 'pcs', 2, 'kg', 50)) FROM fish_lot_groups WHERE lot_id = (SELECT id FROM c)));
 SELECT id AS gc FROM fish_lot_groups WHERE lot_id = (SELECT id FROM c) \gset
 SELECT t_ok('V73 a lot received later takes the price at once', approved_price_per_kg = 320)
   FROM fish_price_rounds WHERE lot_group_id = :'gc' AND status = 'APPROVED';
 RESET ROLE;
+-- v71: the lot is costed per kg before it enters the pool, so the round the
+-- receipt trigger opens carries the group's cost.
+SELECT t_ok('V73 a price round takes the cost per kg of its lot',
+  count(*) = 3 AND bool_and(r.cost_per_kg_snapshot = g.cost_per_kg)
+    AND array_agg(r.cost_per_kg_snapshot ORDER BY r.cost_per_kg_snapshot) = ARRAY[40, 80, 120]::numeric[],
+  string_agg(r.cost_per_kg_snapshot::text, ',' ORDER BY r.cost_per_kg_snapshot))
+  FROM fish_price_rounds r JOIN fish_lot_groups g ON g.id = r.lot_group_id
+ WHERE r.lot_group_id IN (:'ga', :'gb', :'gc') AND r.status = 'APPROVED';
 -- Make the age order plain: all three were received within this run.
 UPDATE auction_lots SET received_at = now() - interval '3 days' WHERE id = (SELECT id FROM a);
 UPDATE auction_lots SET received_at = now() - interval '2 days' WHERE id = (SELECT id FROM b);

@@ -28,7 +28,8 @@ export interface PriceCard<L extends CardLot, R extends CardRound> {
   available_pcs:   number;
   on_hand_kg:      number;
   lots:            L[];
-  /** average cost of the pieces on hand whose cost is known */
+  /** average cost of the stock on hand: per kg weighted by kg; per piece only
+   *  when every lot was bought by the piece */
   cost:            { pcs: number | null; kg: number | null };
   current:         R | null;
   /** newest first */
@@ -48,9 +49,13 @@ export function priceCards<L extends CardLot, R extends CardRound>(
   return [...bySize.entries()].map(([id, lots]) => {
     const avg = (k: 'pcs' | 'kg') => {
       const known = lots.filter(l => (costs.get(l.lot_group_id)?.[k] ?? null) !== null);
-      const n = known.reduce((s, l) => s + l.on_hand_pcs, 0);
+      // A lot bought by the kg (v71) has no cost per piece: an average over
+      // only the other lots would pass for the whole size.
+      if (k === 'pcs' && known.length < lots.length) return null;
+      const by = (l: L) => (k === 'kg' ? l.on_hand_kg : l.on_hand_pcs);
+      const n = known.reduce((s, l) => s + by(l), 0);
       if (n === 0) return null;
-      const total = known.reduce((s, l) => s + costs.get(l.lot_group_id)![k]! * l.on_hand_pcs, 0);
+      const total = known.reduce((s, l) => s + costs.get(l.lot_group_id)![k]! * by(l), 0);
       return Math.round((total / n) * 10_000) / 10_000;
     };
     const own = rounds.filter(r => r.weight_class_id === id).sort((a, b) => b.round_no - a.round_no);

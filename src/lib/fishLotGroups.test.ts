@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { parseGroups, parseReceive, groupTotals, parsePcs, costPerPcs, kgRange, avgKg, parseAdjust } from './fishLotGroups';
+import { parseGroups, parseReceive, groupTotals, parsePcs, costPerKg, estKg, kgRange, avgKg, parseAdjust } from './fishLotGroups';
 
 const g = (weight_class_id: string, pcs: string, price: string) => ({ weight_class_id, pcs, price });
-const r = (lot_group_id: string, pcs: string) => ({ lot_group_id, pcs });
+const r = (lot_group_id: string, pcs: string, kg: string) => ({ lot_group_id, pcs, kg });
 
 describe('parsePcs', () => {
   it('takes whole numbers above zero only', () => {
@@ -16,13 +16,13 @@ describe('parsePcs', () => {
 });
 
 describe('parseGroups', () => {
-  it('accepts pieces and a price per piece per group', () => {
+  it('accepts pieces and a price per kg per group', () => {
     expect(parseGroups([g('a', '20', '200'), g('b', '10', '512.50')])).toEqual({
-      groups: [{ weight_class_id: 'a', pcs: 20, price_per_pcs: 200 }, { weight_class_id: 'b', pcs: 10, price_per_pcs: 512.5 }],
+      groups: [{ weight_class_id: 'a', pcs: 20, price_per_kg: 200 }, { weight_class_id: 'b', pcs: 10, price_per_kg: 512.5 }],
     });
   });
   it('allows a free group', () => {
-    expect(parseGroups([g('a', '2', '0')])).toEqual({ groups: [{ weight_class_id: 'a', pcs: 2, price_per_pcs: 0 }] });
+    expect(parseGroups([g('a', '2', '0')])).toEqual({ groups: [{ weight_class_id: 'a', pcs: 2, price_per_kg: 0 }] });
   });
   it('rejects each broken rule', () => {
     expect(parseGroups([])).toEqual({ error: 'none' });
@@ -37,40 +37,39 @@ describe('parseGroups', () => {
 });
 
 describe('groupTotals', () => {
-  it('sums pieces and the purchase of the rows that parse', () => {
-    expect(groupTotals([{ pcs: '3', price: '100.50' }, { pcs: '', price: 'x' }, { pcs: '2', price: '' }]))
-      .toEqual({ pcs: 5, purchase: 301.5 });
+  const range = (id: string) => (id === 'a' ? { min_kg: 1, max_kg: 2 } : undefined);
+  it('estimates kg and purchase from the middle of each class', () => {
+    expect(groupTotals([g('a', '3', '100.50'), g('a', '', 'x'), g('', '2', '10')], range))
+      .toEqual({ pcs: 5, kg: 4.5, purchase: 452.25 });
+  });
+  it('rounds the middle of the class as the database does', () => {
+    expect(estKg(10, 1, 1.001)).toBe(10.01);
   });
 });
 
 describe('parseReceive', () => {
-  it('allows a group that did not arrive', () => {
-    expect(parseReceive([r('a', '19'), r('b', '0')])).toEqual({
-      groups: [{ lot_group_id: 'a', pcs: 19 }, { lot_group_id: 'b', pcs: 0 }],
+  it('takes weighed kg, and allows a group that did not arrive', () => {
+    expect(parseReceive([r('a', '19', '27.5'), r('b', '0', '')])).toEqual({
+      groups: [{ lot_group_id: 'a', pcs: 19, kg: 27.5 }, { lot_group_id: 'b', pcs: 0, kg: 0 }],
     });
   });
   it('rejects each broken rule', () => {
-    expect(parseReceive([r('a', '1.5')])).toEqual({ error: 'pcs' });
-    expect(parseReceive([r('a', '')])).toEqual({ error: 'pcs' });
-    expect(parseReceive([r('a', '0'), r('b', '0')])).toEqual({ error: 'empty' });
+    expect(parseReceive([r('a', '1.5', '2')])).toEqual({ error: 'pcs' });
+    expect(parseReceive([r('a', '', '2')])).toEqual({ error: 'pcs' });
+    expect(parseReceive([r('a', '2', '')])).toEqual({ error: 'kg' });
+    expect(parseReceive([r('a', '0', '2')])).toEqual({ error: 'kg' });
+    expect(parseReceive([r('a', '2', '1.2345')])).toEqual({ error: 'kg' });
+    expect(parseReceive([r('a', '0', ''), r('b', '0', '0')])).toEqual({ error: 'empty' });
   });
 });
 
-describe('costPerPcs', () => {
-  it('spreads other costs evenly over every piece received (as v66)', () => {
-    expect(costPerPcs([
-      { auctioned_pcs: 10, price_per_pcs: 200, received_pcs: 8 },
-      { auctioned_pcs: 4,  price_per_pcs: 500, received_pcs: 4 },
-    ], 280)).toEqual([273.3333, 523.3333]);
+describe('costPerKg', () => {
+  it('adds an even share of the other costs to each price per kg (as v71)', () => {
+    expect(costPerKg([{ price_per_kg: 100, received_kg: 12 }, { price_per_kg: 200, received_kg: 13 }], 250))
+      .toEqual([110, 210]);
   });
-  it('passes the purchase of an empty group to the pieces that arrived', () => {
-    expect(costPerPcs([
-      { auctioned_pcs: 5, price_per_pcs: 100, received_pcs: 5 },
-      { auctioned_pcs: 2, price_per_pcs: 400, received_pcs: 0 },
-    ], 0)).toEqual([260, null]);
-  });
-  it('has nothing to say when nothing arrived', () => {
-    expect(costPerPcs([{ auctioned_pcs: 1, price_per_pcs: 1, received_pcs: 0 }], 0)).toEqual([null]);
+  it('has nothing to say for a group that did not arrive', () => {
+    expect(costPerKg([{ price_per_kg: 1, received_kg: 0 }], 10)).toEqual([null]);
   });
 });
 

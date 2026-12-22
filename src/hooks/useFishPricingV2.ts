@@ -90,9 +90,10 @@ export function usePriceRounds() {
 }
 
 export interface GroupCost {
-  /** BR2-02 (v66): cost per piece of the group, set at receipt. */
+  /** v66 lots only: cost per piece of the group, set at receipt. */
   pcs: number | null;
-  /** cost per piece ÷ the middle of the class's range: what a price/kg is compared with. */
+  /** BR2-02: what a price/kg is compared with — cost per kg (v71), or for a
+   *  per-piece lot its cost per piece ÷ the middle of the class's range. */
   kg:  number | null;
 }
 
@@ -103,15 +104,16 @@ export function useV2GroupCosts() {
     queryFn: async () => {
       const data = await fetchAllRows((from, to) => supabase
         .from('fish_lot_groups')
-        .select('id, cost_per_pcs, weight_class:fish_weight_classes(min_kg, max_kg)')
-        .not('cost_per_pcs', 'is', null)
+        .select('id, cost_per_kg, cost_per_pcs, weight_class:fish_weight_classes(min_kg, max_kg)')
+        .or('cost_per_kg.not.is.null,cost_per_pcs.not.is.null')
         .order('id')
         .range(from, to));
       return new Map(data.map(r => {
-        const x = r as { id: string; cost_per_pcs: unknown; weight_class: { min_kg: unknown; max_kg: unknown } | null };
+        const x = r as { id: string; cost_per_kg: unknown; cost_per_pcs: unknown; weight_class: { min_kg: unknown; max_kg: unknown } | null };
         const pcs = numOrNull(x.cost_per_pcs);
         const mid = x.weight_class ? (num(x.weight_class.min_kg) + num(x.weight_class.max_kg)) / 2 : 0;
-        const kg = pcs !== null && mid > 0 ? Math.round((pcs / mid) * 10_000) / 10_000 : null;
+        const kg = numOrNull(x.cost_per_kg)
+          ?? (pcs !== null && mid > 0 ? Math.round((pcs / mid) * 10_000) / 10_000 : null);
         return [x.id, { pcs, kg } satisfies GroupCost] as const;
       }));
     },

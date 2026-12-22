@@ -8,13 +8,13 @@ import { dialog, drainPool, login, setPrice } from './fishV2';
 
 const SIZE = /ปลาทูน่า ทูน่า 1–3/;
 
-/** A received lot of TUNA 1–3 kg, bought at the given baht a piece. */
-async function receivedLot(p: Page, pcs: string, pricePerPcs: string): Promise<string> {
+/** A received lot of TUNA 1–3 kg at the given baht/kg, weighing 2 kg a piece. */
+async function receivedLot(p: Page, pcs: string, pricePerKg: string): Promise<string> {
   await p.goto('/fish/lots/new');
   await p.locator('select').first().selectOption({ label: 'TUNA · ปลาทูน่า' });
   await p.getByLabel('กลุ่มน้ำหนัก 1', { exact: true }).selectOption({ label: 'ทูน่า 1–3 กก. (1.000–3.000 กก.)' });
   await p.getByLabel('จำนวนตัว 1', { exact: true }).fill(pcs);
-  await p.getByLabel('ราคา/ตัว (บาท) 1', { exact: true }).fill(pricePerPcs);
+  await p.getByLabel('ราคา/กก. (บาท) 1', { exact: true }).fill(pricePerKg);
   await p.getByRole('button', { name: 'บันทึก', exact: true }).click();
   await p.waitForURL(/\/fish\/lots\/[0-9a-f-]{36}/);
   const h1 = p.getByRole('heading', { level: 1 });
@@ -22,6 +22,7 @@ async function receivedLot(p: Page, pcs: string, pricePerPcs: string): Promise<s
   const lotNo = (await h1.innerText()).trim();
   await p.getByRole('button', { name: 'รับเข้า Pool' }).click();
   await dialog(p).getByLabel('จำนวนตัวรับจริง ทูน่า 1–3 กก.').fill(pcs);
+  await dialog(p).getByLabel('น้ำหนักรับจริง (กก.) ทูน่า 1–3 กก.').fill(String(Number(pcs) * 2));
   await dialog(p).getByRole('button', { name: 'ยืนยัน' }).click();
   await expect(dialog(p)).toBeHidden();
   return lotNo;
@@ -30,8 +31,8 @@ async function receivedLot(p: Page, pcs: string, pricePerPcs: string): Promise<s
 test('one price per species and size: set by purchasing, seen by sales at once, over every lot', async ({ browser }) => {
   await drainPool();
   const p = await login(browser, 'purchase2');
-  const first = await receivedLot(p, '4', '60');
-  const second = await receivedLot(p, '6', '90');
+  const first = await receivedLot(p, '4', '30');
+  const second = await receivedLot(p, '6', '45');
 
   await p.goto('/fish/pricing');
   const card = p.getByRole('article', { name: SIZE });
@@ -41,6 +42,9 @@ test('one price per species and size: set by purchasing, seen by sales at once, 
   await card.getByText('ต้นทุนแต่ละล็อต (2)').click();
   await expect(card.getByRole('link', { name: first })).toBeVisible();
   await expect(card.getByRole('link', { name: second })).toBeVisible();
+  // 8 kg at 30 and 12 kg at 45: 39.00 baht/kg over the two lots.
+  await expect(card).toContainText('ต้นทุน/กก.');
+  await expect(card).toContainText('39.00');
 
   // Nothing to sell before there is a price.
   const s = await login(browser, 'salesv2');

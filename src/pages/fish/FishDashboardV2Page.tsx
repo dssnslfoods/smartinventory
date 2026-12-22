@@ -170,7 +170,7 @@ function Rounds({ from, to }: { from: string; to: string }) {
 
 // ── FR2-7.1 stock ────────────────────────────────────────────────────────────
 
-type GroupCol = 'lot_no' | 'species' | 'on_hand_pcs' | 'held_pcs' | 'available_pcs' | 'cost_per_pcs' | 'stock_value' | 'age_days';
+type GroupCol = 'lot_no' | 'species' | 'on_hand_pcs' | 'held_pcs' | 'available_pcs' | 'cost_per_kg' | 'stock_value' | 'age_days';
 const PAGE = 25;
 
 function Stock() {
@@ -218,7 +218,7 @@ function Stock() {
                 <SortHeader label={V.onHandPcs} col="on_hand_pcs" sort={sort} onSort={onSort} align="right" />
                 <SortHeader label={V.heldPcs} col="held_pcs" sort={sort} onSort={onSort} align="right" />
                 <SortHeader label={V.availablePcs} col="available_pcs" sort={sort} onSort={onSort} align="right" />
-                <SortHeader label={th.fish.lotsV2.costPerPcs} col="cost_per_pcs" sort={sort} onSort={onSort} align="right" />
+                <SortHeader label={th.fish.lotsV2.costPerKg} col="cost_per_kg" sort={sort} onSort={onSort} align="right" />
                 <SortHeader label={B.stockValue} col="stock_value" sort={sort} onSort={onSort} align="right" />
                 <SortHeader label={th.fish.pool.ageDays} col="age_days" sort={sort} onSort={onSort} align="right" />
               </tr></thead>
@@ -227,7 +227,7 @@ function Stock() {
                   <tr key={r.lot_group_id}>
                     <TD><Link to={`/fish/lots/${r.lot_id}`} className="font-mono text-xs hover:underline" style={link}>{r.lot_no}</Link></TD>
                     <TD>{r.species} {r.weight_class}</TD><TD right>{r.on_hand_pcs}</TD><TD right>{r.held_pcs}</TD>
-                    <TD right>{r.available_pcs}</TD><TD right>{fmtBaht(r.cost_per_pcs)}</TD><TD right>{fmtBaht(r.stock_value)}</TD><TD right>{r.age_days}</TD>
+                    <TD right>{r.available_pcs}</TD><TD right>{r.cost_per_pcs === null ? fmtBaht(r.cost_per_kg) : `${fmtBaht(r.cost_per_pcs)}/${th.fish.lotsV2.pcs}`}</TD><TD right>{fmtBaht(r.stock_value)}</TD><TD right>{r.age_days}</TD>
                   </tr>
                 ))}
               </tbody>

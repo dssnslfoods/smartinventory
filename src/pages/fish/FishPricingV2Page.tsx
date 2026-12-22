@@ -163,7 +163,9 @@ export function FishPricingV2Page() {
           <div className="grid grid-cols-3 gap-2 text-center">
             <Tile label={P2.availPcs} value={fmtPcs(c.available_pcs)} sub={P2.stock(fmtPcs(c.available_pcs), fmtPcs(c.on_hand_pcs))} />
             <Tile label={P2.onHandKg} value={fmtKg(c.on_hand_kg)} sub={P2.lotCount(c.lots.length)} />
-            <Tile label={P2.avgCostPcs} value={fmtBaht(c.cost.pcs)} sub={c.cost.kg === null ? undefined : `≈ ${fmtBaht(c.cost.kg)}/กก.`} />
+            {c.cost.pcs === null
+              ? <Tile label={th.fish.lotsV2.costPerKg} value={fmtBaht(c.cost.kg)} />
+              : <Tile label={P2.avgCostPcs} value={fmtBaht(c.cost.pcs)} sub={c.cost.kg === null ? undefined : `≈ ${fmtBaht(c.cost.kg)}/กก.`} />}
           </div>
 
           {/* The price in force */}
@@ -195,7 +197,7 @@ export function FishPricingV2Page() {
                   <li key={l.lot_group_id} className="flex items-center justify-between gap-2 text-xs">
                     <Link to={`/fish/lots/${l.lot_id}`} className="font-mono hover:underline" style={{ color: ACCENT_INK }}>{l.lot_no}</Link>
                     <span className="tabular-nums" style={{ color: 'var(--text-muted)' }}>
-                      {P2.lotLine(fmtPcs(l.available_pcs), fmtBaht(gc?.pcs ?? null), fmtBaht(gc?.kg ?? null))}
+                      {P2.lotLine(fmtPcs(l.available_pcs), gc?.pcs == null ? null : fmtBaht(gc.pcs), fmtBaht(gc?.kg ?? null))}
                     </span>
                     {cur && <MarginPill price={cur.price_per_kg} cost={gc?.kg ?? null} />}
                   </li>
@@ -487,9 +489,9 @@ function SetPriceDialog({ card, label, onClose }: { card: PriceCard<PoolGroupBal
     >
       <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{P2.setBody}</p>
       <div className="text-sm">
-        <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{P2.avgCostPcs}</span>
-        <span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(card.cost.pcs)}</span>
-        {card.cost.kg !== null && <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{P2.costPerKgEst(fmtBaht(card.cost.kg))}</span>}
+        <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{card.cost.pcs === null ? th.fish.lotsV2.costPerKg : P2.avgCostPcs}</span>
+        <span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(card.cost.pcs ?? card.cost.kg)}</span>
+        {card.cost.pcs !== null && card.cost.kg !== null && <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{P2.costPerKgEst(fmtBaht(card.cost.kg))}</span>}
       </div>
       <PriceField value={price} onChange={setPrice} cost={card.cost.kg} hint={cur !== null ? `${P.currentPrice}: ${fmtBaht(cur)}` : undefined} />
       <Field label={P.setReason}>

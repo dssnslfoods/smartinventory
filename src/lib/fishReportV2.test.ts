@@ -4,7 +4,7 @@ import type { FulfilmentRow, PoolGroupRow } from '@/hooks/useFishDashboardV2';
 
 const g = (o: Partial<PoolGroupRow>): PoolGroupRow => ({
   lot_group_id: 'g', lot_id: 'l', lot_no: 'LOT', species_id: 's1', species: 'ทูน่า', weight_class: 'A', class_sort: 1,
-  on_hand_pcs: 0, held_pcs: 0, available_pcs: 0, min_kg: 1, max_kg: 2, cost_per_pcs: 10, stock_value: 0, received_at: null, age_days: 0, ...o,
+  on_hand_pcs: 0, held_pcs: 0, available_pcs: 0, min_kg: 1, max_kg: 2, cost_per_kg: 10, cost_per_pcs: null, stock_value: 0, received_at: null, age_days: 0, ...o,
 });
 const f = (o: Partial<FulfilmentRow>): FulfilmentRow => ({
   schedule_id: 'x', doc_id: 'd', doc_no: 'SO-1', customer_name: 'c', site_name: 's', delivery_date: '2026-12-07', pcs: 1,
