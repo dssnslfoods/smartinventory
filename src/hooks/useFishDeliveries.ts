@@ -331,6 +331,20 @@ export function useRouteDeliveries(flow: RouteFlow = 'v1') {
 }
 
 /**
+ * v69 — flow v2 only: store the order set by hand. `ids` is every PLANNED
+ * delivery of the day (on the route, '' = all), first stop first; the database
+ * refuses a list that no longer matches the day (E_INVALID_STATE).
+ */
+export function useSetStopOrder() {
+  return useDeliveryMutation(async (v: { date: string; route_name: string; ids: string[] }) => {
+    const { error } = await supabase.rpc('fn2_set_stop_order', {
+      p_date: v.date, p_route_name: v.route_name || null, p_ids: v.ids,
+    });
+    if (error) throw error;
+  });
+}
+
+/**
  * The road through the points in order (first = depot), for the Google map and
  * the km/minutes beside each stop. Cached per set of points so a page view
  * asks Google once, not on every render.
