@@ -62,8 +62,14 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   await s.getByLabel('สาขา 2').selectOption({ label: 'โกดังลาดพร้าว' });
   await expect(s.getByLabel('แผนส่ง จำนวน (ตัว) 2')).toHaveValue('1');
   await expect(s.getByText('วางแผนแล้ว 4/4 ตัว')).toBeVisible();
-  // 4 pieces × 4.5 kg (class midpoint, v66) × 48 baht
-  await expect(s.getByText('864.00').last()).toBeVisible();
+  // The customer's price is required, and not below the purchase side's 48.
+  await s.getByRole('button', { name: 'ยืนยันการจอง' }).click();
+  await expect(s.getByRole('alert')).toContainText('กำหนดราคาขาย/กก. ของ ปลาทูน่า');
+  await s.getByLabel('ราคาขาย/กก. (บาท) 1', { exact: true }).fill('47.99');
+  await expect(s.getByRole('status').filter({ hasText: 'ต้องไม่ต่ำกว่าราคาที่ฝ่ายจัดซื้อกำหนด (48.00 บาท/กก.)' })).toBeVisible();
+  await s.getByLabel('ราคาขาย/กก. (บาท) 1', { exact: true }).fill('50');
+  // 4 pieces × 4.5 kg (class midpoint, v66) × 50 baht
+  await expect(s.getByText('900.00').last()).toBeVisible();
 
   await s.getByRole('button', { name: 'ยืนยันการจอง' }).click();
   await s.waitForURL(/\/fish\/bookings\/[0-9a-f-]{36}/);
@@ -79,7 +85,8 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   await expect(s.getByText('จองอยู่', { exact: true }).first()).toBeVisible();
   const section = s.getByRole('region', { name: /ปลาทูน่า ทูน่า 3–6/ });
   await expect(section).not.toContainText(lotNo);
-  await expect(section).toContainText('48.00');
+  await expect(section).toContainText('ราคาฝ่ายจัดซื้อ/กก. 48.00');
+  await expect(section).toContainText('ราคาขาย/กก. 50.00');
   await expect(section.getByRole('row', { name: /หน้าร้าน/ })).toContainText('3');
   await expect(section.getByRole('row', { name: /โกดังลาดพร้าว/ })).toContainText('1');
   const detail = s.url();

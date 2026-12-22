@@ -41,7 +41,10 @@ export interface BookingLine {
   pcs:            number;
   released_pcs:   number;
   open_pcs:       number;
+  /** the purchase side's price, locked by the booking */
   price_per_kg:   number;
+  /** v74 — the customer's price sales set; null on a booking made before it */
+  sale_price_per_kg: number | null;
   price_round_id: string;
   round_no:       number;
   avg_kg:         number | null;
@@ -72,7 +75,7 @@ function normaliseLine(raw: Record<string, unknown>): BookingLine {
   return {
     ...(raw as unknown as BookingLine),
     min_kg: num(raw.min_kg), pcs: num(raw.pcs), released_pcs: num(raw.released_pcs),
-    open_pcs: num(raw.open_pcs), price_per_kg: num(raw.price_per_kg), round_no: num(raw.round_no),
+    open_pcs: num(raw.open_pcs), price_per_kg: num(raw.price_per_kg), sale_price_per_kg: numOrNull(raw.sale_price_per_kg), round_no: num(raw.round_no),
     avg_kg: numOrNull(raw.avg_kg), est_amount: numOrNull(raw.est_amount),
     in_so_pcs: num(raw.in_so_pcs), free_pcs: num(raw.free_pcs),
   };

@@ -12,9 +12,9 @@ import { useDeliveriesV2 } from '@/hooks/useFishDeliveriesV2';
 import { useAuthStore } from '@/stores/authStore';
 import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtDate, fmtDateTime, fmtKg, todayBangkok } from '@/lib/fishFormat';
-import { parsePcs, type ScheduleDraft } from '@/lib/fishBookingDraft';
+import { parsePcs, parseSalePrice, type ScheduleDraft } from '@/lib/fishBookingDraft';
 import {
-  SPEC_TIERS, REQUIRED_TIERS, MULTI_SPEC_TIERS, DETAIL_MAX, emptySpec, parseSalePrice, parseSoLine, pickOption, setDetail,
+  SPEC_TIERS, REQUIRED_TIERS, MULTI_SPEC_TIERS, DETAIL_MAX, emptySpec, parseSoLine, pickOption, setDetail,
   specAdj, specFromRows, takePlan, type SpecDraft, type SpecTier,
 } from '@/lib/fishOrderDraft';
 import { th } from '@/i18n/th';
@@ -197,6 +197,7 @@ export function FishOrderDetailV2Page() {
             <dl className="grid grid-cols-2 sm:grid-cols-4 gap-3 px-5 py-3 text-sm">
               <Stat label={O.pcs}       value={fmtPcs(l.pcs)} />
               <Stat label={O.purchasePrice} value={fmtBaht(l.base_price_per_kg)} />
+              <Stat label={O.bookedPrice} value={fmtBaht(l.min_sale_price_per_kg)} />
               <Stat label={O.salePrice} value={l.sale_price_per_kg === null ? O.salePriceNone : fmtBaht(l.sale_price_per_kg)} />
               <Stat label={O.price}     value={fmtBaht(l.price_per_kg)} />
               {l.weighed_pcs < l.pcs && <Stat label={O.estAmount} value={l.est_amount === null ? '–' : fmtBaht(l.est_amount)} />}
@@ -348,7 +349,9 @@ function LineDialog({
   const nameOf = (id: string) => optionOf.get(id)?.name ?? id;
   const adj = specAdj(spec, adjOf);
   const want = parsePcs(pcs);
-  const saleParsed = bl ? parseSalePrice(sale, bl.price_per_kg) : null;
+  // The price agreed at booking; a booking made before v74 has the purchase price.
+  const floor = bl ? bl.sale_price_per_kg ?? bl.price_per_kg : 0;
+  const saleParsed = bl ? parseSalePrice(sale, floor, O.salePriceTooLow) : null;
   const salePrice = saleParsed && 'price' in saleParsed ? saleParsed.price : null;
   const finalPrice = salePrice === null ? null : salePrice + adj;
 
@@ -357,6 +360,7 @@ function LineDialog({
     const l = candidates.find(x => x.line_id === id);
     if (!l) return;
     setPcs(String(l.free_pcs));
+    setSale(l.sale_price_per_kg === null ? '' : String(l.sale_price_per_kg));
     setRows(takePlan(planFor(id), l.free_pcs));
     setTouched(false);
   };
@@ -371,7 +375,7 @@ function LineDialog({
     if (!bl) { setError(O.needBookingLine); return; }
     const parsed = parseSoLine(pcs, free, spec, rows, today, needsDetail, nameOf);
     if ('error' in parsed) { setError(parsed.error); return; }
-    const priced = parseSalePrice(sale, bl.price_per_kg);
+    const priced = parseSalePrice(sale, floor, O.salePriceTooLow);
     if ('error' in priced) { setError(priced.error); return; }
     setError(null);
     try {
@@ -416,7 +420,7 @@ function LineDialog({
           {MULTI_SPEC_TIERS.map(t => (
             <TierChecks key={t} tier={t} spec={spec} options={cutOptions} onChange={setSpec} />
           ))}
-          <Field label={`${O.salePriceInput} *`} hint={O.salePriceHint(fmtBaht(bl.price_per_kg))}>
+          <Field label={`${O.salePriceInput} *`} hint={O.salePriceHint(fmtBaht(bl.price_per_kg), fmtBaht(floor))}>
             <input inputMode="decimal" value={sale} onChange={e => setSale(e.target.value)} className={`${inputCls} text-right`} style={inputStyle} aria-label={O.salePriceInput} />
           </Field>
           {salePrice !== null && finalPrice !== null && (
@@ -439,12 +443,12 @@ function LineDialog({
   );
 }
 
-/** FR2-4.8 — the price per kg this customer pays, above the purchase side's (v72). */
+/** FR2-4.8 — the price per kg this customer pays, not below the booking's (v74). */
 function SalePriceDialog({ line, onClose }: { line: SoLineV2; onClose: () => void }) {
   const save = useSetSalePrice();
   const [raw, setRaw] = useState(line.sale_price_per_kg === null ? '' : String(line.sale_price_per_kg));
   const [error, setError] = useState<string | null>(null);
-  const parsed = parseSalePrice(raw, line.base_price_per_kg);
+  const parsed = parseSalePrice(raw, line.min_sale_price_per_kg, O.salePriceTooLow);
   const submit = async () => {
     if ('error' in parsed) { setError(parsed.error); return; }
     setError(null);
@@ -464,7 +468,7 @@ function SalePriceDialog({ line, onClose }: { line: SoLineV2; onClose: () => voi
         <PrimaryButton onClick={submit} busy={save.isPending}>{th.common.save}</PrimaryButton>
       </>}
     >
-      <Field label={O.salePriceInput} hint={O.salePriceHint(fmtBaht(line.base_price_per_kg))}>
+      <Field label={O.salePriceInput} hint={O.salePriceHint(fmtBaht(line.base_price_per_kg), fmtBaht(line.min_sale_price_per_kg))}>
         <input inputMode="decimal" value={raw} onChange={e => setRaw(e.target.value)} className={`${inputCls} text-right`} style={inputStyle} aria-label={O.salePriceInput} autoFocus />
       </Field>
       {'price' in parsed && (
