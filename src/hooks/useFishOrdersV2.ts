@@ -55,6 +55,8 @@ export interface SoLineV2 {
   amount:            number;
   /** v72 — the price per kg sales set, before the spec; null until set (and on orders confirmed before v72) */
   sale_price_per_kg: number | null;
+  /** v74 — the sale price may not go below this: the booking's price */
+  min_sale_price_per_kg: number;
   /** v72 — on a live invoice: the price can no longer change */
   invoiced:          boolean;
   created_at:        string;
@@ -147,6 +149,7 @@ export function useSoLines(soId?: string) {
           price_per_kg: num(raw.price_per_kg), avg_kg: numOrNull(raw.avg_kg), est_amount: numOrNull(raw.est_amount),
           weighed_pcs: num(raw.weighed_pcs), weighed_kg: num(raw.weighed_kg), amount: num(raw.amount),
           sale_price_per_kg: numOrNull(raw.sale_price_per_kg), invoiced: raw.invoiced === true,
+          min_sale_price_per_kg: num(raw.min_sale_price_per_kg),
         };
       });
     },

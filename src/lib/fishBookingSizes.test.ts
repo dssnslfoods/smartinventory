@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { bookingSizes, mergePlans, type SizedLine } from './fishBookingSizes';
 
 const line = (o: Partial<SizedLine>): SizedLine => ({
-  line_id: 'a', species: 'แซลมอน', weight_class: '5–6 กก.', price_per_kg: 300,
+  line_id: 'a', species: 'แซลมอน', weight_class: '5–6 กก.', price_per_kg: 300, sale_price_per_kg: 310,
   pcs: 0, released_pcs: 0, open_pcs: 0, in_so_pcs: 0, free_pcs: 0, est_amount: 0, release_note: null, ...o,
 });
 

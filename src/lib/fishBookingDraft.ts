@@ -1,4 +1,6 @@
 import { th } from '@/i18n/th';
+import { fmtBaht } from '@/lib/fishFormat';
+import { parsePrice } from '@/lib/fishPriceRounds';
 
 // Flow v2, R4 (migration_v59) — the booking form's draft and its checks.
 // fn2_book_species checks every rule again under the group locks; these only spare
@@ -15,6 +17,8 @@ export interface LineDraft {
   /** the weight class booked (v73: one item per species and size) */
   sizeId:    string;
   pcs:       string;
+  /** v74 — the price per kg this customer pays */
+  sale:      string;
   schedules: ScheduleDraft[];
 }
 
@@ -27,6 +31,7 @@ export interface SchedulePayload {
 export interface LinePayload {
   weight_class_id: string;
   pcs:          number;
+  sale_price_per_kg: number;
   schedules:    SchedulePayload[];
 }
 
@@ -34,6 +39,8 @@ export interface LinePayload {
 export interface SizeInfo {
   label:     string;
   available: number;
+  /** the purchase side's price per kg: the floor of the sale price */
+  price:     number;
 }
 
 const B = th.fish.bookings;
@@ -69,6 +76,19 @@ export function parseSchedules(
   return { schedules: out, sum: out.reduce((n, s) => n + s.pcs, 0) };
 }
 
+/**
+ * The sale price per kg sales set, at or above its floor: the purchase side's
+ * price when booking, the booking's price on the sales order (v74).
+ */
+export function parseSalePrice(
+  raw: string, floor: number, tooLow: (floor: string) => string,
+): { error: string } | { price: number } {
+  const price = parsePrice(raw);
+  if (price === null) return { error: th.fish.ordersV2.salePriceFormat };
+  if (price < floor) return { error: tooLow(fmtBaht(floor)) };
+  return { price };
+}
+
 export function parseBookingDraft(
   customerId: string | null,
   lines: LineDraft[],
@@ -87,16 +107,19 @@ export function parseBookingDraft(
     const pcs = parsePcs(l.pcs);
     if (pcs === null) return { error: B.pcsWhole };
     if (pcs > g.available) return { error: B.overAvail(g.label, g.available) };
+    if (!l.sale.trim()) return { error: B.needSale(g.label) };
+    const sale = parseSalePrice(l.sale, g.price, f => B.saleTooLow(g.label, f));
+    if ('error' in sale) return sale;
     if (l.schedules.length === 0) return { error: B.needSchedule };
     const s = parseSchedules(l.schedules, today);
     if ('error' in s) return s;
     if (s.sum !== pcs) return { error: B.sumMismatch(g.label, s.sum, pcs) };
-    out.push({ weight_class_id: l.sizeId, pcs, schedules: s.schedules });
+    out.push({ weight_class_id: l.sizeId, pcs, sale_price_per_kg: sale.price, schedules: s.schedules });
   }
   return { lines: out };
 }
 
-/** pieces × average kg a piece × locked price, to the satang; null when unknown. */
+/** pieces × average kg a piece × price per kg, to the satang; null when unknown. */
 export function estAmount(pcs: number, avgKg: number | null, pricePerKg: number | null): number | null {
   if (avgKg === null || pricePerKg === null || !Number.isFinite(pcs)) return null;
   return Math.round(pcs * avgKg * pricePerKg * 100) / 100;

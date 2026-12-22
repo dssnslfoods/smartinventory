@@ -17,6 +17,7 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await s.getByRole('combobox', { name: 'รายการ 1', exact: true })
     .selectOption({ label: 'ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 10 ตัว · 48.00 บ./กก.' });
   await s.getByLabel('จำนวน (ตัว) 1', { exact: true }).fill('4');
+  await s.getByLabel('ราคาขาย/กก. (บาท) 1', { exact: true }).fill('50');
   await s.getByRole('button', { name: 'เพิ่มวันส่ง' }).click();
   await expect(s.getByText('วางแผนแล้ว 4/4 ตัว')).toBeVisible();
   await s.getByRole('button', { name: 'ยืนยันการจอง' }).click();
@@ -52,11 +53,14 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s).getByRole('alert')).toHaveText('ระบุรายละเอียดของ "แล่แบบอื่นๆ (ระบุ)"');
   await dialog(s).getByLabel('Tier 1 — รูปแบบการแล่ — ระบุรายละเอียด').fill('ตัดตามแบบที่ลูกค้าส่ง');
-  // v72: sales set the price, above the purchase side's 48 they see here.
+  // Sales see the purchase side's 48 and the booking's 50.
   await expect(dialog(s).getByText(/ฝ่ายจัดซื้อกำหนด 48\.00 บาท\/กก\./)).toBeVisible();
-  await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('48');
+  await expect(dialog(s).getByText(/ราคาตอนจอง 50\.00 บาท\/กก\./)).toBeVisible();
+  // The booking's price comes in, and is the floor.
+  await expect(dialog(s).getByLabel('ราคาขาย/กก. (บาท)')).toHaveValue('50');
+  await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('49');
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
-  await expect(dialog(s).getByRole('alert')).toHaveText('ราคาขายต้องสูงกว่าราคาที่ฝ่ายจัดซื้อกำหนด (48.00 บาท/กก.)');
+  await expect(dialog(s).getByRole('alert')).toHaveText('ราคาขายต้องไม่ต่ำกว่าราคาตอนจอง (50.00 บาท/กก.)');
   await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('50');
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s)).toBeHidden();
@@ -97,6 +101,7 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s)).toBeHidden();
   await expect(line).toContainText('ราคาฝ่ายจัดซื้อ/กก.48.00');
+  await expect(line).toContainText('ราคาตอนจอง/กก.50.00');
   await expect(line).toContainText('ราคาขาย/กก.60.00');
   await expect(line).toContainText('810.00');
   const prod = s.getByRole('region', { name: 'ใบสั่งผลิต' });

@@ -6,6 +6,8 @@ export interface SizedLine {
   species:      string;
   weight_class: string;
   price_per_kg: number;
+  /** v74 — null on a booking made before it */
+  sale_price_per_kg: number | null;
   pcs:          number;
   released_pcs: number;
   open_pcs:     number;
@@ -21,6 +23,7 @@ export interface BookingSize {
   species:      string;
   weight_class: string;
   price_per_kg: number;
+  sale_price_per_kg: number | null;
   pcs:          number;
   released_pcs: number;
   open_pcs:     number;
@@ -33,9 +36,10 @@ export interface BookingSize {
 export function bookingSizes(lines: readonly SizedLine[]): BookingSize[] {
   const m = new Map<string, BookingSize>();
   for (const l of lines) {
-    const key = `${l.species}|${l.weight_class}|${l.price_per_kg}`;
+    const key = `${l.species}|${l.weight_class}|${l.price_per_kg}|${l.sale_price_per_kg ?? ''}`;
     const s = m.get(key) ?? {
       key, line_ids: [], species: l.species, weight_class: l.weight_class, price_per_kg: l.price_per_kg,
+      sale_price_per_kg: l.sale_price_per_kg,
       pcs: 0, released_pcs: 0, open_pcs: 0, in_so_pcs: 0, free_pcs: 0, est_amount: 0, release_notes: [],
     };
     s.line_ids.push(l.line_id);

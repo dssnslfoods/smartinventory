@@ -116,6 +116,7 @@ export function FishBookingDetailV2Page() {
                 <p className="text-sm font-semibold" style={{ color: 'var(--text)' }}>{z.species} {z.weight_class}</p>
                 <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>
                   {B.lockedPrice} <span className="font-semibold" style={{ color: ACCENT_INK }}>{fmtBaht(z.price_per_kg)}</span>
+                  {z.sale_price_per_kg !== null && <> · {B.salePrice} <span className="font-semibold" style={{ color: ACCENT_INK }}>{fmtBaht(z.sale_price_per_kg)}</span></>}
                 </p>
               </div>
               {/* Only once the plan is loaded: the dialog starts from it, and an

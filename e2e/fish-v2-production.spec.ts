@@ -17,6 +17,7 @@ test('weigh each piece, issue, record output and close a production order', asyn
   await s.getByRole('combobox', { name: 'รายการ 1', exact: true })
     .selectOption({ label: 'ปลาทูน่า ทูน่า 3–6 กก. · ว่าง 10 ตัว · 48.00 บ./กก.' });
   await s.getByLabel('จำนวน (ตัว) 1', { exact: true }).fill('2');
+  await s.getByLabel('ราคาขาย/กก. (บาท) 1', { exact: true }).fill('50');
   await s.getByRole('button', { name: 'เพิ่มวันส่ง' }).click();
   await expect(s.getByText('วางแผนแล้ว 2/2 ตัว')).toBeVisible();
   await s.getByRole('button', { name: 'ยืนยันการจอง' }).click();

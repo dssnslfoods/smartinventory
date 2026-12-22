@@ -12,19 +12,20 @@ import { th } from '@/i18n/th';
 import { Field, PrimaryButton, SecondaryButton, FormError } from '@/components/fish/FishUi';
 import { BookingScheduleEditor } from '@/components/fish/BookingScheduleEditor';
 import { ACCENT, inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fishUiShared';
+import { parsePrice } from '@/lib/fishPriceRounds';
 import { boardRow } from '@/lib/fishBookingBoard';
 import { cn } from '@/utils/format';
 
 // Flow v2, FR2-3.1–3.4 — sales book pieces of a priced species and size for
 // a customer with an SAP code, each line split into a delivery plan. The
-// price shown is the size's one price; fn2_book_species takes the oldest lot
-// first and locks it on the lines. The
-// sellable list is live (realtime broadcast), so a line warns as soon as
+// purchase side's price shown is the size's one price; sales set the
+// customer's price at or above it (v74), and fn2_book_species takes the oldest
+// lot first and locks both on the lines. The sellable list is live (realtime broadcast), so a line warns as soon as
 // someone else books the pieces it wants.
 
 const B = th.fish.bookings;
 let seq = 0;
-const newLine = (sizeId = ''): LineDraft => ({ key: `l${++seq}`, sizeId, pcs: '', schedules: [] });
+const newLine = (sizeId = ''): LineDraft => ({ key: `l${++seq}`, sizeId, pcs: '', sale: '', schedules: [] });
 
 export function FishBookingNewV2Page() {
   const navigate = useNavigate();
@@ -45,7 +46,7 @@ export function FishBookingNewV2Page() {
 
   const sizes = useMemo(() => new Map(sellable.map(g => [g.weight_class_id, g])), [sellable]);
   const sizeInfo = useMemo(() => new Map<string, SizeInfo>(sellable.map(g => [
-    g.weight_class_id, { label: `${g.species} ${g.weight_class}`, available: g.available_pcs },
+    g.weight_class_id, { label: `${g.species} ${g.weight_class}`, available: g.available_pcs, price: g.price_per_kg },
   ])), [sellable]);
 
   const setLine = (key: string, patch: Partial<LineDraft>) =>
@@ -55,7 +56,7 @@ export function FishBookingNewV2Page() {
     const g = sizes.get(l.sizeId);
     const pcs = parsePcs(l.pcs);
     if (!g || pcs === null) return sum;
-    const e = estAmount(pcs, g.avg_kg, g.price_per_kg);
+    const e = estAmount(pcs, g.avg_kg, parsePrice(l.sale));
     return sum === null || e === null ? null : sum + e;
   }, 0);
 
@@ -166,7 +167,9 @@ export function FishBookingNewV2Page() {
           const g = sizes.get(l.sizeId);
           const row = g ? boardRow(g) : null;
           const pcs = parsePcs(l.pcs);
-          const est = g && pcs !== null ? estAmount(pcs, g.avg_kg, g.price_per_kg) : null;
+          const sale = parsePrice(l.sale);
+          const est = g && pcs !== null ? estAmount(pcs, g.avg_kg, sale) : null;
+          const low = g && sale !== null && sale < g.price_per_kg;
           const gone = !!l.sizeId && !g && !loadingSizes;
           const taken = g && pcs !== null && pcs > g.available_pcs;
           const step = (d: number) => {
@@ -177,9 +180,10 @@ export function FishBookingNewV2Page() {
             <section key={l.key} className={cn(card, (gone || taken) && 'ring-2 ring-rose-400')} style={cardStyle}>
               <div className="flex items-start gap-3">
                 <span className="mt-6 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0" style={{ backgroundColor: ACCENT }}>{i + 1}</span>
-                <div className="flex-1 grid grid-cols-1 sm:grid-cols-[1fr_12rem] gap-3">
+                <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="sm:col-span-2">
                   <Field label={`${B.lines} ${i + 1}`}>
-                    <select value={l.sizeId} onChange={e => setLine(l.key, { sizeId: e.target.value })} className={inputCls} style={inputStyle} aria-label={`${B.lines} ${i + 1}`}>
+                    <select value={l.sizeId} onChange={e => setLine(l.key, { sizeId: e.target.value, sale: '' })} className={inputCls} style={inputStyle} aria-label={`${B.lines} ${i + 1}`}>
                       <option value="">{loadingSizes ? th.common.loading : sellable.length === 0 ? B.noSellable : B.pickGroup}</option>
                       {sellable.map(o => (
                         <option key={o.weight_class_id} value={o.weight_class_id}>
@@ -188,12 +192,16 @@ export function FishBookingNewV2Page() {
                       ))}
                     </select>
                   </Field>
+                  </div>
                   <Field label={B.pcs} hint={g ? B.avail(g.available_pcs) : undefined}>
                     <div className="flex items-stretch gap-1">
                       <button type="button" onClick={() => step(-1)} aria-label={`${B.minus} ${i + 1}`} className="px-2.5 rounded-lg border hover:bg-[var(--bg-alt)]" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}><Minus size={14} /></button>
                       <input inputMode="numeric" value={l.pcs} onChange={e => setLine(l.key, { pcs: e.target.value })} className={`${inputCls} text-center font-semibold`} style={inputStyle} aria-label={`${B.pcs} ${i + 1}`} />
                       <button type="button" onClick={() => step(1)} aria-label={`${B.plus} ${i + 1}`} className="px-2.5 rounded-lg border hover:bg-[var(--bg-alt)]" style={{ borderColor: 'var(--border)', color: 'var(--text)' }}><Plus size={14} /></button>
                     </div>
+                  </Field>
+                  <Field label={`${B.saleInput} *`} hint={g ? B.saleHint(fmtBaht(g.price_per_kg)) : undefined}>
+                    <input inputMode="decimal" value={l.sale} onChange={e => setLine(l.key, { sale: e.target.value })} className={`${inputCls} text-right font-semibold`} style={inputStyle} aria-label={`${B.saleInput} ${i + 1}`} />
                   </Field>
                 </div>
                 {lines.length > 1 && (
@@ -218,6 +226,7 @@ export function FishBookingNewV2Page() {
                   <span className="block text-[11px] tabular-nums" style={{ color: 'var(--text-muted)' }}>{B.board.bookedOf(row.booked_pcs.toLocaleString('th-TH'), row.on_hand_pcs.toLocaleString('th-TH'))}</span>
                 </div>
               )}
+              {low && <p className="text-xs font-semibold text-rose-600" role="status">{B.saleTooLow(`${g.species} ${g.weight_class}`, fmtBaht(g.price_per_kg))}</p>}
               {gone && <p className="text-xs font-semibold text-rose-600" role="status">{B.liveGone}</p>}
               {taken && <p className="text-xs font-semibold text-rose-600" role="status">{B.liveTaken(g.available_pcs)}</p>}
               {customer && (

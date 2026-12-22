@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  emptySpec, parseSalePrice, parseSoLine, parseSpec, pickOption, setDetail, specAdj, specFromRows, takePlan, type SpecDraft,
+  emptySpec, parseSoLine, parseSpec, pickOption, setDetail, specAdj, specFromRows, takePlan, type SpecDraft,
 } from './fishOrderDraft';
 import { th } from '@/i18n/th';
 
@@ -101,19 +101,6 @@ describe('specAdj', () => {
     const adj = new Map<string, number | null>([['a', 3], ['p', 2.5], ['q', 1], ['t2', null]]);
     expect(specAdj(spec({ TIER1_CUT: ['a'], PACKING: ['p', 'q'], TIER2_PORTION: ['t2'] }), adj)).toBe(6.5);
     expect(specAdj(emptySpec(), adj)).toBe(0);
-  });
-});
-
-describe('parseSalePrice', () => {
-  it('accepts a price above the purchase side\'s', () => {
-    expect(parseSalePrice(' 300.01 ', 300)).toEqual({ price: 300.01 });
-  });
-  it('refuses the same price or less', () => {
-    expect(parseSalePrice('300', 300)).toEqual({ error: O.salePriceTooLow('300.00') });
-    expect(parseSalePrice('299.99', 300)).toEqual({ error: O.salePriceTooLow('300.00') });
-  });
-  it('refuses what is not a price in satang', () => {
-    for (const raw of ['', 'abc', '-1', '300.001']) expect(parseSalePrice(raw, 300)).toEqual({ error: O.salePriceFormat });
   });
 });
 
