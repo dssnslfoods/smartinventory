@@ -127,7 +127,7 @@ export const FISH_STAGES: readonly FishStage[] = [
     v2: { label: t.workflow.pricing.labelV2, summary: t.workflow.pricing.summaryV2 },
     items: [
       { path: '/fish/pricing',       label: t.pricing.title,  icon: Tag,                viewers: ['purchase', 'ho_sales', 'executive', 'admin'] },
-      { path: '/fish/pricing/rules', label: t.rules.title,     icon: SlidersHorizontal,  viewers: ['purchase', 'ho_sales', 'executive', 'admin'], minor: true },
+      { path: '/fish/pricing/rules', label: t.rules.title,     icon: SlidersHorizontal,  viewers: ['purchase', 'ho_sales', 'executive', 'admin'], minor: true, flow: 'v1' },
       { path: '/fish/sellable',      label: t.sellable.title, icon: Store,              viewers: ['purchase', 'ho_sales', 'sales', 'executive', 'admin'] },
     ],
     pending: [

@@ -51,6 +51,9 @@ test('one price per species and size: set by purchasing, seen by sales at once, 
   await expect(s.getByRole('heading', { level: 1 })).toHaveText('ปลาที่ขายได้');
   await expect(s.getByRole('row', { name: SIZE })).toHaveCount(0);
 
+  // No price rules in v2, not even by the old address.
+  await expect(p.getByRole('link', { name: 'หลักเกณฑ์ราคา' })).toHaveCount(0);
+
   await setPrice(p, SIZE, '50');
   await expect(card).toHaveAttribute('data-status', 'priced');
   await expect(card.getByTestId('current-price')).toHaveText('50.00');
@@ -63,7 +66,15 @@ test('one price per species and size: set by purchasing, seen by sales at once, 
   await expect(s.getByText(first)).toHaveCount(0);
   await expect(s.getByText(second)).toHaveCount(0);
 
-  await setPrice(p, SIZE, '45');
+  // The next price is set against the earlier rounds.
+  await card.getByRole('button', { name: 'กำหนดราคา' }).click();
+  const ref = dialog(p).getByRole('table', { name: 'ประวัติการตั้งราคาเดิม' });
+  await expect(ref.getByRole('row', { name: /รอบ 1/ })).toContainText('50.00');
+  await expect(ref.getByRole('row', { name: /รอบ 1/ })).toContainText('purchase2');
+  await dialog(p).getByLabel('ราคา/กก. (บาท)').fill('45');
+  await expect(dialog(p)).toContainText('เทียบรอบ 1: -5.00 (-10.0%)');
+  await dialog(p).getByRole('button', { name: 'ยืนยัน' }).click();
+  await expect(dialog(p)).toBeHidden();
   await s.reload();
   await expect(sold).toContainText('45.00');
 
@@ -74,6 +85,8 @@ test('one price per species and size: set by purchasing, seen by sales at once, 
   await expect(dialog(p).getByRole('row', { name: /รอบ 1/ })).toContainText('ถูกแทนที่');
   await expect(dialog(p).getByRole('row', { name: /รอบ 2/ })).toContainText('ใช้อยู่');
   await expect(dialog(p).getByRole('row', { name: /รอบ 2/ })).toContainText('purchase2');
+  await p.goto('/fish/pricing/rules');
+  await p.waitForURL(/\/fish\/pricing$/);
 
   // The executive reads prices but cannot set them.
   const x = await login(browser, 'exec2');

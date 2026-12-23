@@ -10,7 +10,7 @@ import {
   usePriceRounds, useSpeciesPrices, useV2GroupCosts, useSetSpeciesPrice,
   type GroupCost, type SpeciesPrice,
 } from '@/hooks/useFishPricingV2';
-import { marginPct, parsePrice, bookingTotals } from '@/lib/fishPriceRounds';
+import { marginPct, parsePrice, priceChange, bookingTotals } from '@/lib/fishPriceRounds';
 import { priceCards, type PriceCard } from '@/lib/fishPriceCards';
 import { errorMessage } from '@/lib/errors';
 import { fmtKg, fmtBaht, fmtDateTime } from '@/lib/fishFormat';
@@ -307,7 +307,7 @@ export function FishPricingV2Page() {
       )}
 
       {dialog?.kind === 'set' && picked && (
-        <SetPriceDialog card={picked} label={pickedLabel} onClose={() => setDialog(null)} />
+        <SetPriceDialog card={picked} label={pickedLabel} names={names} onClose={() => setDialog(null)} />
       )}
       {dialog?.kind === 'history' && picked && (
         <Modal title={`${P2.historyTitle} · ${pickedLabel}`} onClose={() => setDialog(null)} width="max-w-4xl">
@@ -464,12 +464,64 @@ function checkPrice(s: string): { price: number } | { error: string } {
   return n === null ? { error: P.priceNonNeg } : { price: n };
 }
 
-function SetPriceDialog({ card, label, onClose }: { card: PriceCard<PoolGroupBalance, SpeciesPrice>; label: string; onClose: () => void }) {
+const signed = (n: number, text: string) => (n > 0 ? `+${text}` : text);
+
+/** "+30.00 (+10.0%)", or that the price stays as it was. */
+function changeText(price: number | null, from: number | null): string | null {
+  const c = priceChange(price, from);
+  if (c === null) return null;
+  if (c.baht === 0) return P2.changeSame;
+  return P2.change(signed(c.baht, fmtBaht(c.baht)), c.pct === null ? null : signed(c.pct, c.pct.toFixed(1)));
+}
+
+/** The size's earlier rounds, newest first, to set the next price against. */
+function PriceReference({ rounds, names }: { rounds: SpeciesPrice[]; names: Map<string, string> }) {
+  return (
+    <section className="rounded-lg border overflow-hidden" style={{ borderColor: 'var(--border)' }}>
+      <h3 className="px-3 py-2 text-xs font-semibold flex items-center gap-1" style={{ color: 'var(--text-muted)' }}><History size={12} />{P2.historyRef}</h3>
+      {rounds.length === 0 ? (
+        <p className="px-3 pb-3 text-sm" style={{ color: 'var(--text-muted)' }}>{P2.refNone}</p>
+      ) : (
+        <div className="max-h-56 overflow-auto">
+          <table className="w-full text-sm" aria-label={P2.historyRef}>
+            <thead className="sticky top-0"><tr style={{ backgroundColor: 'var(--bg-alt)' }}>
+              <Th>{P2.refRound}</Th><Th right>{P2.refPrice}</Th><Th right>{P2.refChange}</Th><Th>{P2.refWhen}</Th>
+            </tr></thead>
+            <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
+              {rounds.map((r, i) => (
+                <tr key={r.id} className="align-top">
+                  <Td className="whitespace-nowrap">
+                    {P2.roundNo(r.round_no)}
+                    {!r.superseded_at && <span className="block text-[11px] text-emerald-700 [.dark_&]:text-emerald-300">{P2.inForce}</span>}
+                  </Td>
+                  <Td right><span className="font-semibold">{fmtBaht(r.price_per_kg)}</span></Td>
+                  <Td right muted className="whitespace-nowrap">{changeText(r.price_per_kg, rounds[i + 1]?.price_per_kg ?? null) ?? '–'}</Td>
+                  <Td>
+                    <span className="block whitespace-nowrap">{fmtDateTime(r.set_at)}</span>
+                    <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>
+                      {[r.set_by ? names.get(r.set_by) ?? '–' : '–', r.note].filter(Boolean).join(' · ')}
+                    </span>
+                  </Td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function SetPriceDialog({ card, label, names, onClose }: {
+  card: PriceCard<PoolGroupBalance, SpeciesPrice>; label: string; names: Map<string, string>; onClose: () => void;
+}) {
   const save = useSetSpeciesPrice();
   const cur = card.current?.price_per_kg ?? null;
   const [price, setPrice] = useState(cur !== null ? String(cur) : '');
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  const change = changeText(parsePrice(price), cur);
 
   const submit = async () => {
     const c = checkPrice(price);
@@ -482,6 +534,7 @@ function SetPriceDialog({ card, label, onClose }: { card: PriceCard<PoolGroupBal
     <Modal
       title={`${P2.setTitle} · ${label}`}
       onClose={onClose}
+      width="max-w-2xl"
       footer={<>
         <SecondaryButton onClick={onClose}>{th.common.cancel}</SecondaryButton>
         <PrimaryButton onClick={submit} busy={save.isPending}>{th.common.confirm}</PrimaryButton>
@@ -493,7 +546,8 @@ function SetPriceDialog({ card, label, onClose }: { card: PriceCard<PoolGroupBal
         <span className="font-semibold tabular-nums" style={{ color: 'var(--text)' }}>{fmtBaht(card.cost.pcs ?? card.cost.kg)}</span>
         {card.cost.pcs !== null && card.cost.kg !== null && <span className="block text-xs" style={{ color: 'var(--text-muted)' }}>{P2.costPerKgEst(fmtBaht(card.cost.kg))}</span>}
       </div>
-      <PriceField value={price} onChange={setPrice} cost={card.cost.kg} hint={cur !== null ? `${P.currentPrice}: ${fmtBaht(cur)}` : undefined} />
+      <PriceReference rounds={card.rounds} names={names} />
+      <PriceField value={price} onChange={setPrice} cost={card.cost.kg} hint={card.current && change !== null ? P2.changeFrom(card.current.round_no, change) : undefined} />
       <Field label={P.setReason}>
         <textarea rows={2} value={note} onChange={e => setNote(e.target.value)} className={inputCls} style={inputStyle} />
       </Field>

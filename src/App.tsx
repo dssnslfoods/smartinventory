@@ -421,7 +421,7 @@ function App() {
                               />
                               <Route
                                 path="/pricing/rules"
-                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FishPriceRulesPage /></RequireFishRole>}
+                                element={<RequireFishRole roles={['purchase', 'ho_sales', 'executive', 'admin']}><FlowSwitch v1={<FishPriceRulesPage />} v2={<Navigate to="/fish/pricing" replace />} /></RequireFishRole>}
                               />
                               <Route
                                 path="/sellable"
