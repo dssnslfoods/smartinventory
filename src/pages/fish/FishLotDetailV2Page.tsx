@@ -207,7 +207,7 @@ export function LotDetailV2({ id, onClose }: { id: string | undefined; onClose?:
                     <td className="px-4 py-2" style={{ color: 'var(--text)' }}>
                       {g.weight_class?.name ?? '–'}
                       {g.weight_class && (
-                        <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{fmtKg(g.weight_class.min_kg)}–{fmtKg(g.weight_class.max_kg)} กก./ตัว</span>
+                        <span className="block text-[11px] whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{fmtKg(g.weight_class.min_kg)}–{fmtKg(g.weight_class.max_kg)} กก./ตัว</span>
                       )}
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(g.auctioned_pcs)}</td>
@@ -229,7 +229,7 @@ export function LotDetailV2({ id, onClose }: { id: string | undefined; onClose?:
                       <td className="px-4 py-2 text-right tabular-nums font-medium" style={{ color: 'var(--text)' }}>{fmtPcs(p?.on_hand_pcs ?? 0)}</td>
                     )}
                     {canAdjust && (
-                      <td className="px-4 py-2 text-right">
+                      <td className="px-4 py-2 text-right whitespace-nowrap">
                         {(g.received_pcs ?? 0) > 0 && (
                           <SecondaryButton onClick={() => setDialog({ adjust: g.id })}>
                             <SlidersHorizontal size={13} />{L2.adjustAct}
