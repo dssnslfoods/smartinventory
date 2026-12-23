@@ -61,6 +61,35 @@ test('summary by delivery date, and issuing several orders at once', async ({ br
   await dialog(p).getByRole('button', { name: 'ยืนยันเบิก 2 ตัว' }).click();
   await expect(row(2)).toContainText('ชั่ง 2/2 · เบิก 2/2');
 
+  // The detailed filter: values with counts, price limits, and it survives a visit to an order.
+  await p.getByRole('textbox', { name: /ใบสั่งผลิต/ }).fill('');
+  await p.getByRole('button', { name: 'ตัวกรองละเอียด' }).click();
+  await p.getByRole('button', { name: /^ล็อต: / }).click();
+  await p.getByRole('group', { name: 'ล็อต' }).getByRole('checkbox', { name: orders[0].lotNo }).check();
+  await p.keyboard.press('Escape');
+  await expect(p.getByRole('group', { name: 'ล็อต' })).toHaveCount(0);
+  await expect(row(0)).toBeVisible();
+  await expect(row(1)).toHaveCount(0);
+  await p.getByRole('button', { name: /^ความคืบหน้า: / }).click();
+  await p.getByRole('group', { name: 'ความคืบหน้า' }).getByRole('checkbox', { name: 'ยังไม่ชั่ง' }).waitFor({ state: 'detached' });
+  await p.getByRole('group', { name: 'ความคืบหน้า' }).getByRole('checkbox', { name: 'เบิกครบแล้ว' }).check();
+  await p.keyboard.press('Escape');
+  await expect(row(0)).toBeVisible();
+  await p.getByLabel('ราคาขาย/กก. (บาท) ต่ำสุด').fill('50.01');
+  await expect(p.getByText('ไม่พบรายการที่ตรงกับเงื่อนไข')).toBeVisible();
+  await p.getByLabel('ราคาขาย/กก. (บาท) ต่ำสุด').fill('50');
+  await expect(row(0)).toBeVisible();
+  await expect(p.getByRole('button', { name: 'ตัวกรองละเอียด (3)' })).toBeVisible();
+  await row(0).getByRole('link').click();
+  await p.getByRole('link', { name: 'กลับไปรายการใบสั่งผลิต' }).click();
+  await expect(p).toHaveURL(/view=summary/);
+  await expect(row(0)).toBeVisible();
+  await expect(row(1)).toHaveCount(0);
+  await p.getByRole('button', { name: `เอาตัวกรองออก ล็อต: ${orders[0].lotNo}` }).click();
+  await expect(row(1)).toBeVisible();
+  await p.getByRole('button', { name: 'ล้างตัวกรอง' }).click();
+  await expect(p.getByRole('button', { name: 'ตัวกรองละเอียด', exact: true })).toBeVisible();
+
   // The executive reads the summary with prices, but issues nothing.
   const x = await login(browser, 'exec2');
   await x.goto('/fish/production?view=summary');

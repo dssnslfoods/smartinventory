@@ -1,12 +1,14 @@
-import { useMemo, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { Search, Factory, ChevronRight, LayoutGrid, Table2 } from 'lucide-react';
-import { useProductionOrdersV2 } from '@/hooks/useFishProductionV2';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { Search, Factory, ChevronRight, LayoutGrid, SlidersHorizontal, Table2 } from 'lucide-react';
+import { usePoPrices, useProductionOrdersV2 } from '@/hooks/useFishProductionV2';
 import type { ProdStatus } from '@/hooks/useFishProduction';
 import { fmtDate, todayBangkok } from '@/lib/fishFormat';
+import { filterProduction, inStatus, NO_FILTER, PICKS, readFilter, type ProductionFilter } from '@/lib/productionFilter';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { ProdStatusBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
+import { ProductionDateFilter, ProductionFilterChips, ProductionFilterPanel } from '@/components/fish/ProductionFilters';
 import { ProductionSummary } from '@/components/fish/ProductionSummary';
 import { ACCENT, inputCls, ACCENT_INK, focusRing } from '@/components/fish/fishUiShared';
 
@@ -17,29 +19,41 @@ import { ACCENT, inputCls, ACCENT_INK, focusRing } from '@/components/fish/fishU
 
 const P = th.fish.productionV2;
 const S = th.fish.productionSummary;
+const F = th.fish.productionFilter;
 const STATUSES: ProdStatus[] = ['PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 const filterStyle = { backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--text)' } as const;
 
 export function FishProductionV2Page() {
   const { data: orders = [], isLoading } = useProductionOrdersV2();
-  const [q, setQ] = useState('');
-  const [status, setStatus] = useState<ProdStatus | 'OPEN' | ''>('OPEN');
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const summary = params.get('view') === 'summary';
+  const [filter, setFilter] = useState<ProductionFilter>(() => readFilter(location.state));
+  const [panel, setPanel] = useState(false);
+  const change = (patch: Partial<ProductionFilter>) => setFilter(f => ({ ...f, ...patch }));
   const today = todayBangkok();
 
-  const list = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return orders
-      .filter(o =>
-        (status === ''
-          || (status === 'OPEN' ? o.status === 'PLANNED' || o.status === 'IN_PROGRESS' : o.status === status))
-        && (!needle
-            || o.po_no.toLowerCase().includes(needle)
-            || o.so_no.toLowerCase().includes(needle)
-            || o.customer_name.toLowerCase().includes(needle)))
-      .sort((a, b) => a.delivery_date.localeCompare(b.delivery_date) || a.po_no.localeCompare(b.po_no));
-  }, [orders, q, status]);
+  // The filter rides on this history entry, so going back from an order keeps
+  // it. Not in the address: that would put customer names there. Delayed, as
+  // browsers limit how often an entry may be rewritten while typing.
+  const { search, state } = location;
+  useEffect(() => {
+    if (JSON.stringify(readFilter(state)) === JSON.stringify(filter)) return;
+    const t = window.setTimeout(() => navigate({ search }, { replace: true, state: filter }), 300);
+    return () => window.clearTimeout(t);
+  }, [filter, search, state, navigate]);
+  const linkState = { list: { search, filter } };
+
+  // Prices of the whole status, so changing another filter fetches nothing.
+  const inScope = useMemo(() => orders.filter(o => inStatus(o, filter.status)), [orders, filter.status]);
+  const { data: prices, error: priceError } = usePoPrices(summary ? inScope.map(o => o.po_id) : []);
+  const { rows: list, options } = useMemo(
+    () => filterProduction(inScope, filter, { today, prices: summary ? prices : undefined }),
+    [inScope, filter, today, summary, prices]);
+  const inPanel = PICKS.filter(k => filter[k].length > 0).length
+    + (summary && (filter.priceMin.trim() || filter.priceMax.trim()) ? 1 : 0);
+  const clear = inScope.length > 0 ? () => setFilter({ ...NO_FILTER, status: filter.status }) : undefined;
 
   return (
     <div className="space-y-5">
@@ -51,18 +65,25 @@ export function FishProductionV2Page() {
       <div className="flex flex-wrap gap-2.5">
         <div className="relative w-full sm:w-72">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2" style={{ color: 'var(--text-muted)' }} />
-          <input value={q} onChange={e => setQ(e.target.value)} placeholder={P.search} className={`${inputCls} pl-9 py-2.5`} style={filterStyle} />
+          <input value={filter.q} onChange={e => change({ q: e.target.value })} placeholder={P.search} className={`${inputCls} pl-9 py-2.5`} style={filterStyle} />
         </div>
-        <select value={status} onChange={e => setStatus(e.target.value as ProdStatus | 'OPEN' | '')} className={`${inputCls} sm:w-48 py-2.5`} style={filterStyle} aria-label={th.fish.production.status}>
+        <select value={filter.status} onChange={e => change({ status: e.target.value })} className={`${inputCls} sm:w-48 py-2.5`} style={filterStyle} aria-label={th.fish.production.status}>
           <option value="OPEN">{P.openOnly}</option>
           <option value="">{P.allStatus}</option>
           {STATUSES.map(s => <option key={s} value={s}>{th.fish.prodStatus[s]}</option>)}
         </select>
+        <button
+          type="button" aria-expanded={panel} onClick={() => setPanel(o => !o)}
+          className={cn('flex w-full items-center justify-center gap-1.5 rounded-lg border px-3.5 py-2.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out sm:w-auto', focusRing, panel || inPanel > 0 ? 'border-[var(--fish-accent)] bg-fish-soft text-fish-ink' : 'hover:bg-[var(--bg-alt)]')}
+          style={panel || inPanel > 0 ? undefined : filterStyle}
+        >
+          <SlidersHorizontal size={15} aria-hidden />{F.open}{inPanel > 0 && ` (${inPanel})`}
+        </button>
         <div role="group" aria-label={S.view} className="flex w-full gap-1 rounded-lg border p-1 sm:ml-auto sm:w-auto" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}>
           {([[false, S.cards, LayoutGrid], [true, S.title, Table2]] as const).map(([on, label, Icon]) => (
             <button
               key={label} type="button" aria-pressed={summary === on}
-              onClick={() => setParams(on ? { view: 'summary' } : {}, { replace: true })}
+              onClick={() => navigate({ search: on ? '?view=summary' : '' }, { replace: true, state: filter })}
               className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out', focusRing, summary === on && 'bg-fish-soft text-fish-ink')}
               style={summary === on ? undefined : { color: 'var(--text-muted)' }}
             >
@@ -72,13 +93,17 @@ export function FishProductionV2Page() {
         </div>
       </div>
 
+      <ProductionDateFilter filter={filter} today={today} onChange={change} />
+      {panel && <ProductionFilterPanel filter={filter} options={options} withPrice={summary} onChange={change} />}
+      {!isLoading && <ProductionFilterChips filter={filter} withPrice={summary} shown={list.length} total={inScope.length} onChange={change} />}
+
       {isLoading ? (
         <TableSkeleton />
       ) : summary ? (
-        <ProductionSummary orders={list} />
+        <ProductionSummary orders={list} prices={prices} priceFailed={!!priceError} linkState={linkState} onClearFilters={clear} />
       ) : list.length === 0 ? (
         <div className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
-          <EmptyState icon={Factory} title={P.empty} />
+          {clear ? <EmptyState variant="noMatch" onClearFilters={clear} /> : <EmptyState icon={Factory} title={P.empty} />}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
@@ -90,6 +115,7 @@ export function FishProductionV2Page() {
               <Link
                 key={o.po_id}
                 to={`/fish/production/${o.po_id}`}
+                state={linkState}
                 className="rounded-xl border p-4 space-y-3 transition-shadow hover:shadow-md"
                 style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}
                 aria-label={o.po_no}

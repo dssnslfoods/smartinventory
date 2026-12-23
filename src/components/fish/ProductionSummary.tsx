@@ -3,14 +3,14 @@ import { Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { Check, Factory, PackageMinus } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
-import { useIssueManyV2, usePoPrices, type ProductionOrderRowV2 } from '@/hooks/useFishProductionV2';
+import { useIssueManyV2, type ProductionOrderRowV2 } from '@/hooks/useFishProductionV2';
 import { errorCode, errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtDate, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { pickList, summariseByDate, toIssue } from '@/lib/productionSummary';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { EmptyState, FormError, Modal, PrimaryButton, ProdStatusBadge, SecondaryButton } from '@/components/fish/FishUi';
-import { focusRing, inputCls, inputStyle, openDatePicker } from '@/components/fish/fishUiShared';
+import { focusRing } from '@/components/fish/fishUiShared';
 
 // v70 (FR2-5.6) — the orders by delivery date, then Tier 1 and Tier 2, with
 // the selling price the owner opened to production (never a cost), and one
@@ -23,11 +23,16 @@ const text = { color: 'var(--text)' } as const;
 const muted = { color: 'var(--text-muted)' } as const;
 const box = cn('h-5 w-5 cursor-pointer accent-[var(--fish-accent)] disabled:cursor-not-allowed disabled:opacity-40', focusRing);
 
-export function ProductionSummary({ orders }: { orders: ProductionOrderRowV2[] }) {
+/** The orders the page's filter lets through, with their selling prices. */
+export function ProductionSummary({ orders, prices, priceFailed, linkState, onClearFilters }: {
+  orders: ProductionOrderRowV2[];
+  prices: ReadonlyMap<string, number> | undefined;
+  priceFailed: boolean;
+  linkState: unknown;
+  onClearFilters?: () => void;
+}) {
   const role = useFishRole();
   const canIssue = role === 'production' || role === 'admin';
-  const [from, setFrom] = useState('');
-  const [to, setTo] = useState('');
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -36,9 +41,8 @@ export function ProductionSummary({ orders }: { orders: ProductionOrderRowV2[] }
   const qc = useQueryClient();
   const today = todayBangkok();
 
-  const dates = useMemo(() => summariseByDate(orders, from, to), [orders, from, to]);
+  const dates = useMemo(() => summariseByDate(orders), [orders]);
   const rows = useMemo(() => dates.flatMap(d => d.cuts.flatMap(c => c.rows)), [dates]);
-  const { data: prices, error: priceError } = usePoPrices(rows.map(r => r.po_id));
   // Only what is on screen and still has weighed pieces to issue counts.
   const chosen = rows.filter(r => ticked.has(r.po_id) && toIssue(r).pcs > 0);
   const pick = pickList(chosen);
@@ -71,30 +75,24 @@ export function ProductionSummary({ orders }: { orders: ProductionOrderRowV2[] }
   const cols = canIssue ? 11 : 10;
   return (
     <div className="space-y-3">
-      <div className="flex flex-wrap items-end gap-2.5">
-        {([[S.from, from, setFrom], [S.to, to, setTo]] as const).map(([label, value, set]) => (
-          <label key={label} className="block">
-            <span className="mb-1 block text-xs font-medium" style={muted}>{label}</span>
-            <input type="date" onClick={openDatePicker} value={value} onChange={e => set(e.target.value)} className={inputCls} style={inputStyle} />
-          </label>
-        ))}
-        {canIssue && (
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
-            <p className="text-sm tabular-nums" style={muted} aria-live="polite">
-              {chosen.length > 0 ? S.chosen(chosen.length, pick.pcs, fmtKg(pick.kg)) : S.chooseHint}
-            </p>
-            <PrimaryButton onClick={() => { setError(null); setAsking(true); }} disabled={chosen.length === 0 || chosen.length > MAX}>
-              <PackageMinus size={15} />{S.issue}
-            </PrimaryButton>
-          </div>
-        )}
-      </div>
+      {canIssue && (
+        <div className="flex flex-wrap items-center justify-end gap-3">
+          <p className="text-sm tabular-nums" style={muted} aria-live="polite">
+            {chosen.length > 0 ? S.chosen(chosen.length, pick.pcs, fmtKg(pick.kg)) : S.chooseHint}
+          </p>
+          <PrimaryButton onClick={() => { setError(null); setAsking(true); }} disabled={chosen.length === 0 || chosen.length > MAX}>
+            <PackageMinus size={15} />{S.issue}
+          </PrimaryButton>
+        </div>
+      )}
       {chosen.length > MAX && <FormError>{S.tooMany(MAX)}</FormError>}
-      {priceError && <FormError>{S.priceFailed}</FormError>}
+      {priceFailed && <FormError>{S.priceFailed}</FormError>}
       {done && <p className="flex items-center gap-1.5 text-sm text-emerald-700 [.dark_&]:text-emerald-300" role="status"><Check size={15} />{done}</p>}
 
       <div className="overflow-hidden rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
-        {rows.length === 0 ? <EmptyState icon={Factory} title={P.empty} /> : (
+        {rows.length === 0 ? (
+          onClearFilters ? <EmptyState variant="noMatch" onClearFilters={onClearFilters} /> : <EmptyState icon={Factory} title={P.empty} />
+        ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1080px] text-sm" aria-label={S.title}>
               <thead>
@@ -154,7 +152,7 @@ export function ProductionSummary({ orders }: { orders: ProductionOrderRowV2[] }
                               <span className="block font-mono text-xs" style={muted}>{r.lot_no}</span>
                             </td>
                             <td className="px-3 py-3 whitespace-nowrap">
-                              <Link to={`/fish/production/${r.po_id}`} className={cn('rounded font-mono text-xs font-semibold text-fish-ink underline-offset-2 hover:underline', focusRing)}>{r.po_no}</Link>
+                              <Link to={`/fish/production/${r.po_id}`} state={linkState} className={cn('rounded font-mono text-xs font-semibold text-fish-ink underline-offset-2 hover:underline', focusRing)}>{r.po_no}</Link>
                               <span className="block font-mono text-xs" style={muted}>{r.so_no}</span>
                             </td>
                             <td className="px-3 py-3 whitespace-nowrap">

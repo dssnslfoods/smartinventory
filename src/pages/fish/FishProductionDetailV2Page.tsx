@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useLocation, useParams } from 'react-router-dom';
 import { ArrowLeft, Loader2, Scale, PackageMinus, CheckCircle2, Pencil } from 'lucide-react';
 import {
   useProductionOrderV2, usePieceWeights, useWeigh, useUpdateWeight, useIssueV2, useRecordOutputV2,
@@ -25,6 +25,9 @@ const TIERS = th.fish.cutOptionMaster.tiers;
 
 export function FishProductionDetailV2Page() {
   const { id } = useParams<{ id: string }>();
+  // Back to the list as it was left: its view and its filter.
+  const from = (useLocation().state as { list?: { search?: string; filter?: unknown } } | null)?.list;
+  const backTo = { to: { pathname: '/fish/production', search: from?.search ?? '' }, state: from?.filter };
   const role = useFishRole();
   const { data: po, isLoading } = useProductionOrderV2(id);
   const { data: weights = [], isSuccess: weightsLoaded } = usePieceWeights(id);
@@ -41,7 +44,7 @@ export function FishProductionDetailV2Page() {
   if (!po) {
     return (
       <div>
-        <Link to="/fish/production" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}><ArrowLeft size={14} /> {P.back}</Link>
+        <Link {...backTo} className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}><ArrowLeft size={14} /> {P.back}</Link>
         <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{P.notFound}</p>
       </div>
     );
@@ -56,7 +59,7 @@ export function FishProductionDetailV2Page() {
 
   return (
     <div className="max-w-4xl space-y-5">
-      <Link to="/fish/production" className="inline-flex items-center gap-1 text-sm hover:underline" style={{ color: 'var(--text-muted)' }}>
+      <Link {...backTo} className="inline-flex items-center gap-1 text-sm hover:underline" style={{ color: 'var(--text-muted)' }}>
         <ArrowLeft size={14} /> {P.back}
       </Link>
 
