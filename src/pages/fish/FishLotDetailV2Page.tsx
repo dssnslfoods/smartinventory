@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, Pencil, PackageCheck, Ban, AlertTriangle, SlidersHorizontal } from 'lucide-react';
+import { ArrowLeft, ExternalLink, Loader2, Pencil, PackageCheck, Ban, AlertTriangle, SlidersHorizontal } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { useAuctionLot, useLotLedger, type AuctionLot } from '@/hooks/useFishLots';
 import {
@@ -14,7 +14,7 @@ import { th } from '@/i18n/th';
 import { LotV2Form } from '@/components/fish/LotV2Form';
 import { lotOtherCost, v2DraftFromLot, parseV2Draft, type LotV2Draft } from '@/components/fish/lotV2Draft';
 import { Modal, Field, PrimaryButton, SecondaryButton, LotStatusBadge, FormError } from '@/components/fish/FishUi';
-import { ACCENT, inputCls, inputStyle } from '@/components/fish/fishUiShared';
+import { ACCENT, ACCENT_INK, focusRing, inputCls, inputStyle } from '@/components/fish/fishUiShared';
 import { PriceHistory } from '@/components/fish/PriceHistory';
 import { FishLotDetailPage } from './FishLotDetailPage';
 
@@ -49,6 +49,11 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
 
 export function FishLotDetailV2Page() {
   const { id } = useParams<{ id: string }>();
+  return <LotDetailV2 id={id} />;
+}
+
+/** One v2 lot: a page of its own, or a pop-up over the lot list when onClose is given. */
+export function LotDetailV2({ id, onClose }: { id: string | undefined; onClose?: () => void }) {
   const role = useFishRole();
   const { data: lot, isLoading } = useAuctionLot(id);
   const { data: groups = [] } = useLotGroups(lot ? id : undefined);
@@ -58,13 +63,21 @@ export function FishLotDetailV2Page() {
   const [dialog, setDialog] = useState<Dialog>(null);
 
   if (isLoading) {
-    return (
+    const spinner = (
       <div className="flex items-center justify-center py-24">
         <Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} />
       </div>
     );
+    return onClose ? <Modal title={L2.detailTitle} onClose={onClose} width="max-w-5xl">{spinner}</Modal> : spinner;
   }
   if (!lot) {
+    if (onClose) {
+      return (
+        <Modal title={L2.detailTitle} onClose={onClose}>
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{L.notFound}</p>
+        </Modal>
+      );
+    }
     return (
       <div>
         <Link to="/fish/lots" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
@@ -96,8 +109,21 @@ export function FishLotDetailV2Page() {
   const takenOut = adjustedOut.data ?? new Map<string, number>();
   const adjustGroup = dialog && typeof dialog === 'object' ? groupById.get(dialog.adjust) : undefined;
 
-  return (
-    <div className="space-y-5">
+  const subline = (
+    <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
+      {lot.species?.name_th ?? '–'} · {fmtDate(lot.auction_date)}
+      {lot.source_name ? ` · ${lot.source_name}` : ''}
+    </p>
+  );
+  const actions = open && (
+    <div className="flex flex-wrap gap-2">
+      <SecondaryButton onClick={() => setDialog('edit')}><Pencil size={14} />{L.actEdit}</SecondaryButton>
+      <SecondaryButton onClick={() => setDialog('cancel')}><Ban size={14} />{L.actCancel}</SecondaryButton>
+      <PrimaryButton onClick={() => setDialog('receive')} disabled={groups.length === 0 || needsPrice}><PackageCheck size={15} />{L.actReceive}</PrimaryButton>
+    </div>
+  );
+
+  const heading = (
       <div>
         <Link to="/fish/lots" className="inline-flex items-center gap-1 rounded text-sm mb-3 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--fish-ring)]" style={{ color: 'var(--text-muted)' }}>
           <ArrowLeft size={14} /> {L.back}
@@ -108,21 +134,15 @@ export function FishLotDetailV2Page() {
               <h1 className="text-xl font-bold font-mono leading-snug" style={{ color: 'var(--text)' }}>{lot.lot_no}</h1>
               <LotStatusBadge status={lot.status} />
             </div>
-            <p className="text-sm mt-0.5" style={{ color: 'var(--text-muted)' }}>
-              {lot.species?.name_th ?? '–'} · {fmtDate(lot.auction_date)}
-              {lot.source_name ? ` · ${lot.source_name}` : ''}
-            </p>
+            {subline}
           </div>
-          {open && (
-            <div className="flex flex-wrap gap-2">
-              <SecondaryButton onClick={() => setDialog('edit')}><Pencil size={14} />{L.actEdit}</SecondaryButton>
-              <SecondaryButton onClick={() => setDialog('cancel')}><Ban size={14} />{L.actCancel}</SecondaryButton>
-              <PrimaryButton onClick={() => setDialog('receive')} disabled={groups.length === 0 || needsPrice}><PackageCheck size={15} />{L.actReceive}</PrimaryButton>
-            </div>
-          )}
+          {actions}
         </div>
       </div>
+  );
 
+  const body = (
+    <>
       {open && needsPrice && (
         <p className="flex gap-2 text-sm text-fish-warning-ink" role="status">
           <AlertTriangle size={15} className="shrink-0 mt-0.5" />{L2.needsPrice}
@@ -187,7 +207,7 @@ export function FishLotDetailV2Page() {
                     <td className="px-4 py-2" style={{ color: 'var(--text)' }}>
                       {g.weight_class?.name ?? '–'}
                       {g.weight_class && (
-                        <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{fmtKg(g.weight_class.min_kg)}–{fmtKg(g.weight_class.max_kg)} กก./ตัว</span>
+                        <span className="block text-[11px] whitespace-nowrap" style={{ color: 'var(--text-muted)' }}>{fmtKg(g.weight_class.min_kg)}–{fmtKg(g.weight_class.max_kg)} กก./ตัว</span>
                       )}
                     </td>
                     <td className="px-4 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(g.auctioned_pcs)}</td>
@@ -209,7 +229,7 @@ export function FishLotDetailV2Page() {
                       <td className="px-4 py-2 text-right tabular-nums font-medium" style={{ color: 'var(--text)' }}>{fmtPcs(p?.on_hand_pcs ?? 0)}</td>
                     )}
                     {canAdjust && (
-                      <td className="px-4 py-2 text-right">
+                      <td className="px-4 py-2 text-right whitespace-nowrap">
                         {(g.received_pcs ?? 0) > 0 && (
                           <SecondaryButton onClick={() => setDialog({ adjust: g.id })}>
                             <SlidersHorizontal size={13} />{L2.adjustAct}
@@ -274,6 +294,12 @@ export function FishLotDetailV2Page() {
         </div>
       )}
 
+    </>
+  );
+
+  // Beside the pop-up, never inside it: its panel scrolls and is animated.
+  const dialogs = (
+    <>
       {dialog === 'edit'    && <EditDialog    lot={lot} groups={groups} onClose={() => setDialog(null)} />}
       {dialog === 'receive' && <ReceiveDialog lot={lot} groups={groups} onClose={() => setDialog(null)} />}
       {dialog === 'cancel'  && <CancelDialog  lot={lot} onClose={() => setDialog(null)} />}
@@ -281,8 +307,33 @@ export function FishLotDetailV2Page() {
         <AdjustDialog lot={lot} group={adjustGroup} pool={poolOf.get(adjustGroup.id)}
           takenOut={Math.max(0, takenOut.get(adjustGroup.id) ?? 0)} onClose={() => setDialog(null)} />
       )}
-    </div>
+    </>
   );
+
+  if (onClose) {
+    return (
+      <>
+        <Modal
+          title={`${L2.detailTitle} ${lot.lot_no}`}
+          onClose={onClose}
+          width="max-w-5xl"
+          footer={
+            <div className="flex flex-wrap items-center justify-between gap-2 w-full">
+              <Link to={`/fish/lots/${lot.id}`} className={`inline-flex items-center gap-1 rounded text-sm hover:underline ${focusRing}`} style={{ color: ACCENT_INK }}>
+                <ExternalLink size={14} />{L2.openPage}
+              </Link>
+              {actions}
+            </div>
+          }
+        >
+          <div className="flex flex-wrap items-center gap-2.5">{subline}<LotStatusBadge status={lot.status} /></div>
+          {body}
+        </Modal>
+        {dialogs}
+      </>
+    );
+  }
+  return <div className="space-y-5">{heading}{body}{dialogs}</div>;
 }
 
 // ── Dialogs ───────────────────────────────────────────────────────────────────

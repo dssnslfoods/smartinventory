@@ -75,6 +75,26 @@ test('a v2 lot is bought by the kg per weight class, received by the piece and s
   await expect(row).toContainText('38.000');
   await expect(row).toContainText('2.000');
 
+  // A click on a row opens the lot over the pool, and over the lot list; the
+  // page behind stays where it was.
+  await row.click();
+  const pop = dialog(p);
+  await expect(pop.getByRole('heading', { name: `รายละเอียดล็อต ${lotNo}` })).toBeVisible();
+  await expect(pop.getByRole('table', { name: 'กลุ่มน้ำหนัก' }).getByRole('row', { name: /ทูน่า 1–3 กก\./ })).toContainText('19');
+  await expect(pop).toContainText('12,800.00');
+  await expect(p).toHaveURL(/\/fish\/pool$/);
+  await p.keyboard.press('Escape');
+  await expect(pop).toBeHidden();
+
+  await p.goto('/fish/lots');
+  await p.getByPlaceholder('ค้นหาเลขที่ล็อต').fill(lotNo);
+  await p.getByRole('button', { name: lotNo }).press('Enter');
+  await expect(pop.getByRole('heading', { name: `รายละเอียดล็อต ${lotNo}` })).toBeVisible();
+  await expect(p).toHaveURL(/\/fish\/lots$/);
+  await pop.getByRole('button', { name: 'ปิด', exact: true }).click();
+  await expect(pop).toBeHidden();
+  await expect(p.getByPlaceholder('ค้นหาเลขที่ล็อต')).toHaveValue(lotNo);
+
   // v67 (R11): purchase has no adjustment; admin2 writes one fish off, with a
   // reason, and cannot give back more than it took.
   await p.goto(lotUrl);
@@ -101,6 +121,30 @@ test('a v2 lot is bought by the kg per weight class, received by the piece and s
   await dialog(a).getByLabel('เหตุผล').fill('นับผิด');
   await dialog(a).getByRole('button', { name: 'ยืนยัน' }).click();
   await expect(dialog(a).getByRole('alert')).toContainText('จำนวนเกินที่ทำได้');
+});
+
+test('a lot is received from its pop-up over the lot list', async ({ browser }) => {
+  const p = await login(browser, 'purchase2');
+  await p.goto('/fish/lots/new');
+  await p.locator('select').first().selectOption({ label: 'TUNA · ปลาทูน่า' });
+  await p.getByLabel('กลุ่มน้ำหนัก 1', { exact: true }).selectOption({ label: 'ทูน่า 1–3 กก. (1.000–3.000 กก.)' });
+  await p.getByLabel('จำนวนตัว 1', { exact: true }).fill('3');
+  await p.getByLabel('ราคา/กก. (บาท) 1', { exact: true }).fill('10');
+  await p.getByRole('button', { name: 'บันทึก', exact: true }).click();
+  await p.waitForURL(/\/fish\/lots\/[0-9a-f-]{36}/);
+  const h1 = p.getByRole('heading', { level: 1 });
+  await expect(h1).toHaveText(/^LOT-\d{8}-\d{3}$/);
+  const lotNo = (await h1.innerText()).trim();
+
+  await p.goto('/fish/lots');
+  await p.getByRole('row', { name: new RegExp(lotNo) }).click();
+  const pop = dialog(p).filter({ hasText: `รายละเอียดล็อต ${lotNo}` });
+  await pop.getByRole('button', { name: 'รับเข้า Pool' }).click();
+  const receive = dialog(p).filter({ has: p.getByLabel('จำนวนตัวรับจริง ทูน่า 1–3 กก.') });
+  await receive.getByRole('button', { name: 'ยืนยัน' }).click();
+  await expect(receive).toBeHidden();
+  await expect(pop).toContainText('อยู่ใน Pool');
+  await expect(pop.getByRole('button', { name: 'รับเข้า Pool' })).toHaveCount(0);
 });
 
 test('a v1 company still gets the v1 lot form', async ({ browser }) => {

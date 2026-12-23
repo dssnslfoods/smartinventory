@@ -99,8 +99,10 @@ test('sales book pieces with a delivery plan, give some back, then cancel', asyn
   await s.goto(detail);
   await section.getByRole('button', { name: 'แก้แผนส่ง' }).click();
   // Both rows share a date, so their order is not fixed: drop the warehouse one.
-  const warehouseFirst = await dialog(s).getByLabel('สาขา 1', { exact: true })
-    .evaluate(el => (el as HTMLSelectElement).selectedOptions[0]?.text === 'โกดังลาดพร้าว');
+  // The site names load after the dialog opens; until then none is selected.
+  const firstSite = dialog(s).getByLabel('สาขา 1', { exact: true }).locator('option:checked');
+  await expect(firstSite).toHaveText(/^(หน้าร้าน|โกดังลาดพร้าว)$/);
+  const warehouseFirst = (await firstSite.textContent()) === 'โกดังลาดพร้าว';
   await dialog(s).getByRole('button', { name: 'ลบ' }).nth(warehouseFirst ? 0 : 1).click();
   await expect(dialog(s).getByText('จะคืน 1 ตัวเข้า Pool')).toBeVisible();
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
