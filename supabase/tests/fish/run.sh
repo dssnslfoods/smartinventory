@@ -323,6 +323,23 @@ G() { psql -h "$WORK" -p "$PORT" -U postgres -d golden -v ON_ERROR_STOP=1 -q "$@
 G -f "$HERE/p8_dashboard.sql" >/dev/null
 G -c "COPY (SELECT name, ok, detail FROM t_results ORDER BY n) TO STDOUT" | P -c "COPY t_results (name, ok, detail) FROM STDIN"
 
+# scripts/fish-clear-transactions.sql on a copy: it refuses while another
+# company has rows, and then clears the only company left.
+createdb -h "$WORK" -p "$PORT" -U postgres -T fish clear
+C() { psql -h "$WORK" -p "$PORT" -U postgres -d clear -v ON_ERROR_STOP=1 -q "$@"; }
+C -c "TRUNCATE t_results"
+C_OUT=$(C -f "$ROOT/scripts/fish-clear-transactions.sql" 2>&1 || true)
+if printf '%s' "$C_OUT" | grep -q 'rows of another company'; then C_OK=true; else C_OK=false; fi
+C_LEFT=$(C -At -c "SELECT (SELECT count(*) FROM auction_lots) > 0 AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname LIKE 'fish_backup_%')")
+C -c "SELECT t_ok('CLEAR refuses while another company has rows, and changes nothing', $C_OK AND '$C_LEFT' = 't')" >/dev/null
+C -c "SET session_replication_role = replica" -c "DO \$\$ DECLARE t TEXT; BEGIN
+  FOR t IN SELECT c.table_name FROM information_schema.columns c JOIN information_schema.tables b USING (table_schema, table_name)
+            WHERE c.table_schema = 'public' AND c.column_name = 'company_id' AND b.table_type = 'BASE TABLE' LOOP
+    EXECUTE format('DELETE FROM public.%I WHERE company_id <> %L', t, '00000000-0000-0000-0000-000000000001');
+  END LOOP; END \$\$"
+C -f "$HERE/p90_clear_transactions.sql" >/dev/null
+C -c "COPY (SELECT name, ok, detail FROM t_results ORDER BY n) TO STDOUT" | P -c "COPY t_results (name, ok, detail) FROM STDIN"
+
 P -c "SELECT n, name, left(detail, 70) AS detail FROM t_results WHERE NOT ok ORDER BY n"
 P -At -c "SELECT name || ' = ' || ok FROM t_results WHERE name LIKE 'CONCURRENCY%' ORDER BY n"
 SUMMARY=$(P -At -c "SELECT count(*) FILTER (WHERE ok) || ' passed, ' || count(*) FILTER (WHERE NOT ok) || ' failed' FROM t_results")
