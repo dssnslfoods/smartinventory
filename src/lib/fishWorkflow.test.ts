@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import appSource from '../App.tsx?raw';
-import { FISH_STAGES, FISH_OVERSIGHT_ROLES, canSeeItem, stagesOfRole, stageForFlow } from '@/config/fishWorkflow';
+import { FISH_STAGES, FISH_OVERSIGHT_ROLES, canSeeItem, stagesOfRole, stageForFlow, stagesForFlow } from '@/config/fishWorkflow';
 import { ALLOCATOR_CANDIDATES } from '@/hooks/useFishAllocations';
 import { FISH_ROLES, type FishRole } from '@/types/modules';
 
@@ -136,17 +136,16 @@ describe('fish workflow map', () => {
       expect(v2.label).toBe(demand.v2!.label);
     });
 
-    it('every step keeps at least one page under each flow', () => {
-      for (const flow of ['v1', 'v2'] as const) {
-        for (const stage of FISH_STAGES) {
-          expect(stageForFlow(stage, flow).items.length, `${stage.key} empty under ${flow}`).toBeGreaterThan(0);
-        }
-      }
+    it('v1 keeps every step; v2 ends production with the printed sheet and has no delivery step', () => {
+      expect(stagesForFlow('v1').map(s => s.key)).toEqual(FISH_STAGES.map(s => s.key));
+      expect(stagesForFlow('v2').map(s => [s.step, s.key])).toEqual(
+        [[1, 'procure'], [2, 'pricing'], [3, 'demand'], [4, 'sales'], [5, 'production'], [6, 'insight']]);
+      expect(stagesForFlow('v2').flatMap(s => s.pending).some(q => q.link === '/fish/deliveries')).toBe(false);
     });
 
     it('under each flow a role sees a step only when a page of it is open to them', () => {
       for (const flow of ['v1', 'v2'] as const) {
-        for (const stage of FISH_STAGES.map(s => stageForFlow(s, flow))) {
+        for (const stage of stagesForFlow(flow)) {
           const fromItems = new Set(stage.items.flatMap(i => [...i.viewers]));
           for (const role of stage.viewers) {
             expect(fromItems.has(role), `${role} sees ${stage.key} under ${flow} with no page`).toBe(true);

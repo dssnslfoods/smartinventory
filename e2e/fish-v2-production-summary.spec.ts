@@ -1,18 +1,18 @@
 import { expect, test } from '@playwright/test';
-import { confirmedOrder, dialog, login, weighOrder } from './fishV2';
+import { confirmedOrder, countPrints, dialog, login } from './fishV2';
 
-// v70 (SmartFishFlow v2, R14): production see the orders summed up by delivery
-// date with Tier 1, Tier 2, customer, shop, pieces and the selling price, and
-// issue two weighed orders in one go. An order somebody else issued meanwhile
-// refuses the whole selection and names the order.
+// v70 / v76 (SmartFishFlow v2, R14 and R22): production see the orders summed up
+// by delivery date with Tier 1, Tier 2, customer, shop, pieces and the selling
+// price, tick two and print them on one weigh sheet. An order printed by
+// someone else meanwhile is not taken out of the pool again, and a refused
+// print records nothing.
 
-test('summary by delivery date, and issuing several orders at once', async ({ browser }) => {
+test('summary by delivery date, and one weigh sheet for the orders ticked', async ({ browser }) => {
   test.setTimeout(180_000);
   // One after the other: each empties the pool before it buys its lot.
   const orders = [await confirmedOrder(browser), await confirmedOrder(browser), await confirmedOrder(browser)];
   const p = await login(browser, 'production2');
-  await weighOrder(p, orders[0].soNo);
-  await weighOrder(p, orders[1].soNo);
+  const prints = await countPrints(p);
 
   await p.goto('/fish/production');
   await p.getByRole('button', { name: 'สรุปตามวันที่ส่ง' }).click();
@@ -24,42 +24,56 @@ test('summary by delivery date, and issuing several orders at once', async ({ br
   await expect(row(0).getByRole('cell').nth(5)).toHaveText('หน้าร้าน');
   await expect(row(0).getByRole('cell').nth(6)).toHaveText('2');
   await expect(row(0).getByRole('cell').nth(7)).toHaveText('50.00');
-  await expect(row(0)).toContainText('ชั่ง 2/2 · เบิก 0/2');
-  // Nothing weighed yet: it cannot be ticked.
-  await expect(row(2).getByRole('checkbox')).toBeDisabled();
+  await expect(row(0)).toContainText('ยังไม่พิมพ์');
 
-  const issue = p.getByRole('button', { name: 'เบิกที่เลือก' });
-  await expect(issue).toBeDisabled();
+  const print = p.getByRole('button', { name: 'พิมพ์ใบชั่ง' });
+  await expect(print).toBeDisabled();
   await row(0).getByRole('checkbox').check();
   await row(1).getByRole('checkbox').check();
-  await expect(p.getByText('เลือก 2 ใบ · 4 ตัว · 10.000 กก.')).toBeVisible();
+  await expect(p.getByText('เลือก 2 ใบ · 4 ตัว')).toBeVisible();
+  await print.click();
+  await expect(dialog(p).locator('.ws-block')).toHaveCount(2);
 
-  // Someone else issues the second order first: all or nothing.
+  // A refusal names the order and nothing goes to the printer.
+  await p.route('**/rpc/fn2_print_weigh_sheets', r => r.fulfill({
+    status: 400, contentType: 'application/json',
+    body: JSON.stringify({ code: 'P0001', message: 'E_INSUFFICIENT_STOCK', details: 'PO-TEST', hint: null }),
+  }));
+  await dialog(p).getByRole('button', { name: 'พิมพ์และปิดใบสั่งผลิต 2 ใบ' }).click();
+  await expect(dialog(p).getByRole('alert')).toContainText('ยังไม่ได้บันทึกหรือตัดสต๊อกใบใดเลย ติดที่ PO-TEST');
+  expect(await prints()).toBe(0);
+  await p.unroute('**/rpc/fn2_print_weigh_sheets');
+
+  // Someone else prints the second order first; the list still goes through.
   const other = await login(browser, 'production2');
+  await countPrints(other);
   await other.goto('/fish/production');
   await other.getByRole('link').filter({ hasText: orders[1].soNo }).click();
-  await other.getByRole('button', { name: 'เบิก 2 ตัวที่ชั่งแล้ว' }).click();
-  await dialog(other).getByRole('button', { name: 'เบิก 2 ตัวที่ชั่งแล้ว' }).click();
-  await expect(dialog(other)).toBeHidden();
-  await issue.click();
-  await expect(dialog(p).getByRole('table', { name: 'รายการปลาที่ต้องหยิบ' })).toContainText(orders[0].lotNo);
-  await dialog(p).getByRole('button', { name: 'ยืนยันเบิก 4 ตัว' }).click();
-  await expect(dialog(p).getByRole('alert')).toContainText(/ยังไม่ได้เบิกใบใดเลย ติดที่ PO-.*ไม่มีตัวที่ชั่งแล้วรอเบิก/);
-  await dialog(p).getByRole('button', { name: 'ยืนยันเบิก 2 ตัว' }).click();
-  await expect(dialog(p)).toBeHidden();
-  await expect(p.getByRole('status')).toHaveText('เบิกแล้ว 1 ใบ รวม 2 ตัว 5.000 กก.');
-  await expect(row(0)).toContainText('ชั่ง 2/2 · เบิก 2/2');
-  await expect(row(0).getByRole('checkbox')).toBeDisabled();
+  await other.getByRole('button', { name: 'พิมพ์ใบชั่ง' }).click();
+  await dialog(other).getByRole('button', { name: 'พิมพ์และปิดใบสั่งผลิต 1 ใบ' }).click();
+  await expect(dialog(other).getByRole('status')).toBeVisible();
+  await dialog(p).getByRole('button', { name: 'พิมพ์และปิดใบสั่งผลิต 2 ใบ' }).click();
+  await expect(dialog(p).getByRole('status')).toContainText('บันทึกการพิมพ์ 2 ใบแล้ว');
+  await expect(dialog(p).getByRole('alert')).toContainText('มี 1 ใบที่คนอื่นพิมพ์ไปก่อนแล้ว');
+  expect(await prints()).toBe(1);
+  await expect(dialog(p).locator('.ws-block')).toHaveCount(2);
+  await dialog(p).getByRole('button', { name: 'ปิด', exact: true }).click();
+  // Closed orders leave the open list, and the ticks are cleared.
+  await expect(row(0)).toHaveCount(0);
+  await expect(row(1)).toHaveCount(0);
+  await expect(print).toBeDisabled();
 
-  // Two more pieces weighed, then every order of the day with one tick.
-  await weighOrder(p, orders[2].soNo);
-  await p.goto('/fish/production?view=summary');
+  // Every order of the day with one tick.
   const day = (await row(2).getByRole('cell').nth(1).innerText()).trim();
   await p.getByRole('textbox', { name: /ใบสั่งผลิต/ }).fill(orders[2].soNo);
-  await p.getByRole('checkbox', { name: `เลือกทุกใบที่เบิกได้ของวันที่ ${day}` }).check();
-  await issue.click();
-  await dialog(p).getByRole('button', { name: 'ยืนยันเบิก 2 ตัว' }).click();
-  await expect(row(2)).toContainText('ชั่ง 2/2 · เบิก 2/2');
+  await p.getByRole('checkbox', { name: `เลือกทุกใบที่ยังไม่พิมพ์ของวันที่ ${day}` }).check();
+  await print.click();
+  await dialog(p).getByRole('button', { name: 'พิมพ์และปิดใบสั่งผลิต 1 ใบ' }).click();
+  await expect(dialog(p).getByRole('status')).toBeVisible();
+  await dialog(p).getByRole('button', { name: 'ปิด', exact: true }).click();
+  await p.getByRole('combobox', { name: 'สถานะ' }).selectOption({ label: 'ทุกสถานะ' });
+  await expect(row(2)).toContainText('พิมพ์แล้ว');
+  await expect(row(2).getByRole('checkbox')).toBeEnabled();
 
   // The detailed filter: values with counts, price limits, and it survives a visit to an order.
   await p.getByRole('textbox', { name: /ใบสั่งผลิต/ }).fill('');
@@ -70,9 +84,9 @@ test('summary by delivery date, and issuing several orders at once', async ({ br
   await expect(p.getByRole('group', { name: 'ล็อต' })).toHaveCount(0);
   await expect(row(0)).toBeVisible();
   await expect(row(1)).toHaveCount(0);
-  await p.getByRole('button', { name: /^ความคืบหน้า: / }).click();
-  await p.getByRole('group', { name: 'ความคืบหน้า' }).getByRole('checkbox', { name: 'ยังไม่ชั่ง' }).waitFor({ state: 'detached' });
-  await p.getByRole('group', { name: 'ความคืบหน้า' }).getByRole('checkbox', { name: 'เบิกครบแล้ว' }).check();
+  await p.getByRole('button', { name: /^ใบชั่ง: / }).click();
+  await p.getByRole('group', { name: 'ใบชั่ง', exact: true }).getByRole('checkbox', { name: 'ยังไม่พิมพ์' }).waitFor({ state: 'detached' });
+  await p.getByRole('group', { name: 'ใบชั่ง', exact: true }).getByRole('checkbox', { name: 'พิมพ์แล้ว' }).check();
   await p.keyboard.press('Escape');
   await expect(row(0)).toBeVisible();
   await p.getByLabel('ราคาขาย/กก. (บาท) ต่ำสุด').fill('50.01');
@@ -90,16 +104,18 @@ test('summary by delivery date, and issuing several orders at once', async ({ br
   await p.getByRole('button', { name: 'ล้างตัวกรอง' }).click();
   await expect(p.getByRole('button', { name: 'ตัวกรองละเอียด', exact: true })).toBeVisible();
 
-  // The executive reads the summary with prices, but issues nothing.
+  // The executive reads the summary with prices, but prints nothing.
   const x = await login(browser, 'exec2');
   await x.goto('/fish/production?view=summary');
+  await x.getByRole('combobox', { name: 'สถานะ' }).selectOption({ label: 'ทุกสถานะ' });
   await expect(x.getByRole('row').filter({ hasText: orders[0].soNo })).toContainText('50.00');
   await expect(x.getByRole('checkbox')).toHaveCount(0);
-  await expect(x.getByRole('button', { name: 'เบิกที่เลือก' })).toHaveCount(0);
+  await expect(x.getByRole('button', { name: 'พิมพ์ใบชั่ง' })).toHaveCount(0);
 
   // Prices that cannot be read: a price limit shows nothing, never every order.
   await x.route('**/rpc/fn2_po_price_rows', r => r.fulfill({ status: 500, body: '{}' }));
   await x.reload();
+  await x.getByRole('combobox', { name: 'สถานะ' }).selectOption({ label: 'ทุกสถานะ' });
   await expect(x.getByRole('row').filter({ hasText: orders[0].soNo })).toBeVisible();
   await x.getByRole('button', { name: 'ตัวกรองละเอียด' }).click();
   await x.getByLabel('ราคาขาย/กก. (บาท) ต่ำสุด').fill('1');

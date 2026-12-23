@@ -7,7 +7,9 @@ import { closedOrder, dialog, login } from './fishV2';
 // then dispatches, marks in transit and confirms delivery. Sales see the
 // order delivered.
 
-test('plan a delivery per schedule, print box labels and confirm delivery', async ({ browser }) => {
+// Flow v2 ends with the printed weigh sheet for now (v76): its delivery pages
+// have no route. Turn this on again with them.
+test.skip('plan a delivery per schedule, print box labels and confirm delivery', async ({ browser }) => {
   const { soNo, sales: s, orderUrl } = await closedOrder(browser);
 
   // Sales: production done, no delivery yet.
@@ -120,7 +122,9 @@ test('plan a delivery per schedule, print box labels and confirm delivery', asyn
   await expect(invA.getByRole('button', { name: 'ออกใบแจ้งหนี้' })).toBeVisible();
 });
 
-test('labels without an origin code say how to fix it', async ({ browser }) => {
+// Flow v2 ends with the printed weigh sheet for now (v76): its delivery pages
+// have no route. Turn this on again with them.
+test.skip('labels without an origin code say how to fix it', async ({ browser }) => {
   // fn2_label_rows refuses with DETAIL 'origin code' (v62); stubbed so the
   // shared depot keeps its code for the other specs.
   const stub = { code: 'P0001', message: 'E_NOT_FOUND', details: 'origin code', hint: null };

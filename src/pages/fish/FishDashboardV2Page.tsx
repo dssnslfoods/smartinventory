@@ -5,7 +5,7 @@ import {
   useFulfilment, useMarginV2, usePoolSummaryV2, usePriceRounds, type MarginGroupV2, type PoolGroupRow,
 } from '@/hooks/useFishDashboardV2';
 import { marginPct, presetRange, type RangePreset } from '@/lib/fishReport';
-import { STAGES, bySpeciesV2, fulfilmentSummary } from '@/lib/fishReportV2';
+import { MAIN_STAGES, STAGES, bySpeciesV2, fulfilmentSummary } from '@/lib/fishReportV2';
 import { fmtBaht, fmtDate, fmtDateTime, fmtKg, todayBangkok } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { Pager, SortHeader } from '@/components/fish/FishUi';
@@ -105,8 +105,8 @@ function Fulfilment({ from, to }: { from: string; to: string }) {
     r.doc_no.startsWith('BKG') ? `/fish/bookings/${r.doc_id}` : `/fish/orders/${r.doc_id}`;
   return (
     <Section title={V.fulfilment} hint={V.fulfilmentHint} loading={isLoading} error={error}>
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
-        {STAGES.map(st => <Tile key={st} label={V.stages[st]} value={String(s.byStage[st].schedules)} sub={`${s.byStage[st].pcs} ตัว`} />)}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+        {STAGES.filter(st => MAIN_STAGES.includes(st) || s.byStage[st].schedules > 0).map(st => <Tile key={st} label={V.stages[st]} value={String(s.byStage[st].schedules)} sub={`${s.byStage[st].pcs} ตัว`} />)}
         <Tile label={V.outstanding} value={String(s.outstanding)} sub={`${s.outstandingPcs} ตัว`} />
         <Tile label={V.late} value={String(s.late.length)} />
       </div>
@@ -115,14 +115,14 @@ function Fulfilment({ from, to }: { from: string; to: string }) {
           <table className="w-full text-sm">
             <thead><tr style={{ backgroundColor: 'var(--bg-alt)' }}>
               <TH>{V.doc}</TH><TH>{th.fish.deliveries.customer}</TH><TH>{th.fish.deliveries.dueDate}</TH>
-              <TH right>{V.pcs}</TH><TH>{V.stage}</TH><TH>{th.fish.deliveries.deliveryNo}</TH><TH right>{B.daysLate}</TH>
+              <TH right>{V.pcs}</TH><TH>{V.stage}</TH><TH>{th.fish.productionV2.poNo}</TH><TH right>{B.daysLate}</TH>
             </tr></thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
               {s.late.map(r => (
                 <tr key={r.schedule_id}>
                   <TD><Link to={docLink(r)} className="font-mono text-xs hover:underline" style={link}>{r.doc_no}</Link></TD>
                   <TD>{r.customer_name} · {r.site_name}</TD><TD>{fmtDate(r.delivery_date)}</TD><TD right>{r.pcs}</TD>
-                  <TD>{V.stages[r.stage]}</TD><TD>{r.delivery_no ?? '–'}</TD>
+                  <TD>{V.stages[r.stage]}</TD><TD>{r.po_no ?? '–'}</TD>
                   <td className="px-3 py-2 text-right tabular-nums font-medium text-fish-danger-ink"><span className="inline-flex items-center gap-1"><AlertTriangle size={13} />{r.days_late}</span></td>
                 </tr>
               ))}

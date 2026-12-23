@@ -8,7 +8,6 @@ import {
 import { useBookingLines, useBookingSchedules, type BookingLine, type BookingSchedule } from '@/hooks/useFishBookingsV2';
 import { useCustomerSites, useCutOptions, type CutOption } from '@/hooks/useFishMasterV2';
 import { useFishRole } from '@/hooks/useFishQuery';
-import { useDeliveriesV2 } from '@/hooks/useFishDeliveriesV2';
 import { useAuthStore } from '@/stores/authStore';
 import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtDate, fmtDateTime, fmtKg, todayBangkok } from '@/lib/fishFormat';
@@ -18,7 +17,8 @@ import {
   specAdj, specFromRows, takePlan, type SpecDraft, type SpecTier,
 } from '@/lib/fishOrderDraft';
 import { th } from '@/i18n/th';
-import { DeliveryStatusBadge, Field, Modal, PrimaryButton, ProdStatusBadge, SecondaryButton, SoStatusBadge, FormError } from '@/components/fish/FishUi';
+import { PrintMark } from '@/components/fish/PrintMark';
+import { Field, Modal, PrimaryButton, ProdStatusBadge, SecondaryButton, SoStatusBadge, FormError } from '@/components/fish/FishUi';
 import { SpecChips } from '@/components/fish/SpecChips';
 import { BookingScheduleEditor } from '@/components/fish/BookingScheduleEditor';
 import { inputCls, inputStyle, ACCENT_INK } from '@/components/fish/fishUiShared';
@@ -49,17 +49,6 @@ export function FishOrderDetailV2Page() {
   const { data: details, isSuccess: detailsLoaded } = useSoLineDetails(lines.map(l => l.so_line_id));
   const { data: pos = [] } = useSoProductionOrders(so && so.status !== 'DRAFT' ? so.id : undefined);
   const { data: cutOptions = [] } = useCutOptions();
-  const { data: deliveries = [] } = useDeliveriesV2(so?.id, !!so && pos.length > 0);
-  // The live delivery of each production order (a FAILED one is replaced by
-  // a new plan, so prefer any other).
-  const deliveryOf = useMemo(() => {
-    const m = new Map<string, (typeof deliveries)[number]>();
-    for (const d of deliveries) {
-      const cur = m.get(d.po_id);
-      if (!cur || cur.status === 'FAILED') m.set(d.po_id, d);
-    }
-    return m;
-  }, [deliveries]);
   const remove = useRemoveSoLine();
   const [editing, setEditing] = useState<EditTarget | null>(null);
   const [pricing, setPricing] = useState<SoLineV2 | null>(null);
@@ -246,7 +235,7 @@ export function FishOrderDetailV2Page() {
                 <th className="px-3 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{O.site}</th>
                 <th className="px-3 py-2 text-right text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{O.pcs}</th>
                 <th className="px-3 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{O.prodStatus}</th>
-                <th className="px-5 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{th.fish.deliveriesV2.delivery}</th>
+                <th className="px-5 py-2 text-left text-xs font-medium" style={{ color: 'var(--text-muted)' }}>{th.fish.productionSummary.progress}</th>
               </tr>
             </thead>
             <tbody className="divide-y" style={{ borderColor: 'var(--border)' }}>
@@ -257,11 +246,7 @@ export function FishOrderDetailV2Page() {
                   <td className="px-3 py-2" style={{ color: 'var(--text)' }}>{p.schedule?.site?.name ?? '–'}</td>
                   <td className="px-3 py-2 text-right tabular-nums" style={{ color: 'var(--text)' }}>{fmtPcs(p.pcs)}</td>
                   <td className="px-3 py-2"><ProdStatusBadge status={p.status} /></td>
-                  <td className="px-5 py-2">
-                    {deliveryOf.get(p.id)
-                      ? <span className="inline-flex items-center gap-1.5"><DeliveryStatusBadge status={deliveryOf.get(p.id)!.status} /><span className="font-mono text-xs" style={{ color: 'var(--text-muted)' }}>{deliveryOf.get(p.id)!.delivery_no}</span></span>
-                      : <span className="text-xs" style={{ color: 'var(--text-muted)' }}>{th.fish.deliveriesV2.notPlanned}</span>}
-                  </td>
+                  <td className="px-5 py-2"><PrintMark order={p} /></td>
                 </tr>
               ))}
             </tbody>

@@ -96,11 +96,6 @@ const FishDashboardPage      = lazy(() => import('@/pages/fish/FishDashboardPage
 const FishDashboardV2Page    = lazy(() => import('@/pages/fish/FishDashboardV2Page'));
 const FishDeliveryPrintPage  = lazy(() => import('@/pages/fish/FishDeliveryPrintPage'));
 // Flow v2, R7 (migration_v62)
-const FishDeliveriesV2Page      = lazy(() => import('@/pages/fish/FishDeliveriesV2Page'));
-const FishDeliveryDetailV2Page  = lazy(() => import('@/pages/fish/FishDeliveryDetailV2Page'));
-const FishDeliveryPrintV2Page   = lazy(() => import('@/pages/fish/FishDeliveryPrintV2Page'));
-const FishInvoicePrintPage      = lazy(() => import('@/pages/fish/FishInvoicePrintPage'));
-const FishDeliveryLabelsV2Page  = lazy(() => import('@/pages/fish/FishDeliveryLabelsV2Page'));
 
 import type { PermissionKey } from '@/types/auth';
 import { ModuleLanding, RequireModule } from '@/components/ModuleGate';
@@ -298,45 +293,7 @@ function App() {
                     <RequireModule module="fish_mrp">
                       <RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}>
                         <Suspense fallback={<PageLoader />}>
-                          <FlowSwitch v1={<FishDeliveryPrintPage />} v2={<FishDeliveryPrintV2Page />} />
-                        </Suspense>
-                      </RequireFishRole>
-                    </RequireModule>
-                  </ForcedPasswordChangeGate>
-                </ActiveUserRoute>
-              </ProtectedRoute>
-            }
-          />
-          {/* Flow v2 invoice (FR2-6.7, v68) — no shell: only the A4 sheet prints */}
-          <Route
-            path="/fish/invoices/:id/print"
-            element={
-              <ProtectedRoute>
-                <ActiveUserRoute>
-                  <ForcedPasswordChangeGate>
-                    <RequireModule module="fish_mrp">
-                      <RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}>
-                        <Suspense fallback={<PageLoader />}>
-                          <FlowSwitch v1={<Navigate to="/fish" replace />} v2={<FishInvoicePrintPage />} />
-                        </Suspense>
-                      </RequireFishRole>
-                    </RequireModule>
-                  </ForcedPasswordChangeGate>
-                </ActiveUserRoute>
-              </ProtectedRoute>
-            }
-          />
-          {/* Flow v2 box labels (FR2-6.4) — no shell: only the stickers print */}
-          <Route
-            path="/fish/deliveries/:id/labels"
-            element={
-              <ProtectedRoute>
-                <ActiveUserRoute>
-                  <ForcedPasswordChangeGate>
-                    <RequireModule module="fish_mrp">
-                      <RequireFishRole roles={['logistics', 'admin']}>
-                        <Suspense fallback={<PageLoader />}>
-                          <FlowSwitch v1={<Navigate to="/fish" replace />} v2={<FishDeliveryLabelsV2Page />} />
+                          <FlowSwitch v1={<FishDeliveryPrintPage />} v2={<Navigate to="/fish" replace />} />
                         </Suspense>
                       </RequireFishRole>
                     </RequireModule>
@@ -478,11 +435,11 @@ function App() {
                               {/* P7 — Module 6.0 (SRS section 7) */}
                               <Route
                                 path="/deliveries"
-                                element={<RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}><FlowSwitch v1={<FishDeliveriesPage />} v2={<FishDeliveriesV2Page />} /></RequireFishRole>}
+                                element={<RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}><FlowSwitch v1={<FishDeliveriesPage />} v2={<Navigate to="/fish" replace />} /></RequireFishRole>}
                               />
                               <Route
                                 path="/deliveries/:id"
-                                element={<RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}><FlowSwitch v1={<FishDeliveryDetailPage />} v2={<FishDeliveryDetailV2Page />} /></RequireFishRole>}
+                                element={<RequireFishRole roles={['logistics', 'ho_sales', 'executive', 'admin', 'sales']}><FlowSwitch v1={<FishDeliveryDetailPage />} v2={<Navigate to="/fish" replace />} /></RequireFishRole>}
                               />
                               {/* P8 — Module 7.0 (SRS section 7) */}
                               <Route

@@ -27,6 +27,8 @@ export function bySpeciesV2(rows: PoolGroupRow[]): SpeciesPieces[] {
 }
 
 export const STAGES: FulfilmentStage[] = ['BOOKED', 'PRODUCTION', 'READY', 'SHIPPING', 'DELIVERED'];
+/** v76 — the work ends with the printed weigh sheet; later stages show only where old deliveries fill them. */
+export const MAIN_STAGES: readonly FulfilmentStage[] = ['BOOKED', 'PRODUCTION', 'READY'];
 
 /** FR2-7.4 — schedules and pieces per stage; late ones that are still open, most late first. */
 export function fulfilmentSummary(rows: FulfilmentRow[]) {
@@ -35,7 +37,7 @@ export function fulfilmentSummary(rows: FulfilmentRow[]) {
     byStage[r.stage].schedules += 1;
     byStage[r.stage].pcs += r.pcs;
   }
-  const open = rows.filter(r => r.stage !== 'DELIVERED');
+  const open = rows.filter(r => r.stage !== 'DELIVERED' && r.stage !== 'READY');
   const late = open.filter(r => r.is_late).sort((a, b) => b.days_late - a.days_late || a.doc_no.localeCompare(b.doc_no));
   return { byStage, outstanding: open.length, outstandingPcs: open.reduce((n, r) => n + r.pcs, 0), late };
 }
