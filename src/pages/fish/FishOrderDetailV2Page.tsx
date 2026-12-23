@@ -12,7 +12,7 @@ import { useDeliveriesV2 } from '@/hooks/useFishDeliveriesV2';
 import { useAuthStore } from '@/stores/authStore';
 import { errorMessage } from '@/lib/errors';
 import { fmtBaht, fmtDate, fmtDateTime, fmtKg, todayBangkok } from '@/lib/fishFormat';
-import { parsePcs, parseSalePrice, type ScheduleDraft } from '@/lib/fishBookingDraft';
+import { isBelowFloor, parsePcs, parseSalePrice, type ScheduleDraft } from '@/lib/fishBookingDraft';
 import {
   SPEC_TIERS, REQUIRED_TIERS, MULTI_SPEC_TIERS, DETAIL_MAX, emptySpec, parseSoLine, pickOption, setDetail,
   specAdj, specFromRows, takePlan, type SpecDraft, type SpecTier,
@@ -354,6 +354,7 @@ function LineDialog({
   const saleParsed = bl ? parseSalePrice(sale, floor, O.salePriceTooLow) : null;
   const salePrice = saleParsed && 'price' in saleParsed ? saleParsed.price : null;
   const finalPrice = salePrice === null ? null : salePrice + adj;
+  const saleLow = !!bl && isBelowFloor(sale, floor);
 
   const pickLine = (id: string) => {
     setLineId(id);
@@ -421,8 +422,10 @@ function LineDialog({
             <TierChecks key={t} tier={t} spec={spec} options={cutOptions} onChange={setSpec} />
           ))}
           <Field label={`${O.salePriceInput} *`} hint={O.salePriceHint(fmtBaht(bl.price_per_kg), fmtBaht(floor))}>
-            <input inputMode="decimal" value={sale} onChange={e => setSale(e.target.value)} className={`${inputCls} text-right`} style={inputStyle} aria-label={O.salePriceInput} />
+            <input inputMode="decimal" value={sale} onChange={e => { setSale(e.target.value); setError(null); }} className={`${inputCls} text-right`}
+              style={saleLow ? lowPriceStyle : inputStyle} aria-invalid={saleLow} aria-label={O.salePriceInput} />
           </Field>
+          {saleLow && <LowPriceWarning floor={floor} />}
           {salePrice !== null && finalPrice !== null && (
             <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
               {O.salePriceLine(fmtBaht(salePrice), fmtBaht(adj), fmtBaht(finalPrice))}
@@ -443,12 +446,20 @@ function LineDialog({
   );
 }
 
+const lowPriceStyle = { ...inputStyle, borderColor: '#e11d48' };
+
+/** Shown while a price under the booking's is typed; saving still refuses it. */
+function LowPriceWarning({ floor }: { floor: number }) {
+  return <p className="text-xs font-semibold text-rose-600 [.dark_&]:text-rose-400" role="status">{O.salePriceTooLow(fmtBaht(floor))}</p>;
+}
+
 /** FR2-4.8 — the price per kg this customer pays, not below the booking's (v74). */
 function SalePriceDialog({ line, onClose }: { line: SoLineV2; onClose: () => void }) {
   const save = useSetSalePrice();
   const [raw, setRaw] = useState(line.sale_price_per_kg === null ? '' : String(line.sale_price_per_kg));
   const [error, setError] = useState<string | null>(null);
   const parsed = parseSalePrice(raw, line.min_sale_price_per_kg, O.salePriceTooLow);
+  const low = isBelowFloor(raw, line.min_sale_price_per_kg);
   const submit = async () => {
     if ('error' in parsed) { setError(parsed.error); return; }
     setError(null);
@@ -469,8 +480,10 @@ function SalePriceDialog({ line, onClose }: { line: SoLineV2; onClose: () => voi
       </>}
     >
       <Field label={O.salePriceInput} hint={O.salePriceHint(fmtBaht(line.base_price_per_kg), fmtBaht(line.min_sale_price_per_kg))}>
-        <input inputMode="decimal" value={raw} onChange={e => setRaw(e.target.value)} className={`${inputCls} text-right`} style={inputStyle} aria-label={O.salePriceInput} autoFocus />
+        <input inputMode="decimal" value={raw} onChange={e => { setRaw(e.target.value); setError(null); }} className={`${inputCls} text-right`}
+          style={low ? lowPriceStyle : inputStyle} aria-invalid={low} aria-label={O.salePriceInput} autoFocus />
       </Field>
+      {low && <LowPriceWarning floor={line.min_sale_price_per_kg} />}
       {'price' in parsed && (
         <p className="text-xs" style={{ color: 'var(--text-muted)' }}>
           {O.salePriceLine(fmtBaht(parsed.price), fmtBaht(line.adj_per_kg), fmtBaht(parsed.price + line.adj_per_kg))}
