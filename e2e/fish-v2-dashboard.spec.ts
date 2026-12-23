@@ -21,8 +21,9 @@ test('executive dashboard v2 and the guarded flow switch', async ({ browser }) =
   const row = margin.getByRole('row', { name: /ร้านแดชบอร์ด/ });
   await expect(row).toContainText('5.000');
   await expect(row).toContainText('250.00');
-  await expect(row).toContainText('100.00');
-  await expect(row).toContainText('150.00');
+  // Sales = 5 kg weighed × 50; cost = 2 pieces × 4.5 kg (class average) × 20 (v75).
+  await expect(row).toContainText('180.00');
+  await expect(row).toContainText('70.00');
 
   const rounds = e.getByRole('region', { name: 'ผลการขายตามรอบราคา' });
   // The lot takes the size's price on receipt and the spec sets it again: the
