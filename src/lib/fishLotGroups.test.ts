@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
-import { parseGroups, parseReceive, groupTotals, parsePcs, costPerKg, estKg, kgRange, avgKg, parseAdjust } from './fishLotGroups';
+import { parseGroups, parseReceive, groupTotals, parsePcs, costPerKg, estKg, avgKg, parseAdjust } from './fishLotGroups';
 
 const g = (weight_class_id: string, pcs: string, price: string) => ({ weight_class_id, pcs, price });
-const r = (lot_group_id: string, pcs: string, kg: string) => ({ lot_group_id, pcs, kg });
+const r = (lot_group_id: string, pcs: string) => ({ lot_group_id, pcs });
 
 describe('parsePcs', () => {
   it('takes whole numbers above zero only', () => {
@@ -48,18 +48,22 @@ describe('groupTotals', () => {
 });
 
 describe('parseReceive', () => {
-  it('takes weighed kg, and allows a group that did not arrive', () => {
-    expect(parseReceive([r('a', '19', '27.5'), r('b', '0', '')])).toEqual({
-      groups: [{ lot_group_id: 'a', pcs: 19, kg: 27.5 }, { lot_group_id: 'b', pcs: 0, kg: 0 }],
+  const range = (id: string) => (id === 'a' ? { min_kg: 5, max_kg: 6 } : id === 'b' ? { min_kg: 1, max_kg: 1.001 } : null);
+  it('takes pieces only: the kg is pieces × the middle of the class', () => {
+    expect(parseReceive([r('a', '100'), r('b', '10')], range)).toEqual({
+      groups: [{ lot_group_id: 'a', pcs: 100, kg: 550 }, { lot_group_id: 'b', pcs: 10, kg: 10.01 }],
+    });
+  });
+  it('allows a group that did not arrive', () => {
+    expect(parseReceive([r('a', '19'), r('x', '0')], range)).toEqual({
+      groups: [{ lot_group_id: 'a', pcs: 19, kg: 104.5 }, { lot_group_id: 'x', pcs: 0, kg: 0 }],
     });
   });
   it('rejects each broken rule', () => {
-    expect(parseReceive([r('a', '1.5', '2')])).toEqual({ error: 'pcs' });
-    expect(parseReceive([r('a', '', '2')])).toEqual({ error: 'pcs' });
-    expect(parseReceive([r('a', '2', '')])).toEqual({ error: 'kg' });
-    expect(parseReceive([r('a', '0', '2')])).toEqual({ error: 'kg' });
-    expect(parseReceive([r('a', '2', '1.2345')])).toEqual({ error: 'kg' });
-    expect(parseReceive([r('a', '0', ''), r('b', '0', '0')])).toEqual({ error: 'empty' });
+    expect(parseReceive([r('a', '1.5')], range)).toEqual({ error: 'pcs' });
+    expect(parseReceive([r('a', '')], range)).toEqual({ error: 'pcs' });
+    expect(parseReceive([r('x', '2')], range)).toEqual({ error: 'class' });
+    expect(parseReceive([r('a', '0'), r('b', '0')], range)).toEqual({ error: 'empty' });
   });
 });
 
@@ -73,10 +77,7 @@ describe('costPerKg', () => {
   });
 });
 
-describe('kgRange / avgKg', () => {
-  it('gives the kg a number of pieces may weigh', () => {
-    expect(kgRange(10, 4, 5)).toEqual([40, 50]);
-  });
+describe('avgKg', () => {
   it('averages kg per piece', () => {
     expect(avgKg(4.5, 3)).toBe(1.5);
     expect(avgKg(1, 0)).toBeNull();

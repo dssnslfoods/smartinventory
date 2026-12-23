@@ -8,7 +8,7 @@ import {
   type LotGroup, type PoolGroupBalance,
 } from '@/hooks/useFishLotsV2';
 import { errorMessage } from '@/lib/errors';
-import { costPerKg, kgRange, parseAdjust, parseReceive, type AdjustMode, type ReceiveDraft } from '@/lib/fishLotGroups';
+import { costPerKg, estKg, parseAdjust, parseReceive, type AdjustMode, type ReceiveDraft } from '@/lib/fishLotGroups';
 import { fmtKg, fmtBaht, fmtDate, fmtDateTime } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { LotV2Form } from '@/components/fish/LotV2Form';
@@ -320,7 +320,7 @@ function EditDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotGrou
 function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotGroup[]; onClose: () => void }) {
   const receive = useReceiveLotV2();
   const [rows, setRows] = useState<ReceiveDraft[]>(() =>
-    groups.map(g => ({ lot_group_id: g.id, pcs: String(g.auctioned_pcs), kg: '' })));
+    groups.map(g => ({ lot_group_id: g.id, pcs: String(g.auctioned_pcs) })));
   const [error, setError] = useState<string | null>(null);
 
   const pcsOf = (i: number) => {
@@ -328,26 +328,21 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
     return /^\d+$/.test(t) ? Number(t) : 0;
   };
   const received = groups.reduce((n, _g, i) => n + pcsOf(i), 0);
+  // Cost takes each fish at the middle of its class; production weighs it later.
   const kgOf = (i: number) => {
-    const n = Number(rows[i]?.kg.trim() || 0);
-    return Number.isFinite(n) && n > 0 ? n : 0;
+    const cls = groups[i].weight_class;
+    return cls ? estKg(pcsOf(i), cls.min_kg, cls.max_kg) : 0;
   };
-  const weighed = groups.map((g, i) => ({ price_per_kg: g.price_per_kg ?? 0, received_kg: kgOf(i) }));
-  const costs = costPerKg(weighed, lotOtherCost(lot));
-  const totalKg = weighed.reduce((n, g) => n + g.received_kg, 0);
-  const purchase = weighed.reduce((n, g) => n + g.price_per_kg * g.received_kg, 0);
-  // A weight outside what that many fish of the class can weigh: likely a typo.
-  const odd = groups.some((g, i) => {
-    if (!g.weight_class || !(pcsOf(i) > 0) || !(kgOf(i) > 0)) return false;
-    const [lo, hi] = kgRange(pcsOf(i), g.weight_class.min_kg, g.weight_class.max_kg);
-    return kgOf(i) < lo || kgOf(i) > hi;
-  });
+  const counted = groups.map((g, i) => ({ price_per_kg: g.price_per_kg ?? 0, received_kg: kgOf(i) }));
+  const costs = costPerKg(counted, lotOtherCost(lot));
+  const totalKg = counted.reduce((n, g) => n + g.received_kg, 0);
+  const purchase = counted.reduce((n, g) => n + g.price_per_kg * g.received_kg, 0);
   const short = received > 0 && received !== (lot.total_pcs ?? 0);
-  const setRow = (i: number, patch: Partial<ReceiveDraft>) =>
-    setRows(rs => rs.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  const setPcs = (i: number, pcs: string) =>
+    setRows(rs => rs.map((r, j) => (j === i ? { ...r, pcs } : r)));
 
   const submit = async () => {
-    const parsed = parseReceive(rows);
+    const parsed = parseReceive(rows, id => groups.find(g => g.id === id)?.weight_class);
     if ('error' in parsed) { setError(L2.receiveErr[parsed.error]); return; }
     try {
       await receive.mutateAsync({ id: lot.id, groups: parsed.groups });
@@ -388,12 +383,14 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
                   {fmtPcs(g.auctioned_pcs)} {L2.pcs} · {fmtBaht(g.price_per_kg)}/กก.
                 </td>
                 <td className="px-3 py-1.5 w-28">
-                  <input type="number" inputMode="numeric" min="0" step="1" value={rows[i]?.pcs ?? ''} onChange={e => setRow(i, { pcs: e.target.value })}
+                  <input type="number" inputMode="numeric" min="0" step="1" value={rows[i]?.pcs ?? ''} onChange={e => setPcs(i, e.target.value)}
                     className={`${inputCls} text-right`} style={inputStyle} aria-label={`${L2.receivedPcs} ${g.weight_class?.name ?? i + 1}`} />
                 </td>
-                <td className="px-3 py-1.5 w-32">
-                  <input type="number" inputMode="decimal" min="0" step="0.001" value={rows[i]?.kg ?? ''} onChange={e => setRow(i, { kg: e.target.value })}
-                    className={`${inputCls} text-right`} style={inputStyle} aria-label={`${L2.receivedKg} ${g.weight_class?.name ?? i + 1}`} />
+                <td className="px-3 py-1.5 w-36 text-right tabular-nums" style={{ color: 'var(--text)' }}>
+                  {fmtKg(kgOf(i))}
+                  {g.weight_class && (
+                    <span className="block text-[11px]" style={{ color: 'var(--text-muted)' }}>{L2.avgPerPcs(fmtKg(estKg(1, g.weight_class.min_kg, g.weight_class.max_kg)))}</span>
+                  )}
                 </td>
                 <td className="px-3 py-1.5 w-32 text-right tabular-nums font-medium" style={{ color: 'var(--text)' }}>{fmtBaht(costs[i])}</td>
               </tr>
@@ -415,11 +412,6 @@ function ReceiveDialog({ lot, groups, onClose }: { lot: AuctionLot; groups: LotG
       {totalKg > 0 && (
         <p className="text-sm tabular-nums" style={{ color: 'var(--text)' }} role="status">
           {L2.receiveCost(fmtBaht(purchase), fmtBaht(purchase + lotOtherCost(lot)))}
-        </p>
-      )}
-      {odd && (
-        <p className="flex gap-2 text-xs text-fish-warning-ink" role="status">
-          <AlertTriangle size={14} className="shrink-0 mt-0.5" />{L2.receiveOddKg}
         </p>
       )}
       {short && (
