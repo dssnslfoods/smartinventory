@@ -58,10 +58,14 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await expect(dialog(s).getByText(/ราคาตอนจอง 50\.00 บาท\/กก\./)).toBeVisible();
   // The booking's price comes in, and is the floor.
   await expect(dialog(s).getByLabel('ราคาขาย/กก. (บาท)')).toHaveValue('50');
+  await expect(dialog(s).getByRole('status').filter({ hasText: 'ต้องไม่ต่ำกว่าราคาตอนจอง' })).toHaveCount(0);
   await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('49');
+  // The warning comes while typing; saving refuses it too.
+  await expect(dialog(s).getByRole('status').filter({ hasText: 'ราคาขายต้องไม่ต่ำกว่าราคาตอนจอง (50.00 บาท/กก.)' })).toBeVisible();
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s).getByRole('alert')).toHaveText('ราคาขายต้องไม่ต่ำกว่าราคาตอนจอง (50.00 บาท/กก.)');
   await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('50');
+  await expect(dialog(s).getByText('ราคาตอนจอง (50.00')).toHaveCount(0);
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s)).toBeHidden();
 
@@ -97,6 +101,8 @@ test('sales order a booking with a cut spec, confirm, then cancel', async ({ bro
   await expect(s.getByRole('button', { name: 'เพิ่มรายการ' })).toHaveCount(0);
   // The price can still change after confirmation, until the invoice.
   await line.getByRole('button', { name: 'กำหนดราคาขาย' }).click();
+  await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('49.99');
+  await expect(dialog(s).getByRole('status').filter({ hasText: 'ราคาขายต้องไม่ต่ำกว่าราคาตอนจอง (50.00 บาท/กก.)' })).toBeVisible();
   await dialog(s).getByLabel('ราคาขาย/กก. (บาท)').fill('60');
   await dialog(s).getByRole('button', { name: 'บันทึก' }).click();
   await expect(dialog(s)).toBeHidden();

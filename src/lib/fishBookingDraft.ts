@@ -89,6 +89,12 @@ export function parseSalePrice(
   return { price };
 }
 
+/** True once a complete price under the floor is typed; an empty or unfinished one is not a warning yet. */
+export function isBelowFloor(raw: string, floor: number): boolean {
+  const price = parsePrice(raw);
+  return price !== null && price < floor;
+}
+
 export function parseBookingDraft(
   customerId: string | null,
   lines: LineDraft[],

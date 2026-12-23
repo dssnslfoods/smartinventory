@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import {
-  parsePcs, plannedPcs, parseSchedules, parseBookingDraft, parseSalePrice, estAmount, type LineDraft, type SizeInfo,
+  parsePcs, plannedPcs, parseSchedules, parseBookingDraft, parseSalePrice, isBelowFloor, estAmount, type LineDraft, type SizeInfo,
 } from './fishBookingDraft';
 import { th } from '@/i18n/th';
 
@@ -71,6 +71,15 @@ describe('parseBookingDraft', () => {
     expect(parseBookingDraft('c1', [line({ sale: '299.99' })], groups, TODAY)).toEqual({ error: B.saleTooLow('ปลา 1–2 กก.', '300.00') });
     expect(parseBookingDraft('c1', [line({ schedules: [] })], groups, TODAY)).toEqual({ error: B.needSchedule });
     expect(parseBookingDraft('c1', [line({ pcs: '7' })], groups, TODAY)).toEqual({ error: B.sumMismatch('ปลา 1–2 กก.', 6, 7) });
+  });
+});
+
+describe('isBelowFloor', () => {
+  it('warns on a price under the floor only', () => {
+    expect(isBelowFloor('339.99', 340)).toBe(true);
+    expect(isBelowFloor('340', 340)).toBe(false);
+    expect(isBelowFloor('340.01', 340)).toBe(false);
+    for (const raw of ['', 'abc', '33.']) expect(isBelowFloor(raw, 340)).toBe(false);
   });
 });
 
