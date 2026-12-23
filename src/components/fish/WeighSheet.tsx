@@ -8,7 +8,7 @@ import { SPEC_TIERS } from '@/lib/fishOrderDraft';
 import { errorMessage } from '@/lib/errors';
 import { fmtDate, fmtDateTime } from '@/lib/fishFormat';
 import { isOpenOrder } from '@/lib/productionSummary';
-import { COLS, packPages, sheetBlocks, type SheetBlock } from '@/lib/weighSheet';
+import { COLS, packPages, rowsThatFit, sheetBlocks, type SheetBlock } from '@/lib/weighSheet';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { FormError, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
@@ -77,9 +77,11 @@ export function WeighSheet({ orders, onClose, onPrinted }: {
     for (const r of spec.data ?? []) m.set(r.po_id, [...(m.get(r.po_id) ?? []), r]);
     return m;
   }, [spec.data]);
-  const blocks = useMemo(() => sheetBlocks(orders.map(o => o.pcs)), [orders]);
+  const [firstRows, setFirstRows] = useState<Record<number, number>>({});
+  const blocks = useMemo(() => sheetBlocks(orders.map(o => o.pcs), firstRows), [orders, firstRows]);
 
-  // Measure every block once, with the fonts in place, then lay out the pages.
+  // Measure every block, with the fonts in place, then lay out the pages. A
+  // block a long spec makes taller than a page gives up rows and is measured again.
   const measure = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState<number[][] | null>(null);
   const ready = spec.isSuccess;
@@ -88,10 +90,13 @@ export function WeighSheet({ orders, onClose, onPrinted }: {
     let live = true;
     void document.fonts.ready.then(() => {
       if (!live || !measure.current) return;
-      setPages(packPages([...measure.current.children].map(c => (c as HTMLElement).offsetHeight), CAPACITY, GAP));
+      const heights = [...measure.current.children].map(c => (c as HTMLElement).offsetHeight);
+      const fewer = rowsThatFit(blocks, heights, CAPACITY);
+      if (fewer) setFirstRows(prev => ({ ...prev, ...fewer }));
+      else setPages(packPages(heights, CAPACITY, GAP));
     });
     return () => { live = false; };
-  }, [ready]);
+  }, [ready, blocks]);
 
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(1);

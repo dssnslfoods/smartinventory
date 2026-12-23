@@ -2,19 +2,41 @@
 // the blocks, this file splits orders into blocks and blocks into pages.
 
 export const COLS = 8;            // write-in boxes per row, about 22 mm each
-const MAX_ROWS = 13;              // rows that surely fit one page under an order's heading
+const ROW_H = 50;                 // a row of boxes and its gap, px
+const MAX_ROWS = 13;              // rows that fit one page under a heading and a usual spec
 const PER_BLOCK = COLS * MAX_ROWS;
 
 /** Part of one order: its pieces from..to. An order that fits a page is one block. */
 export interface SheetBlock { index: number; from: number; to: number; last: boolean }
 
-export function sheetBlocks(pieces: readonly number[]): SheetBlock[] {
+/** firstRows: fewer rows for an order's first block, where a long spec takes the room. */
+export function sheetBlocks(pieces: readonly number[], firstRows: Readonly<Record<number, number>> = {}): SheetBlock[] {
   return pieces.flatMap((pcs, index) => {
-    const parts = Math.max(1, Math.ceil(pcs / PER_BLOCK));
-    return Array.from({ length: parts }, (_, i) => ({
-      index, from: i * PER_BLOCK + 1, to: Math.min(pcs, (i + 1) * PER_BLOCK), last: i === parts - 1,
-    }));
+    const blocks: SheetBlock[] = [];
+    let from = 1;
+    do {
+      const size = from === 1 ? (firstRows[index] ?? MAX_ROWS) * COLS : PER_BLOCK;
+      const to = Math.min(pcs, from + size - 1);
+      blocks.push({ index, from, to, last: to >= pcs });
+      from = to + 1;
+    } while (from <= pcs);
+    return blocks;
   });
+}
+
+/**
+ * The rows to leave in each first block that measured taller than a page, or
+ * null when all fit. One row always stays, so a spec is never cut off its boxes.
+ */
+export function rowsThatFit(blocks: readonly SheetBlock[], heights: readonly number[], capacity: number): Record<number, number> | null {
+  const out: Record<number, number> = {};
+  blocks.forEach((b, i) => {
+    const rows = Math.ceil((b.to - b.from + 1) / COLS);
+    if (b.from === 1 && rows > 1 && heights[i] > capacity) {
+      out[b.index] = Math.max(1, rows - Math.ceil((heights[i] - capacity) / ROW_H));
+    }
+  });
+  return Object.keys(out).length > 0 ? out : null;
 }
 
 /** Fill pages in order, never splitting a block; a block taller than a page gets its own. */
