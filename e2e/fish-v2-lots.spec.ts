@@ -132,7 +132,9 @@ test('a lot is received from its pop-up over the lot list', async ({ browser }) 
   await p.getByLabel('ราคา/กก. (บาท) 1', { exact: true }).fill('10');
   await p.getByRole('button', { name: 'บันทึก', exact: true }).click();
   await p.waitForURL(/\/fish\/lots\/[0-9a-f-]{36}/);
-  const lotNo = (await p.getByRole('heading', { level: 1 }).innerText()).trim();
+  const h1 = p.getByRole('heading', { level: 1 });
+  await expect(h1).toHaveText(/^LOT-\d{8}-\d{3}$/);
+  const lotNo = (await h1.innerText()).trim();
 
   await p.goto('/fish/lots');
   await p.getByRole('row', { name: new RegExp(lotNo) }).click();
