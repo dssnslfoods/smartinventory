@@ -8,7 +8,7 @@ import { dialog, drainPool, login, setPrice } from './fishV2';
 
 const SIZE = /ปลาทูน่า ทูน่า 1–3/;
 
-/** A received lot of TUNA 1–3 kg at the given baht/kg, weighing 2 kg a piece. */
+/** A received lot of TUNA 1–3 kg at the given baht/kg, counted at 2 kg a piece. */
 async function receivedLot(p: Page, pcs: string, pricePerKg: string): Promise<string> {
   await p.goto('/fish/lots/new');
   await p.locator('select').first().selectOption({ label: 'TUNA · ปลาทูน่า' });
@@ -22,7 +22,6 @@ async function receivedLot(p: Page, pcs: string, pricePerKg: string): Promise<st
   const lotNo = (await h1.innerText()).trim();
   await p.getByRole('button', { name: 'รับเข้า Pool' }).click();
   await dialog(p).getByLabel('จำนวนตัวรับจริง ทูน่า 1–3 กก.').fill(pcs);
-  await dialog(p).getByLabel('น้ำหนักรับจริง (กก.) ทูน่า 1–3 กก.').fill(String(Number(pcs) * 2));
   await dialog(p).getByRole('button', { name: 'ยืนยัน' }).click();
   await expect(dialog(p)).toBeHidden();
   return lotNo;

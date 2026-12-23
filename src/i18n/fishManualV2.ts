@@ -31,7 +31,7 @@ export const manualV2Text = {
 
 export const flowStepsV2: FlowStep[] = [
   { no: 1, title: 'บันทึกประมูลและรับเข้าเป็นรายตัว', roles: ['purchase'], path: '/fish/lots', open: ALL_OFFICE,
-    short: `บันทึกล็อตเป็นจำนวนตัวและราคา/กก. แยกตาม${b(F.weightClasses)} แล้ว ${b(F.lots.actReceive)} ด้วยจำนวนตัวและน้ำหนักที่ชั่งของแต่ละกลุ่ม ระบบคิดต้นทุน/กก.` },
+    short: `บันทึกล็อตเป็นจำนวนตัวและราคา/กก. แยกตาม${b(F.weightClasses)} แล้ว ${b(F.lots.actReceive)} ด้วยจำนวนตัวของแต่ละกลุ่ม ไม่ต้องชั่ง ระบบคิดต้นทุนจากน้ำหนักเฉลี่ยของกลุ่ม` },
   { no: 2, title: 'ตั้งราคาเป็นรอบต่อกลุ่ม', roles: ['purchase', 'ho_sales', 'executive'], path: '/fish/pricing', open: ALL_OFFICE,
     short: 'จัดซื้อขอราคา/กก. ของกลุ่มน้ำหนัก แล้ว HO Sales หรือผู้บริหารอนุมัติทุกรอบ รอบใหม่แทนรอบเก่า การจองที่ทำไปแล้วคงราคาเดิม' },
   { no: 3, title: 'จองปลาพร้อมแผนส่ง', roles: ['sales'], path: '/fish/bookings', open: ['sales', 'ho_sales', 'executive', 'admin'],
@@ -58,7 +58,7 @@ export interface CaseStepV2 { no: number; roles: FishRole[]; title: string; acti
 export const caseStepsV2: CaseStepV2[] = [
   { no: 1, roles: ['purchase'], title: 'บันทึกและรับเข้า',
     actions: ['เมนูล็อต → เพิ่มล็อต: ปลาทูน่า กลุ่ม "ทูน่า 3–6 กก." 10 ตัว ราคา 20 บาท/กก.',
-              `${b(F.lots.actReceive)}: นับได้ 10 ตัว ชั่งได้ 45 กก.`],
+              `${b(F.lots.actReceive)}: นับได้ 10 ตัว ระบบคิดน้ำหนักเฉลี่ยของกลุ่มให้เอง`],
     result: 'ต้นทุน 45 กก. × 20 = 900 บาท (20 บาท/กก.) Pool มี 10 ตัว ว่าง 10 ตัว' },
   { no: 2, roles: ['purchase', 'ho_sales'], title: 'ตั้งราคารอบที่ 1',
     actions: ['จัดซื้อขอราคา 48 บาท/กก. ให้กลุ่ม "ทูน่า 3–6 กก."', 'HO Sales อนุมัติ 48 บาท/กก.'],
@@ -84,7 +84,7 @@ export const caseStepsV2: CaseStepV2[] = [
 
 export const roleGuidesV2: Record<FishRole, RoleGuide> = {
   purchase: { duty: 'นำปลาเข้าระบบเป็นรายตัวและขอราคา',
-    daily: [`บันทึกล็อตหลังประมูล แบ่งจำนวนตัวและราคา/กก. ตาม${b(F.weightClasses)}`, `${b(F.lots.actReceive)} ด้วยจำนวนตัวและน้ำหนักที่ชั่งของทุกกลุ่ม`,
+    daily: [`บันทึกล็อตหลังประมูล แบ่งจำนวนตัวและราคา/กก. ตาม${b(F.weightClasses)}`, `${b(F.lots.actReceive)} ด้วยจำนวนตัวของทุกกลุ่ม`,
             `ดูปลาคงเหลือเป็นตัวต่อกลุ่มที่ ${b(F.pool.title)}`, 'ขอราคารอบใหม่ให้กลุ่มที่ยังไม่มีราคา หรือเมื่อต้องการเปลี่ยนราคา'],
     cannot: 'อนุมัติราคา และแก้ล็อตที่รับเข้า Pool แล้ว' },
   ho_sales: { duty: 'อนุมัติราคาทุกรอบ และติดตามงานทั้งสาย',
@@ -135,7 +135,7 @@ export const cutoverV2 = {
 
 export const statusGroupsV2: { title: string; rows: [string, string][] }[] = [
   { title: F.lots.title, rows: [
-    [F.lotStatus.AUCTIONED, 'บันทึกแล้ว รอนับและชั่งรับเข้า'], [F.lotStatus.IN_POOL, 'รับเข้าแล้ว นับเป็นตัวต่อกลุ่ม'], [F.lotStatus.CANCELLED, 'ยกเลิกก่อนรับเข้า']] },
+    [F.lotStatus.AUCTIONED, 'บันทึกแล้ว รอนับรับเข้า'], [F.lotStatus.IN_POOL, 'รับเข้าแล้ว นับเป็นตัวต่อกลุ่ม'], [F.lotStatus.CANCELLED, 'ยกเลิกก่อนรับเข้า']] },
   { title: F.bookings.title, rows: [
     [F.bookingStatus.OPEN, 'กันตัวปลาไว้ เปิดใบสั่งขายหรือแก้แผนส่งได้'], [F.bookingStatus.CLOSED, 'ทุกตัวที่ยังจองอยู่อยู่ในใบสั่งขายที่ยืนยันแล้ว'],
     [F.bookingStatus.CANCELLED, 'ให้ปลาคืนครบทุกตัว']] },

@@ -49,7 +49,7 @@ export async function setPrice(p: Page, size: RegExp, price: string): Promise<vo
 
 /**
  * A received, priced v2 lot, the only one with free pieces: 10 TUNA 3–6 kg
- * bought at 20 baht/kg, all 10 arrive weighing 45 kg, priced 48 baht/kg.
+ * bought at 20 baht/kg, all 10 arrive (45 kg at the class average), priced 48 baht/kg.
  */
 export async function pricedLot(browser: Browser): Promise<string> {
   await drainPool();
@@ -66,7 +66,6 @@ export async function pricedLot(browser: Browser): Promise<string> {
   const lotNo = (await h1.innerText()).trim();
   await p.getByRole('button', { name: 'รับเข้า Pool' }).click();
   await dialog(p).getByLabel('จำนวนตัวรับจริง ทูน่า 3–6 กก.').fill('10');
-  await dialog(p).getByLabel('น้ำหนักรับจริง (กก.) ทูน่า 3–6 กก.').fill('45');
   await dialog(p).getByRole('button', { name: 'ยืนยัน' }).click();
   await expect(dialog(p)).toBeHidden();
 
