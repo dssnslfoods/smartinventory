@@ -215,25 +215,15 @@ export const FISH_STAGES: readonly FishStage[] = [
     icon:    Truck,
     actors:  ['logistics'],
     viewers: ['logistics', 'sales', 'ho_sales', 'executive', 'admin'],
-    v2: { label: t.workflow.delivery.label, summary: t.workflow.delivery.summaryV2 },
+    // Flow v2 ends with the printed weigh sheet for now (v76): no step here.
     items: [
-      { path: '/fish/deliveries', label: t.deliveries.title, icon: Truck, viewers: ['logistics', 'sales', 'ho_sales', 'executive', 'admin'] },
+      { path: '/fish/deliveries', label: t.deliveries.title, icon: Truck, viewers: ['logistics', 'sales', 'ho_sales', 'executive', 'admin'], flow: 'v1' },
     ],
     pending: [
       {
         from: 'deliveries', column: 'status', values: ['PLANNED', 'DISPATCHED', 'IN_TRANSIT'],
         label: t.workflow.delivery.queue, link: '/fish/deliveries',
         actors: ['logistics', 'admin'], readers: ['sales'], flow: 'v1',
-      },
-      {
-        from: 'v2_ship_schedules', column: 'ship_state', values: ['READY'],
-        label: t.workflow.delivery.queueV2, link: '/fish/deliveries',
-        actors: ['logistics', 'admin'], readers: ['sales'], flow: 'v2',
-      },
-      {
-        from: 'fish_deliveries', column: 'status', values: ['PLANNED', 'DISPATCHED', 'IN_TRANSIT'],
-        label: t.workflow.delivery.queue, link: '/fish/deliveries',
-        actors: ['logistics', 'admin'], readers: ['sales'], flow: 'v2',
       },
     ],
   },
@@ -264,8 +254,7 @@ export function canSeeItem(item: FishNavItem, role: FishRole | null): boolean {
 
 /**
  * The step as it works under one flow version: pages and queues of the other
- * flow left out, and the v2 label when it has one. A step left with no page
- * is still returned; the menu skips a step with nothing the role may open.
+ * flow left out, and the v2 label when it has one.
  */
 export function stageForFlow(stage: FishStage, flow: FishFlowVersion): FishStage {
   const keep = (x: { flow?: FishFlowVersion }) => !x.flow || x.flow === flow;
@@ -275,6 +264,14 @@ export function stageForFlow(stage: FishStage, flow: FishFlowVersion): FishStage
     items:   stage.items.filter(keep),
     pending: stage.pending.filter(keep),
   };
+}
+
+/**
+ * The chain as a company works it: steps with no page under its flow left out
+ * and the rest numbered without a gap.
+ */
+export function stagesForFlow(flow: FishFlowVersion): FishStage[] {
+  return FISH_STAGES.map(s => stageForFlow(s, flow)).filter(s => s.items.length > 0).map((s, i) => ({ ...s, step: i + 1 }));
 }
 
 /** The steps this role works in — empty for a role that only watches. */

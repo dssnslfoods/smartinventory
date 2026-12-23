@@ -5,10 +5,9 @@ import { useFishRole } from '@/hooks/useFishQuery';
 import { useIsAllocator } from '@/hooks/useFishAllocations';
 import { useFishFlowVersion } from '@/hooks/useFishMasterV2';
 import {
-  FISH_STAGES,
   FISH_OVERSIGHT_ROLES,
   canSeeStage,
-  stageForFlow,
+  stagesForFlow,
   type FishStage,
   type FishStagePending,
 } from '@/config/fishWorkflow';
@@ -69,7 +68,7 @@ export function useFishWorkflow() {
   const flow = useFishFlowVersion().data ?? 'v1';
 
   const visible = useMemo(
-    () => FISH_STAGES.map(s => stageForFlow(s, flow)).filter(s => canSeeStage(s, role)),
+    () => stagesForFlow(flow).filter(s => canSeeStage(s, role)),
     [role, flow],
   );
 

@@ -5,12 +5,14 @@ import { usePoPrices, useProductionOrdersV2 } from '@/hooks/useFishProductionV2'
 import type { ProdStatus } from '@/hooks/useFishProduction';
 import { fmtDate, todayBangkok } from '@/lib/fishFormat';
 import { filterProduction, hasPriceLimit, inStatus, NO_FILTER, PICKS, readFilter, type ProductionFilter } from '@/lib/productionFilter';
+import { isOpenOrder } from '@/lib/productionSummary';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { ProdStatusBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
 import { ProductionDateFilter, ProductionFilterChips, ProductionFilterPanel } from '@/components/fish/ProductionFilters';
+import { PrintMark } from '@/components/fish/PrintMark';
 import { ProductionSummary } from '@/components/fish/ProductionSummary';
-import { ACCENT, inputCls, ACCENT_INK, focusRing } from '@/components/fish/fishUiShared';
+import { inputCls, ACCENT_INK, focusRing } from '@/components/fish/fishUiShared';
 
 // Flow v2, FR2-5.1 — one card per production order (one delivery schedule):
 // customer, site, date, group, pieces and spec, no price. Open work first, by
@@ -111,9 +113,7 @@ export function FishProductionV2Page() {
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
           {list.map(o => {
-            const live = o.status === 'PLANNED' || o.status === 'IN_PROGRESS';
-            const late = live && o.delivery_date < today;
-            const pct = o.pcs > 0 ? Math.min(100, (o.issued_pcs / o.pcs) * 100) : 0;
+            const late = isOpenOrder(o) && o.delivery_date < today;
             return (
               <Link
                 key={o.po_id}
@@ -142,14 +142,9 @@ export function FishProductionV2Page() {
                     {[o.tier1, o.tier2, o.tier3, o.packing].filter(Boolean).join(' · ')}
                   </p>
                 </div>
-                <div>
-                  <div className="h-2 rounded-full overflow-hidden" style={{ backgroundColor: 'var(--bg-alt)' }}>
-                    <div className="h-full rounded-full" style={{ width: `${pct}%`, backgroundColor: ACCENT }} />
-                  </div>
-                  <div className="flex justify-between mt-1.5 text-xs" style={{ color: 'var(--text-muted)' }}>
-                    <span>{P.progress(o.weighed_pcs, o.issued_pcs, o.pcs)}</span>
-                    <span className="inline-flex items-center gap-0.5" style={{ color: ACCENT_INK }}>{P.open}<ChevronRight size={13} /></span>
-                  </div>
+                <div className="flex items-end justify-between gap-2">
+                  <PrintMark order={o} />
+                  <span className="inline-flex items-center gap-0.5 text-xs whitespace-nowrap" style={{ color: ACCENT_INK }}>{P.open}<ChevronRight size={13} /></span>
                 </div>
               </Link>
             );

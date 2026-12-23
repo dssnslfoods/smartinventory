@@ -12,6 +12,8 @@ export async function login(browser: Browser, role: string): Promise<Page> {
   await page.locator('input[type=password]').fill('e2e-fixture');
   await page.locator('button[type=submit]').first().click();
   await page.waitForURL(/\/(fish|modules)/);
+  // Let the landing page draw: its own redirect aborts a goto() sent too early.
+  await page.getByRole('heading').first().waitFor();
   return page;
 }
 export const dialog = (p: Page) => p.getByRole('dialog');
@@ -75,7 +77,7 @@ export async function pricedLot(browser: Browser): Promise<string> {
 }
 
 /**
- * A confirmed v2 sales order with one production order still to weigh:
+ * A confirmed v2 sales order with one production order still to print:
  * salesv2 books 2 pieces of a priced lot for ร้านจองตัว · หน้าร้าน and
  * confirms (ขอดเกล็ด, ลังโฟม). Another customer can be named. Returns the SO
  * and lot numbers and the sales page left on the order.
@@ -121,22 +123,18 @@ export async function confirmedOrder(
   return { soNo, lotNo, sales: s, orderUrl };
 }
 
-/** production2 opens the order's production order and weighs 2.4 + 2.6 kg. */
-export async function weighOrder(p: Page, soNo: string): Promise<void> {
-  await p.goto('/fish/production');
-  await p.getByRole('link').filter({ hasText: soNo }).click();
-  await p.waitForURL(/\/fish\/production\/[0-9a-f-]{36}/);
-  for (const w of ['2.4', '2.6']) {
-    const kg = p.getByLabel('น้ำหนักตัวที่ชั่ง (กก.)');
-    await kg.fill(w);
-    await kg.press('Enter');
-    await expect(p.getByRole('row').filter({ hasText: Number(w).toFixed(3) })).toBeVisible();
-  }
+/** window.print() counted instead of opening a dialog. Call before the page loads. */
+export async function countPrints(p: Page): Promise<() => Promise<number>> {
+  await p.addInitScript(() => {
+    (window as unknown as { prints: number }).prints = 0;
+    window.print = () => { (window as unknown as { prints: number }).prints += 1; };
+  });
+  return () => p.evaluate(() => (window as unknown as { prints: number }).prints);
 }
 
 /**
- * A closed v2 production order: a confirmed order that production2 weighs,
- * issues, records 4 kg output for and closes.
+ * A closed v2 production order: a confirmed order whose weigh sheet
+ * production2 prints (v76), which takes the 2 pieces out of the pool.
  */
 export async function closedOrder(
   browser: Browser,
@@ -144,19 +142,12 @@ export async function closedOrder(
 ): Promise<{ soNo: string; lotNo: string; sales: Page; orderUrl: string }> {
   const { soNo, lotNo, sales: s, orderUrl } = await confirmedOrder(browser, customer);
   const p = await login(browser, 'production2');
-  await weighOrder(p, soNo);
-  await p.getByRole('button', { name: 'เบิก 2 ตัวที่ชั่งแล้ว' }).click();
-  await dialog(p).getByRole('button', { name: 'เบิก 2 ตัวที่ชั่งแล้ว' }).click();
-  await expect(dialog(p)).toBeHidden();
-  const out = p.getByRole('region', { name: 'ผลผลิต' });
-  await out.getByLabel('น้ำหนักผลผลิต (กก.)').fill('4');
-  await out.getByLabel('น้ำหนักเศษ/ผลพลอยได้ (กก.)').fill('0.8');
-  await out.getByRole('button', { name: 'บันทึกผลผลิต' }).click();
-  await expect(out.getByRole('status')).toHaveText('บันทึกผลผลิตแล้ว');
-  await p.getByRole('button', { name: 'ปิดใบสั่งผลิต' }).click();
-  await dialog(p).getByRole('button', { name: 'ปิดใบสั่งผลิต' }).click();
-  await expect(dialog(p)).toBeHidden();
-  await expect(p.getByText('ผลิตเสร็จ', { exact: true })).toBeVisible();
+  await countPrints(p);
+  await p.goto('/fish/production');
+  await p.getByRole('link').filter({ hasText: soNo }).click();
+  await p.getByRole('button', { name: 'พิมพ์ใบชั่ง' }).click();
+  await dialog(p).getByRole('button', { name: 'พิมพ์และปิดใบสั่งผลิต 1 ใบ' }).click();
+  await expect(dialog(p).getByRole('status')).toContainText('บันทึกการพิมพ์ 1 ใบแล้ว');
   await p.context().close();
   return { soNo, lotNo, sales: s, orderUrl };
 }

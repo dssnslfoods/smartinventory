@@ -2,7 +2,7 @@
 // the page keeps the filter, this file says which orders pass and what each
 // picker still offers.
 
-import { toIssue, type SummaryOrder } from './productionSummary';
+import { isOpenOrder as isOpen, toPrint, type SummaryOrder } from './productionSummary';
 
 export interface FilterOrder extends SummaryOrder {
   so_no:   string;
@@ -10,7 +10,7 @@ export interface FilterOrder extends SummaryOrder {
   packing: string | null;
 }
 
-export const STAGES = ['UNWEIGHED', 'WEIGHING', 'WEIGHED', 'TO_ISSUE', 'ISSUED'] as const;
+export const STAGES = ['TO_PRINT', 'PRINTED'] as const;
 export type Stage = typeof STAGES[number];
 
 /** Fields picked from a list: several values of one field mean "any of them". */
@@ -44,8 +44,6 @@ export function readFilter(saved: unknown): ProductionFilter {
   return out as unknown as ProductionFilter;
 }
 
-const isOpen = (o: FilterOrder) => o.status === 'PLANNED' || o.status === 'IN_PROGRESS';
-
 export const inStatus = (o: FilterOrder, status: string) =>
   status === '' || (status === 'OPEN' ? isOpen(o) : o.status === status);
 
@@ -60,12 +58,7 @@ function valuesOf(o: FilterOrder, field: PickField): string[] {
     case 'site':     return [o.site_name];
     case 'fish':     return [`${o.species} ${o.weight_class}`];
     case 'lot':      return [o.lot_no];
-    case 'stage': {
-      const s: Stage[] = [o.weighed_pcs <= 0 ? 'UNWEIGHED' : o.weighed_pcs < o.pcs ? 'WEIGHING' : 'WEIGHED'];
-      if (toIssue(o).pcs > 0) s.push('TO_ISSUE');
-      if (o.issued_pcs >= o.pcs) s.push('ISSUED');
-      return s;
-    }
+    case 'stage':    return o.printed_at ? ['PRINTED'] : toPrint(o) ? ['TO_PRINT'] : [];
   }
 }
 

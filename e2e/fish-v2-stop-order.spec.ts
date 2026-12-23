@@ -22,7 +22,9 @@ async function planDelivery(l: Page, soNo: string): Promise<string> {
   return (await h1.innerText()).trim();
 }
 
-test('order the stops of a day by hand, before and after automatic routing', async ({ browser }) => {
+// Flow v2 ends with the printed weigh sheet for now (v76): its delivery pages
+// have no route. Turn this on again with them.
+test.skip('order the stops of a day by hand, before and after automatic routing', async ({ browser }) => {
   test.setTimeout(180_000);
   // One after the other: each empties the pool before it buys its lot.
   const orders = [await closedOrder(browser), await closedOrder(browser)];

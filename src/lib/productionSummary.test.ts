@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { pickList, summariseByDate, toIssue, type SummaryOrder } from './productionSummary';
+import { summariseByDate, toPrint, type SummaryOrder } from './productionSummary';
 
 const o = (po_no: string, over: Partial<SummaryOrder> = {}): SummaryOrder => ({
   po_id: po_no, po_no, status: 'PLANNED', delivery_date: '2026-12-28', customer_name: 'ก', site_name: 'ร้าน 1',
   tier1: 'แล่', tier2: 'แบ่ง 4', lot_no: 'LOT-1', species: 'แซลมอน', weight_class: '5–6 กก.',
-  pcs: 10, weighed_pcs: 0, weighed_kg: 0, issued_pcs: 0, issued_kg: 0, ...over,
+  pcs: 10, printed_at: null, ...over,
 });
 
 describe('summariseByDate', () => {
@@ -24,17 +24,7 @@ describe('summariseByDate', () => {
   });
 });
 
-describe('toIssue and pickList', () => {
-  it('counts weighed pieces not issued yet, on open orders only', () => {
-    expect(toIssue(o('1', { weighed_pcs: 3, weighed_kg: 16.5, issued_pcs: 1, issued_kg: 5.4 }))).toEqual({ pcs: 2, kg: 11.1 });
-    expect(toIssue(o('1', { status: 'CANCELLED', weighed_pcs: 3, weighed_kg: 16 }))).toEqual({ pcs: 0, kg: 0 });
-  });
-  it('adds up per lot and weight class', () => {
-    const r = pickList([
-      o('1', { weighed_pcs: 1, weighed_kg: 0.1 }), o('2', { weighed_pcs: 2, weighed_kg: 0.2 }),
-      o('3', { lot_no: 'LOT-2', weighed_pcs: 1, weighed_kg: 5 }),
-    ]);
-    expect(r.lines.map(l => [l.lot_no, l.pcs, l.kg])).toEqual([['LOT-1', 3, 0.3], ['LOT-2', 1, 5]]);
-    expect([r.pcs, r.kg]).toEqual([4, 5.3]);
-  });
+it('toPrint is an open order without a sheet', () => {
+  expect([o('1'), o('2', { status: 'IN_PROGRESS' }), o('3', { status: 'COMPLETED', printed_at: 'x' }), o('4', { status: 'COMPLETED' }), o('5', { status: 'CANCELLED' })].map(toPrint))
+    .toEqual([true, true, false, false, false]);
 });

@@ -147,6 +147,21 @@ P -f "$HERE/p31_v2_cost_per_kg.sql" >/dev/null
 P -f "$HERE/p33_v2_species_price.sql" >/dev/null
 P -f "$HERE/p34_v2_booking_sale_price.sql" >/dev/null
 P -f "$HERE/p35_v2_margin_average_cost.sql" >/dev/null
+P -f "$HERE/p36_v2_print_weigh_sheet.sql" >/dev/null
+
+# v76: two sessions print the same order while a third holds it for 1 s. One
+# print is the first, the other a reprint, and the pool loses the piece once.
+PE=$(P -At -c "SELECT id FROM fish_production_orders WHERE printed_at IS NULL AND status = 'PLANNED' ORDER BY created_at DESC LIMIT 1")
+P -c "BEGIN; SELECT 1 FROM fish_production_orders WHERE id = '$PE' FOR UPDATE; SELECT pg_sleep(1); COMMIT;" >/dev/null &
+sleep 0.3
+for u in production admin; do
+  P -At -c "SET ROLE authenticated" -c "SELECT t_as('$u')" \
+    -c "SELECT 'first=' || fn2_print_weigh_sheets(ARRAY['$PE']::uuid[])" >"$WORK/pr_$u.txt" 2>&1 &
+done
+wait || true
+PR_OUT=$(cat "$WORK/pr_production.txt" "$WORK/pr_admin.txt" | grep first= | sort | tr '\n' ' ')
+PR_LED=$(P -At -c "SELECT count(*) || '/' || sum(qty_pcs) FROM pool_ledger WHERE ref_id = '$PE'")
+P -c "SELECT t_ok('CONCURRENCY v2 two prints of one order cut the pool once', '$PR_OUT' = 'first=0 first=1 ' AND '$PR_LED' = '1/-1', '$PR_OUT $PR_LED')" >/dev/null
 
 # Lock order (v34), on a third copy: one order with output recorded, then a
 # further issue and a close at once. A separate session holds the allocation so

@@ -31,14 +31,16 @@ describe('fulfilmentSummary', () => {
     const s = fulfilmentSummary([
       f({ stage: 'BOOKED', pcs: 3, is_late: true, days_late: 1, doc_no: 'BKG-1' }),
       f({ stage: 'READY', pcs: 2, is_late: true, days_late: 4, doc_no: 'SO-2' }),
+      f({ stage: 'PRODUCTION', pcs: 4, is_late: true, days_late: 3, doc_no: 'SO-3' }),
       f({ stage: 'DELIVERED', pcs: 5, is_late: true, days_late: 2 }),
       f({ stage: 'SHIPPING', pcs: 1 }),
     ]);
     expect(s.byStage.BOOKED).toEqual({ schedules: 1, pcs: 3 });
     expect(s.byStage.DELIVERED).toEqual({ schedules: 1, pcs: 5 });
-    expect(s.byStage.PRODUCTION).toEqual({ schedules: 0, pcs: 0 });
+    expect(s.byStage.PRODUCTION).toEqual({ schedules: 1, pcs: 4 });
+    // READY = the weigh sheet is printed: the work is done, late or not.
     expect(s.outstanding).toBe(3);
-    expect(s.outstandingPcs).toBe(6);
-    expect(s.late.map(r => r.doc_no)).toEqual(['SO-2', 'BKG-1']);
+    expect(s.outstandingPcs).toBe(8);
+    expect(s.late.map(r => r.doc_no)).toEqual(['SO-3', 'BKG-1']);
   });
 });

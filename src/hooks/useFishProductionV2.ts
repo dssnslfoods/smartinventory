@@ -41,6 +41,9 @@ export interface ProductionOrderRowV2 {
   started_at:    string | null;
   completed_at:  string | null;
   created_at:    string;
+  /** v76 — the weigh sheet was printed, which closed the order */
+  printed_at:      string | null;
+  printed_by_name: string | null;
 }
 
 export interface PieceWeight {
@@ -62,6 +65,8 @@ function normalise(raw: Record<string, unknown>): ProductionOrderRowV2 {
     pcs: num(raw.pcs), weighed_pcs: num(raw.weighed_pcs), weighed_kg: num(raw.weighed_kg),
     issued_pcs: num(raw.issued_pcs), issued_kg: num(raw.issued_kg),
     output_kg: numOrNull(raw.output_kg), byproduct_kg: numOrNull(raw.byproduct_kg), yield_pct: numOrNull(raw.yield_pct),
+    printed_at: (raw.printed_at as string | null | undefined) ?? null,
+    printed_by_name: (raw.printed_by_name as string | null | undefined) ?? null,
   };
 }
 
@@ -94,6 +99,9 @@ export function useProductionOrderV2(id: string | undefined) {
   });
 }
 
+/** Orders per spec request: 25 leaves room for 40 options each. */
+const SPEC_PART = 25;
+
 /** v64 — every spec option of a production order, with its detail. */
 export interface PoSpecRow {
   po_id:      string;
@@ -107,7 +115,8 @@ export interface PoSpecRow {
 /**
  * The full spec (Tier 1–3, packing, documents, special processes) of
  * production orders, through fn2_po_spec_rows: production and logistics
- * cannot read the order's option rows themselves.
+ * cannot read the order's option rows themselves. Asked for in parts: an order
+ * has a row per option, and one response holds at most 1,000 rows.
  */
 export function usePoSpecRows(poIds: string[]) {
   const ids = [...new Set(poIds)].sort();
@@ -115,9 +124,14 @@ export function usePoSpecRows(poIds: string[]) {
     queryKey: ['fish', 'po-spec', ids.join(',')],
     enabled: ids.length > 0,
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('fn2_po_spec_rows', { p_po_ids: ids });
-      if (error) throw error;
-      return (data ?? []) as PoSpecRow[];
+      const parts: string[][] = [];
+      for (let i = 0; i < ids.length; i += SPEC_PART) parts.push(ids.slice(i, i + SPEC_PART));
+      const rows = await Promise.all(parts.map(async part => {
+        const { data, error } = await supabase.rpc('fn2_po_spec_rows', { p_po_ids: part });
+        if (error) throw error;
+        return (data ?? []) as PoSpecRow[];
+      }));
+      return rows.flat();
     },
   });
 }
@@ -165,7 +179,7 @@ export function usePieceWeights(poId: string | undefined) {
 
 // ── Writes (RPC only) ────────────────────────────────────────────────────────
 
-function useProductionMutation<TVars>(fn: (vars: TVars) => Promise<void>) {
+function useProductionMutation<TVars, TOut = void>(fn: (vars: TVars) => Promise<TOut>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: fn,
@@ -209,6 +223,20 @@ export function useIssueManyV2() {
   return useProductionMutation(async (v: { poIds: string[] }) => {
     const { error } = await supabase.rpc('fn2_issue_many', { p_po_ids: v.poIds });
     if (error) throw error;
+  });
+}
+
+/**
+ * FR2-5.7 (v76) — record that the weigh sheets are printed: the pieces leave
+ * the pool at their average weight and the orders close, all or none. An
+ * order already printed is left as it is. Returns how many were printed for
+ * the first time.
+ */
+export function usePrintWeighSheets() {
+  return useProductionMutation(async (v: { poIds: string[] }) => {
+    const { data, error } = await supabase.rpc('fn2_print_weigh_sheets', { p_po_ids: v.poIds });
+    if (error) throw error;
+    return Number(data);
   });
 }
 

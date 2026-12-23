@@ -80,6 +80,9 @@ export interface SoSchedule {
 }
 
 export interface ProductionOrderV2 {
+  /** v76 — the weigh sheet was printed, which closed the order */
+  printed_at:      string | null;
+  printed_by_name: string | null;
   id:          string;
   po_no:       string;
   so_line_id:  string;
@@ -192,7 +195,7 @@ export function useSoProductionOrders(soId: string | undefined) {
     queryFn: async () => {
       const { data, error } = await supabase
         .from('fish_production_orders')
-        .select('id, po_no, so_line_id, schedule_id, pcs, status, '
+        .select('id, po_no, so_line_id, schedule_id, pcs, status, printed_at, printed_by_name, '
               + 'schedule:fish_schedules(delivery_date, site:fish_customer_sites(name))')
         .eq('so_id', soId as string)
         .order('po_no');
