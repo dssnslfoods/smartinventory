@@ -27,7 +27,7 @@ const box = cn('h-5 w-5 cursor-pointer accent-[var(--fish-accent)] disabled:curs
 export function ProductionSummary({ orders, prices, priceFailed, linkState, onClearFilters }: {
   orders: ProductionOrderRowV2[];
   prices: ReadonlyMap<string, number> | undefined;
-  priceFailed: boolean;
+  priceFailed: string | null;
   linkState: unknown;
   onClearFilters?: () => void;
 }) {
@@ -86,7 +86,7 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
         </div>
       )}
       {chosen.length > MAX && <FormError>{S.tooMany(MAX)}</FormError>}
-      {priceFailed && <FormError>{S.priceFailed}</FormError>}
+      {priceFailed && <FormError>{priceFailed}</FormError>}
       {done && <p className="flex items-center gap-1.5 text-sm text-emerald-700 [.dark_&]:text-emerald-300" role="status"><Check size={15} />{done}</p>}
 
       <div className="overflow-hidden rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>

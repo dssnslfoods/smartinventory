@@ -77,7 +77,11 @@ export function parseLimit(raw: string): number | null {
 
 export interface FilterContext {
   today: string;
-  /** Selling price/kg by po_id; left out, the price limits are not applied. */
+  /**
+   * Selling price/kg by po_id. Left out where prices are not shown: the price
+   * limits then do not apply. Prices not loaded are an empty map, so a limit
+   * lets nothing through rather than everything.
+   */
   prices?: ReadonlyMap<string, number>;
 }
 
@@ -127,6 +131,8 @@ export function filterProduction<T extends FilterOrder>(
     [k, [...counts[k]].map(([value, count]) => ({ value, count })).sort(order(k))])) as Record<PickField, FilterOption[]>;
   return { rows, options };
 }
+
+export const hasPriceLimit = (f: ProductionFilter) => parseLimit(f.priceMin) !== null || parseLimit(f.priceMax) !== null;
 
 /** A 'YYYY-MM-DD' some days later. */
 export function addDays(date: string, days: number): string {

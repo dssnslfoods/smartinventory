@@ -96,4 +96,13 @@ test('summary by delivery date, and issuing several orders at once', async ({ br
   await expect(x.getByRole('row').filter({ hasText: orders[0].soNo })).toContainText('50.00');
   await expect(x.getByRole('checkbox')).toHaveCount(0);
   await expect(x.getByRole('button', { name: 'เบิกที่เลือก' })).toHaveCount(0);
+
+  // Prices that cannot be read: a price limit shows nothing, never every order.
+  await x.route('**/rpc/fn2_po_price_rows', r => r.fulfill({ status: 500, body: '{}' }));
+  await x.reload();
+  await expect(x.getByRole('row').filter({ hasText: orders[0].soNo })).toBeVisible();
+  await x.getByRole('button', { name: 'ตัวกรองละเอียด' }).click();
+  await x.getByLabel('ราคาขาย/กก. (บาท) ต่ำสุด').fill('1');
+  await expect(x.getByRole('alert')).toContainText('จึงกรองด้วยราคาไม่ได้', { timeout: 20_000 });
+  await expect(x.getByRole('row').filter({ hasText: orders[0].soNo })).toHaveCount(0);
 });

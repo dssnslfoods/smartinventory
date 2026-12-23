@@ -4,7 +4,7 @@ import { Search, Factory, ChevronRight, LayoutGrid, SlidersHorizontal, Table2 } 
 import { usePoPrices, useProductionOrdersV2 } from '@/hooks/useFishProductionV2';
 import type { ProdStatus } from '@/hooks/useFishProduction';
 import { fmtDate, todayBangkok } from '@/lib/fishFormat';
-import { filterProduction, inStatus, NO_FILTER, PICKS, readFilter, type ProductionFilter } from '@/lib/productionFilter';
+import { filterProduction, hasPriceLimit, inStatus, NO_FILTER, PICKS, readFilter, type ProductionFilter } from '@/lib/productionFilter';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { ProdStatusBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
@@ -20,6 +20,7 @@ import { ACCENT, inputCls, ACCENT_INK, focusRing } from '@/components/fish/fishU
 const P = th.fish.productionV2;
 const S = th.fish.productionSummary;
 const F = th.fish.productionFilter;
+const NO_PRICES: ReadonlyMap<string, number> = new Map();
 const STATUSES: ProdStatus[] = ['PLANNED', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'];
 const filterStyle = { backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)', color: 'var(--text)' } as const;
 
@@ -49,8 +50,10 @@ export function FishProductionV2Page() {
   const inScope = useMemo(() => orders.filter(o => inStatus(o, filter.status)), [orders, filter.status]);
   const { data: prices, error: priceError } = usePoPrices(summary ? inScope.map(o => o.po_id) : []);
   const { rows: list, options } = useMemo(
-    () => filterProduction(inScope, filter, { today, prices: summary ? prices : undefined }),
+    () => filterProduction(inScope, filter, { today, prices: summary ? prices ?? NO_PRICES : undefined }),
     [inScope, filter, today, summary, prices]);
+  // A price limit cannot be judged before the prices are here.
+  const waiting = summary && hasPriceLimit(filter) && !prices && !priceError;
   const inPanel = PICKS.filter(k => filter[k].length > 0).length
     + (summary && (filter.priceMin.trim() || filter.priceMax.trim()) ? 1 : 0);
   const clear = inScope.length > 0 ? () => setFilter({ ...NO_FILTER, status: filter.status }) : undefined;
@@ -95,12 +98,12 @@ export function FishProductionV2Page() {
 
       <ProductionDateFilter filter={filter} today={today} onChange={change} />
       {panel && <ProductionFilterPanel filter={filter} options={options} withPrice={summary} onChange={change} />}
-      {!isLoading && <ProductionFilterChips filter={filter} withPrice={summary} shown={list.length} total={inScope.length} onChange={change} />}
+      {!isLoading && !waiting && <ProductionFilterChips filter={filter} withPrice={summary} shown={list.length} total={inScope.length} onChange={change} />}
 
-      {isLoading ? (
+      {isLoading || waiting ? (
         <TableSkeleton />
       ) : summary ? (
-        <ProductionSummary orders={list} prices={prices} priceFailed={!!priceError} linkState={linkState} onClearFilters={clear} />
+        <ProductionSummary orders={list} prices={prices} priceFailed={priceError ? (hasPriceLimit(filter) ? F.priceFailed : S.priceFailed) : null} linkState={linkState} onClearFilters={clear} />
       ) : list.length === 0 ? (
         <div className="rounded-xl border" style={{ backgroundColor: 'var(--bg-card)', borderColor: 'var(--border)' }}>
           {clear ? <EmptyState variant="noMatch" onClearFilters={clear} /> : <EmptyState icon={Factory} title={P.empty} />}

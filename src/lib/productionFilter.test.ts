@@ -56,6 +56,9 @@ describe('filterProduction', () => {
     expect(nos(all, { priceMin: '351' }, prices)).toBe('2');
     expect(nos(all, { priceMin: '351' })).toBe('123');
     expect(nos(all, { priceMin: 'x' }, prices)).toBe('123');
+    // Prices not loaded: a limit lets nothing through, no limit everything.
+    expect(nos(all, { priceMin: '1' }, new Map())).toBe('');
+    expect(nos(all, {}, new Map())).toBe('123');
   });
   it('searches shop, lot and spec too', () => {
     const all = [o('1', { site_name: 'สวนกุหลาบ' }), o('2', { lot_no: 'LOT-9' }), o('3', { packing: 'ถุงรายตัว' })];
