@@ -7,11 +7,10 @@
 -- nothing. The last result lists each table, rows backed up and rows left.
 --
 -- Clears (flow v1 and v2): lots, stock ledger, price rounds and requests,
---   demands, allocations, bookings, sales orders, production, weights,
+--   the selling price per size (purchasing sets round 1 again), demands, allocations, bookings, sales orders, production, weights,
 --   deliveries, invoices, SmartFishFlow notifications, and the document
 --   counters, so numbers start again at 001.
--- Keeps: customers and their sites, species, weight classes, the current
---   selling price per size (fish_species_prices), price rules, cut options,
+-- Keeps: customers and their sites, species, weight classes, price rules, cut options,
 --   processing methods, depots, label sizes, settings, users and roles, and
 --   the audit log (append-only; one line is added saying what was cleared).
 -- Never touches Smart Inventory.
@@ -36,7 +35,7 @@ DO $clear$
 DECLARE
   v_slug    TEXT := 'nsl-food-service';   -- the only company to clear
   v_tables  TEXT[] := ARRAY[
-    'auction_lots', 'fish_lot_groups', 'pool_ledger', 'price_requests', 'fish_price_rounds',
+    'auction_lots', 'fish_lot_groups', 'pool_ledger', 'price_requests', 'fish_price_rounds', 'fish_species_prices',
     'fish_demands', 'allocations', 'fish_bookings', 'fish_booking_lines', 'fish_schedules',
     'sales_orders', 'sales_order_lines', 'sales_order_processing', 'fish_so_lines', 'fish_so_line_options',
     'production_orders', 'production_order_lines', 'fish_production_orders', 'fish_piece_weights',
