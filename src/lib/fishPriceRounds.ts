@@ -36,6 +36,15 @@ export function marginPct(price: number | null, cost: number | null): number | n
   return Math.round(((price - cost) / cost) * 1000) / 10;
 }
 
+/** Change from an earlier price: baht/kg and percent of it (null when it was 0). */
+export function priceChange(price: number | null, from: number | null): { baht: number; pct: number | null } | null {
+  if (price === null || from === null) return null;
+  return {
+    baht: Math.round((price - from) * 100) / 100,
+    pct:  from > 0 ? Math.round(((price - from) / from) * 1000) / 10 : null,
+  };
+}
+
 /** Totals of the booking lines taken at one or more price rounds (cancelled bookings left out). */
 export function bookingTotals(lines: readonly {
   booking_id: string; booking_status: string; pcs: number; released_pcs: number; open_pcs: number; in_so_pcs: number;

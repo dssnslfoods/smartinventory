@@ -145,6 +145,7 @@ agreed with the project owner; everything else follows the SRS exactly.
 | R18 | Flow v2 sale price from the booking (owner 2026-12-22): `fish_booking_lines.sale_price_per_kg`, required per item in `fn2_book_species`; purchase price <= booking sale price <= sales order sale price (equal allowed, replaces R16's strict rule); `v2_so_lines.min_sale_price_per_kg` is the line's floor; bookings before v74 keep NULL and the purchase price as floor; `fn2_book` is closed to clients (SRS v2 appendix B #29) | done (`migration_v74.sql`) |
 | R19 | Flow v2 receipt by the piece (owner 2026-12-23): receiving asks for pieces only; the client sends `fn2_receive_lot` kg = pieces × the middle of the weight class, so cost uses the class average while the customer still pays for the kg production weighs (SRS v2 appendix B #30) | done (no migration) |
 | R20 | Flow v2 cost of a sale at the average weight (owner 2026-12-23): `rpt2_margin` cost = issued pieces × average received kg × cost/kg; sales stay weighed kg × price (SRS v2 appendix B #31) | done (`migration_v75.sql`) |
+| R21 | Flow v2 price set against its history (owner 2026-12-23): no price rules in v2 (`/fish/pricing/rules` is hidden and redirects to `/fish/pricing`; v1 keeps it), the set-price dialog lists the size's earlier rounds with the change from round to round (SRS v2 appendix B #32) | done (no migration) |
 
 Locked sidebar entries in `src/pages/fish/FishLayout.tsx` are tagged with the
 phase that unlocks them. Unlock an entry in the same PR as its phase.

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parsePrice, marginPct, bookingTotals } from './fishPriceRounds';
+import { parsePrice, marginPct, priceChange, bookingTotals } from './fishPriceRounds';
 
 describe('parsePrice', () => {
   it('takes baht with up to two decimals, zero included', () => {
@@ -20,6 +20,20 @@ describe('marginPct', () => {
     expect(marginPct(null, 100)).toBeNull();
     expect(marginPct(100, 0)).toBeNull();
     expect(marginPct(100, null)).toBeNull();
+  });
+});
+
+describe('priceChange', () => {
+  it('is the difference in baht and in percent of the earlier price', () => {
+    expect(priceChange(330, 300)).toEqual({ baht: 30, pct: 10 });
+    expect(priceChange(45, 50)).toEqual({ baht: -5, pct: -10 });
+    expect(priceChange(100.1, 100)).toEqual({ baht: 0.1, pct: 0.1 });
+    expect(priceChange(50, 50)).toEqual({ baht: 0, pct: 0 });
+  });
+  it('has no percent over a zero price, and nothing without both prices', () => {
+    expect(priceChange(10, 0)).toEqual({ baht: 10, pct: null });
+    expect(priceChange(10, null)).toBeNull();
+    expect(priceChange(null, 10)).toBeNull();
   });
 });
 
