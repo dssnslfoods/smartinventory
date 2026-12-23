@@ -1636,6 +1636,38 @@ export const th = {
       priceFailed:'โหลดราคาขายไม่ได้ ส่วนอื่นของตารางยังใช้ได้',
     },
 
+    // The detailed filter of the v2 production orders.
+    productionFilter: {
+      open:      'ตัวกรองละเอียด',
+      panel:     'ตัวกรองละเอียด',
+      fields: {
+        tier1: 'Tier 1', tier2: 'Tier 2', tier3: 'Tier 3',
+        customer: 'ชื่อลูกค้า', site: 'ชื่อร้าน', fish: 'ปลา / ขนาด', lot: 'ล็อต', stage: 'ความคืบหน้า',
+      },
+      stages: {
+        UNWEIGHED: 'ยังไม่ชั่ง', WEIGHING: 'ชั่งยังไม่ครบ', WEIGHED: 'ชั่งครบแล้ว',
+        TO_ISSUE: 'ชั่งแล้วรอเบิก', ISSUED: 'เบิกครบแล้ว',
+      },
+      date:      'วันที่ส่ง',
+      price:     'ราคาขาย/กก. (บาท)',
+      min:       'ต่ำสุด',
+      max:       'สูงสุด',
+      any:       'ทั้งหมด',
+      unset:     'ไม่ระบุ',
+      nPicked:   (n: number) => `เลือก ${n} รายการ`,
+      findIn:    (label: string) => `ค้นหา${label}`,
+      noOption:  'ไม่มีตัวเลือก',
+      quick:     'ช่วงวันที่ส่ง',
+      today:     'วันนี้',
+      tomorrow:  'พรุ่งนี้',
+      week:      '7 วันข้างหน้า',
+      late:      'เลยวันส่ง',
+      priceFailed: 'โหลดราคาขายไม่ได้ จึงกรองด้วยราคาไม่ได้ เอาตัวกรองราคาออกเพื่อดูรายการ',
+      badDates:  'วันที่เริ่มอยู่หลังวันที่สิ้นสุด',
+      found:     (n: number, all: number) => `พบ ${n} จาก ${all} ใบ`,
+      remove:    (text: string) => `เอาตัวกรองออก ${text}`,
+    },
+
     productionV2: {
       title:        'ใบสั่งผลิต',
       subtitle:     'ชั่งปลารายตัว เบิกจาก Pool บันทึกผลผลิต และปิดงานตามแผนส่ง',
@@ -1646,7 +1678,7 @@ export const th = {
       deliveryDate: 'วันที่ส่ง',
       openOnly:     'งานที่ยังไม่ปิด',
       allStatus:    'ทุกสถานะ',
-      search:       'ใบสั่งผลิต / ใบสั่งขาย / ลูกค้า',
+      search:       'ใบสั่งผลิต / ใบสั่งขาย / ลูกค้า / ร้าน / ล็อต',
       empty:        'ไม่มีใบสั่งผลิต',
       notFound:     'ไม่พบใบสั่งผลิตนี้ หรือคุณไม่มีสิทธิ์ดู',
       back:         'กลับไปรายการใบสั่งผลิต',
