@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Search, Fish } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { usePoolGroupBalance, type PoolGroupBalance } from '@/hooks/useFishLotsV2';
@@ -7,8 +6,9 @@ import { fmtKg, fmtDate, daysSince } from '@/lib/fishFormat';
 import { avgKg } from '@/lib/fishLotGroups';
 import { th } from '@/i18n/th';
 import { SortHeader, Pager, DepletedBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
-import { inputCls, compareBy, type SortDir, ACCENT_INK } from '@/components/fish/fishUiShared';
+import { inputCls, compareBy, type SortDir, ACCENT_INK, focusRing } from '@/components/fish/fishUiShared';
 import { cn } from '@/utils/format';
+import { LotDetailV2 } from './FishLotDetailV2Page';
 
 // Flow v2, FR2-1.5 — the pool per lot and weight class, counted in pieces and
 // kg, from v2_pool_balance (no cost columns, so production may read it).
@@ -29,8 +29,8 @@ type ClassSum = {
 };
 
 export function FishPoolV2Page() {
-  const navigate = useNavigate();
   const role = useFishRole();
+  // The lot's detail shows its cost, which production must not see.
   const canOpenLot = role !== null && role !== 'production';
   const { data: rows = [], isLoading } = usePoolGroupBalance();
 
@@ -39,6 +39,7 @@ export function FishPoolV2Page() {
   const [classId, setClassId] = useState('');
   const [sort, setSort] = useState<{ col: Col; dir: SortDir }>({ col: 'received_at', dir: 'asc' });
   const [page, setPage] = useState(1);
+  const [openId, setOpenId] = useState<string | null>(null);
 
   // Summary per species × weight class, over every row (not just the page).
   const byClass = useMemo(() => {
@@ -201,10 +202,13 @@ export function FishPoolV2Page() {
                       return (
                         <tr
                           key={r.lot_group_id}
-                          onClick={canOpenLot ? () => navigate(`/fish/lots/${r.lot_id}`) : undefined}
+                          onClick={canOpenLot ? () => setOpenId(r.lot_id) : undefined}
                           className={cn('transition-colors', canOpenLot && 'cursor-pointer hover:bg-[var(--bg-alt)]')}
                         >
-                          <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{r.lot_no}</td>
+                          <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>
+                            {/* Reaches the row's click by keyboard too. */}
+                            {canOpenLot ? <button type="button" className={`rounded hover:underline ${focusRing}`}>{r.lot_no}</button> : r.lot_no}
+                          </td>
                           <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{r.species}</td>
                           <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>{r.weight_class}</td>
                           <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text)' }}>{fmtDate(r.received_at)}</td>
@@ -228,6 +232,8 @@ export function FishPoolV2Page() {
           )}
         </div>
       </div>
+
+      {openId && <LotDetailV2 id={openId} onClose={() => setOpenId(null)} />}
     </div>
   );
 }

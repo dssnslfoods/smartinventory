@@ -9,6 +9,7 @@ import { fmtKg, fmtBaht, fmtDate, toCsv, downloadCsv } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
 import { LotStatusBadge, SortHeader, Pager, DepletedBadge, TableSkeleton, EmptyState } from '@/components/fish/FishUi';
 import { isDepletedKg } from '@/lib/lotInsights';
+import { LotDetailV2 } from './FishLotDetailV2Page';
 import { inputCls, compareBy, type SortDir, openDatePicker, focusRing } from '@/components/fish/fishUiShared';
 
 // FR-1.5 — lot list: search, filter (date, species, status), sort, page, CSV.
@@ -43,6 +44,7 @@ export function FishLotsPage() {
   const [to, setTo]           = useState('');
   const [sort, setSort]       = useState<{ col: Col; dir: SortDir }>({ col: 'auction_date', dir: 'desc' });
   const [page, setPage]       = useState(1);
+  const [openId, setOpenId]   = useState<string | null>(null);
 
   const balanceByLot = useMemo(
     () => new Map(balances.map(b => [b.lot_id, b.on_hand_kg])),
@@ -202,10 +204,15 @@ export function FishLotsPage() {
                   {pageRows.map(l => (
                     <tr
                       key={l.id}
-                      onClick={() => navigate(`/fish/lots/${l.id}`)}
+                      // A v2 lot opens over the list, which keeps its filters and place;
+                      // a v1 lot still has only its page.
+                      onClick={() => (showPcs && isV2Lot(l) ? setOpenId(l.id) : navigate(`/fish/lots/${l.id}`))}
                       className="cursor-pointer hover:bg-[var(--bg-alt)] transition-colors"
                     >
-                      <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>{l.lot_no}</td>
+                      <td className="px-3 py-2.5 font-mono text-xs whitespace-nowrap" style={{ color: 'var(--text)' }}>
+                        {/* Reaches the row's click by keyboard too. */}
+                        <button type="button" className={`rounded hover:underline ${focusRing}`}>{l.lot_no}</button>
+                      </td>
                       <td className="px-3 py-2.5 whitespace-nowrap" style={{ color: 'var(--text)' }}>{fmtDate(l.auction_date)}</td>
                       <td className="px-3 py-2.5" style={{ color: 'var(--text)' }}>
                         {l.species?.name_th ?? '–'}
@@ -234,6 +241,8 @@ export function FishLotsPage() {
           </>
         )}
       </div>
+
+      {openId && <LotDetailV2 id={openId} onClose={() => setOpenId(null)} />}
     </div>
   );
 }
