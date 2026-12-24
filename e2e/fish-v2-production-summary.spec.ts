@@ -15,16 +15,29 @@ test('summary by delivery date, and one weigh sheet for the orders ticked', asyn
   const prints = await countPrints(p);
 
   await p.goto('/fish/production');
-  await p.getByRole('button', { name: 'สรุปตามวันที่ส่ง' }).click();
-  await expect(p).toHaveURL(/view=summary/);
+  // The table is the first view; the cards are one click away.
+  const view = (name: string) => p.getByRole('button', { name, exact: true });
+  await expect(view('สรุปตามวันที่ส่ง')).toHaveAttribute('aria-pressed', 'true');
+  await view('การ์ด').click();
+  await expect(p).toHaveURL(/view=cards/);
+  await expect(p.getByRole('table')).toHaveCount(0);
+  await view('สรุปตามวันที่ส่ง').click();
+  await expect(p).not.toHaveURL(/view=/);
   const table = p.getByRole('table', { name: 'สรุปตามวันที่ส่ง' });
   const row = (i: number) => table.getByRole('row').filter({ hasText: orders[i].soNo });
-  await expect(row(0).getByRole('cell').nth(2)).toHaveText('ขอดเกล็ด');
-  await expect(row(0).getByRole('cell').nth(4)).toHaveText('ร้านจองตัว');
-  await expect(row(0).getByRole('cell').nth(5)).toHaveText('หน้าร้าน');
-  await expect(row(0).getByRole('cell').nth(6)).toHaveText('2');
-  await expect(row(0).getByRole('cell').nth(7)).toHaveText('50.00');
+  await expect(row(0).getByRole('cell').nth(3)).toHaveText('ขอดเกล็ด');
+  await expect(row(0).getByRole('cell').nth(5)).toHaveText('ร้านจองตัว');
+  await expect(row(0).getByRole('cell').nth(6)).toHaveText('หน้าร้าน');
+  await expect(row(0).getByRole('cell').nth(7)).toHaveText('2');
+  await expect(row(0).getByRole('cell').nth(8)).toHaveText('50.00');
   await expect(row(0)).toContainText('ยังไม่พิมพ์');
+
+  // Column 1 numbers the orders 1..n in the order shown.
+  await expect(table.getByRole('columnheader').first()).toHaveText('ลำดับ');
+  const orderRows = table.getByRole('row').filter({ hasText: 'SO-' });
+  const numbers = await orderRows.evaluateAll(rs => rs.map(r => r.querySelector('td')?.textContent));
+  expect(numbers.length).toBeGreaterThanOrEqual(3);
+  expect(numbers).toEqual(numbers.map((_, i) => String(i + 1)));
 
   const print = p.getByRole('button', { name: 'พิมพ์ใบชั่ง' });
   await expect(print).toBeDisabled();
@@ -47,7 +60,7 @@ test('summary by delivery date, and one weigh sheet for the orders ticked', asyn
   // Someone else prints the second order first; the list still goes through.
   const other = await login(browser, 'production2');
   await countPrints(other);
-  await other.goto('/fish/production');
+  await other.goto('/fish/production?view=cards');
   await other.getByRole('link').filter({ hasText: orders[1].soNo }).click();
   await other.getByRole('button', { name: 'พิมพ์ใบชั่ง' }).click();
   await dialog(other).getByRole('button', { name: 'พิมพ์และปิดใบสั่งผลิต 1 ใบ' }).click();
@@ -64,7 +77,7 @@ test('summary by delivery date, and one weigh sheet for the orders ticked', asyn
   await expect(print).toBeDisabled();
 
   // Every order of the day with one tick.
-  const day = (await row(2).getByRole('cell').nth(1).innerText()).trim();
+  const day = (await row(2).getByRole('cell').nth(2).innerText()).trim();
   await p.getByRole('textbox', { name: /ใบสั่งผลิต/ }).fill(orders[2].soNo);
   await p.getByRole('checkbox', { name: `เลือกทุกใบที่ยังไม่พิมพ์ของวันที่ ${day}` }).check();
   await print.click();
@@ -96,7 +109,7 @@ test('summary by delivery date, and one weigh sheet for the orders ticked', asyn
   await expect(p.getByRole('button', { name: 'ตัวกรองละเอียด (3)' })).toBeVisible();
   await row(0).getByRole('link').click();
   await p.getByRole('link', { name: 'กลับไปรายการใบสั่งผลิต' }).click();
-  await expect(p).toHaveURL(/view=summary/);
+  await expect(p).toHaveURL(/\/fish\/production$/);
   await expect(row(0)).toBeVisible();
   await expect(row(1)).toHaveCount(0);
   await p.getByRole('button', { name: `เอาตัวกรองออก ล็อต: ${orders[0].lotNo}` }).click();
@@ -106,7 +119,7 @@ test('summary by delivery date, and one weigh sheet for the orders ticked', asyn
 
   // The executive reads the summary with prices, but prints nothing.
   const x = await login(browser, 'exec2');
-  await x.goto('/fish/production?view=summary');
+  await x.goto('/fish/production');
   await x.getByRole('combobox', { name: 'สถานะ' }).selectOption({ label: 'ทุกสถานะ' });
   await expect(x.getByRole('row').filter({ hasText: orders[0].soNo })).toContainText('50.00');
   await expect(x.getByRole('checkbox')).toHaveCount(0);

@@ -15,7 +15,7 @@ test('print the weigh sheet of an order: it closes, and a reprint changes nothin
   const prints = await countPrints(p);
   let calls = 0;
   p.on('request', r => { if (r.url().includes('/rpc/fn2_print_weigh_sheets')) calls += 1; });
-  await p.goto('/fish/production');
+  await p.goto('/fish/production?view=cards');
   const card = p.getByRole('link').filter({ hasText: soNo });
   await expect(card).toContainText('ร้านจองตัว · หน้าร้าน');
   await expect(card).toContainText('ขอดเกล็ด · ลังโฟม');

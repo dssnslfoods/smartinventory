@@ -40,6 +40,8 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
 
   const dates = useMemo(() => summariseByDate(orders), [orders]);
   const rows = useMemo(() => dates.flatMap(d => d.cuts.flatMap(c => c.rows)), [dates]);
+  // Running number in the order shown, across the dates.
+  const no = useMemo(() => new Map(rows.map((r, i) => [r.po_id, i + 1])), [rows]);
   // Only what is on screen counts. A printed order may be ticked to reprint it.
   const chosen = rows.filter(r => ticked.has(r.po_id) && r.status !== 'CANCELLED');
 
@@ -49,7 +51,7 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
     return next;
   });
 
-  const cols = canPrint ? 11 : 10;
+  const cols = canPrint ? 12 : 11;
   return (
     <div className="space-y-3">
       {canPrint && (
@@ -73,6 +75,7 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
             <table className="w-full min-w-[1080px] text-sm" aria-label={S.title}>
               <thead>
                 <tr className="text-left text-xs" style={{ backgroundColor: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
+                  <th className="w-14 px-3 py-2.5 text-right font-medium whitespace-nowrap">{S.no}</th>
                   {canPrint && <th className="w-11 px-3 py-2.5"><span className="sr-only">{S.choose}</span></th>}
                   <th className="px-3 py-2.5 font-medium">{P.deliveryDate}</th>
                   <th className="px-3 py-2.5 font-medium">{P.tier1}</th>
@@ -92,13 +95,14 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
                 return (
                   <tbody key={d.date} className="divide-y border-t" style={{ borderColor: 'var(--border)' }}>
                     <tr className="bg-fish-soft">
+                      <td />
                       {canPrint && (
                         <td className="px-3 py-2">
                           <input type="checkbox" className={box} checked={all} disabled={ready.length === 0}
                             onChange={e => tick(ready, e.target.checked)} aria-label={S.chooseDay(fmtDate(d.date))} />
                         </td>
                       )}
-                      <th colSpan={cols - (canPrint ? 1 : 0)} scope="rowgroup" className="px-3 py-2 text-left font-semibold" style={text}>
+                      <th colSpan={cols - (canPrint ? 2 : 1)} scope="rowgroup" className="px-3 py-2 text-left font-semibold" style={text}>
                         {S.day(fmtDate(d.date), d.orders, d.pcs)}
                       </th>
                     </tr>
@@ -109,6 +113,7 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
                         const price = prices?.get(r.po_id);
                         return (
                           <tr key={r.po_id} className="align-top transition-colors hover:bg-[var(--bg-alt)]" style={text}>
+                            <td className="px-3 py-3 text-right tabular-nums" style={muted}>{no.get(r.po_id)}</td>
                             {canPrint && (
                               <td className="px-3 py-3">
                                 <input type="checkbox" className={box} checked={can && ticked.has(r.po_id)} disabled={!can}
@@ -140,7 +145,7 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
                       }),
                       ...(c.rows.length > 1 ? [(
                         <tr key={`sum-${c.key}`} className="text-xs" style={{ backgroundColor: 'var(--bg-alt)', color: 'var(--text-muted)' }}>
-                          <td colSpan={canPrint ? 6 : 5} className="px-3 py-2 text-right">
+                          <td colSpan={canPrint ? 7 : 6} className="px-3 py-2 text-right">
                             {S.cutTotal([c.tier1, c.tier2].filter(Boolean).join(' · ') || P.none, c.rows.length)}
                           </td>
                           <td className="px-3 py-2 text-right text-sm font-semibold tabular-nums" style={text}>{c.pcs}</td>
