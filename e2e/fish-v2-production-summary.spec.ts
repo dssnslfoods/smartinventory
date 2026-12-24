@@ -102,6 +102,7 @@ test('summary by delivery date, and one weigh sheet for the orders ticked', asyn
   await expect(label).toContainText('TH-MHC');
   await expect(label).toContainText(`วันที่ส่ง ${day}`);
   await expect(label).toContainText('รวม 6 ตัว');
+  await expect(label).toContainText(/น้ำหนักรวม\s*กก\./);   // written in by hand
   await expect(label).toContainText('ขอดเกล็ด · ลังโฟม');
   for (const o of orders) await expect(label).toContainText(o.lotNo);
   await expect(label).not.toContainText('50.00');

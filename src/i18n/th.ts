@@ -1672,6 +1672,8 @@ export const th = {
       pcs:       (n: number) => `${n} ตัว`,
       date:      'วันที่ส่ง',
       total:     (n: number) => `รวม ${n} ตัว`,
+      weight:    'น้ำหนักรวม',
+      kg:        'กก.',
       box:       'กล่องที่',
     },
 
