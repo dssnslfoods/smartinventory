@@ -143,7 +143,7 @@ export async function closedOrder(
   const { soNo, lotNo, sales: s, orderUrl } = await confirmedOrder(browser, customer);
   const p = await login(browser, 'production2');
   await countPrints(p);
-  await p.goto('/fish/production');
+  await p.goto('/fish/production?view=cards');
   await p.getByRole('link').filter({ hasText: soNo }).click();
   await p.getByRole('button', { name: 'พิมพ์ใบชั่ง' }).click();
   await dialog(p).getByRole('button', { name: 'พิมพ์และปิดใบสั่งผลิต 1 ใบ' }).click();

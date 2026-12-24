@@ -14,10 +14,10 @@ import { PrintMark } from '@/components/fish/PrintMark';
 import { ProductionSummary } from '@/components/fish/ProductionSummary';
 import { inputCls, ACCENT_INK, focusRing } from '@/components/fish/fishUiShared';
 
-// Flow v2, FR2-5.1 — one card per production order (one delivery schedule):
-// customer, site, date, group, pieces and spec, no price. Open work first, by
-// delivery date; large cards for tablets. v70 adds the summary by delivery
-// date (?view=summary, so coming back from an order keeps it).
+// Flow v2, FR2-5.1 — the production orders (one per delivery schedule), open
+// work first, by delivery date. The page opens on the summary table (v70);
+// ?view=cards shows a card per order without a price, large enough for
+// tablets. The view is in the address, so coming back from an order keeps it.
 
 const P = th.fish.productionV2;
 const S = th.fish.productionSummary;
@@ -31,7 +31,7 @@ export function FishProductionV2Page() {
   const [params] = useSearchParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const summary = params.get('view') === 'summary';
+  const summary = params.get('view') !== 'cards';
   const [filter, setFilter] = useState<ProductionFilter>(() => readFilter(location.state));
   const [panel, setPanel] = useState(false);
   const change = (patch: Partial<ProductionFilter>) => setFilter(f => ({ ...f, ...patch }));
@@ -85,10 +85,10 @@ export function FishProductionV2Page() {
           <SlidersHorizontal size={15} aria-hidden />{F.open}{inPanel > 0 && ` (${inPanel})`}
         </button>
         <div role="group" aria-label={S.view} className="flex w-full gap-1 rounded-lg border p-1 sm:ml-auto sm:w-auto" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-card)' }}>
-          {([[false, S.cards, LayoutGrid], [true, S.title, Table2]] as const).map(([on, label, Icon]) => (
+          {([[true, S.title, Table2], [false, S.cards, LayoutGrid]] as const).map(([on, label, Icon]) => (
             <button
               key={label} type="button" aria-pressed={summary === on}
-              onClick={() => navigate({ search: on ? '?view=summary' : '' }, { replace: true, state: filter })}
+              onClick={() => navigate({ search: on ? '' : '?view=cards' }, { replace: true, state: filter })}
               className={cn('flex flex-1 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors duration-150 ease-out', focusRing, summary === on && 'bg-fish-soft text-fish-ink')}
               style={summary === on ? undefined : { color: 'var(--text-muted)' }}
             >
