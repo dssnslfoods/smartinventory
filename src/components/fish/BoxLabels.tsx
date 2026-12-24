@@ -13,9 +13,9 @@ import { FormError, PrimaryButton, SecondaryButton } from '@/components/fish/Fis
 import { PAGE_W, usePrintOverlay } from '@/components/fish/usePrintOverlay';
 
 // The label for the customer's boxes: one A4 page per shop and delivery date
-// with the shop, its address, the date and what is inside. No price. The box
-// number is written by hand, as the system does not know how many boxes there
-// are. Printing records nothing and can be repeated.
+// with the shop, its address, the date and what is inside. No price. Production
+// write the total weight and the box number by hand: the pieces are weighed on
+// paper, and the system does not know how many boxes there are. Printing records nothing and can be repeated.
 
 const L = th.fish.boxLabel;
 
@@ -34,6 +34,8 @@ const CSS = `
 .bl-fit > * { flex-shrink: 0; }
 .bl-band { display: flex; justify-content: space-between; align-items: center; gap: 24px; border: 3px solid #111; padding: 8px 18px; font-size: 40px; font-weight: 700; }
 .bl-item { display: flex; justify-content: space-between; gap: 24px; padding: ${px(10)} 0; border-top: 1px solid #777; }
+.bl-weight { display: flex; align-items: flex-end; gap: 16px; height: 84px; box-sizing: border-box; border: 3px solid #111; padding: 0 18px 12px; font-size: 40px; font-weight: 700; line-height: 1.2; }
+.bl-weight > .bl-line { flex: 1; border-bottom: 3px solid #111; }
 .bl-write { display: inline-block; width: 120px; border-bottom: 3px solid #111; }
 .bl-nw { white-space: nowrap; }
 .bl-sub { color: #444; }
@@ -153,6 +155,9 @@ function Label({ label: l, ship, spec, sender, depot, origin }: {
       <div className="bl-band">
         <span className="bl-nw">{L.date} {fmtDate(l.head.delivery_date)}</span>
         <span className="bl-nw">{L.total(l.pcs)}</span>
+      </div>
+      <div className="bl-weight">
+        <span className="bl-nw">{L.weight}</span><span className="bl-line" /><span className="bl-nw">{L.kg}</span>
       </div>
       <footer style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 24 }}>
         <span className="bl-nw" style={{ fontSize: 34, fontWeight: 700 }}>{L.box} <span className="bl-write" /> / <span className="bl-write" /></span>
