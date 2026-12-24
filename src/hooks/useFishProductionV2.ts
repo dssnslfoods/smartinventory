@@ -136,6 +136,51 @@ export function usePoSpecRows(poIds: string[]) {
   });
 }
 
+/** Where the pieces of a production order go, for its box label. */
+export interface PoShipTo {
+  site_id:      string;
+  /** the shop's own address, or its customer's */
+  address:      string | null;
+  contact_name: string | null;
+  phone:        string | null;
+}
+
+interface ShipToRow {
+  id: string;
+  schedule: {
+    site: { id: string; address: string | null; customer: { address: string | null; contact_name: string | null; phone: string | null } | null } | null;
+  } | null;
+}
+
+export function usePoShipTo(poIds: string[]) {
+  const ids = [...new Set(poIds)].sort();
+  return useQuery({
+    queryKey: ['fish', 'po-ship-to', ids.join(',')],
+    enabled: ids.length > 0,
+    queryFn: async () => {
+      const out = new Map<string, PoShipTo>();
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data, error } = await supabase
+          .from('fish_production_orders')
+          .select('id, schedule:fish_schedules(site:fish_customer_sites(id, address, customer:customers(address, contact_name, phone)))')
+          .in('id', ids.slice(i, i + 100));
+        if (error) throw error;
+        for (const r of (data ?? []) as unknown as ShipToRow[]) {
+          const site = r.schedule?.site;
+          if (!site) continue;
+          out.set(r.id, {
+            site_id: site.id,
+            address: site.address?.trim() || site.customer?.address?.trim() || null,
+            contact_name: site.customer?.contact_name?.trim() || null,
+            phone: site.customer?.phone?.trim() || null,
+          });
+        }
+      }
+      return out;
+    },
+  });
+}
+
 /**
  * v70 — the selling price per kg of production orders (spec included, no
  * cost), by po_id. Asked for in parts: one response holds at most 1,000 rows.

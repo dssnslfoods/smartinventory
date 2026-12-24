@@ -88,6 +88,29 @@ test('summary by delivery date, and one weigh sheet for the orders ticked', asyn
   await expect(row(2)).toContainText('พิมพ์แล้ว');
   await expect(row(2).getByRole('checkbox')).toBeEnabled();
 
+  // Box labels: orders for one shop on one day share an A4 label, printed or
+  // not, without a price; printing one records nothing.
+  await p.getByRole('textbox', { name: /ใบสั่งผลิต/ }).fill('');
+  for (const i of [0, 1, 2]) await row(i).getByRole('checkbox').check();
+  let writes = 0;
+  p.on('request', r => { if (r.url().includes('/rpc/fn2_print_weigh_sheets')) writes += 1; });
+  const before = await prints();
+  await p.getByRole('button', { name: 'พิมพ์ label แปะกล่อง' }).click();
+  const label = dialog(p).getByRole('article', { name: 'ร้านจองตัว · หน้าร้าน' });
+  await expect(label).toHaveCount(1);
+  await expect(label).toContainText('59 ถนนจอง');
+  await expect(label).toContainText('TH-MHC');
+  await expect(label).toContainText(`วันที่ส่ง ${day}`);
+  await expect(label).toContainText('รวม 6 ตัว');
+  await expect(label).toContainText('ขอดเกล็ด · ลังโฟม');
+  for (const o of orders) await expect(label).toContainText(o.lotNo);
+  await expect(label).not.toContainText('50.00');
+  await dialog(p).getByRole('button', { name: 'พิมพ์ label', exact: true }).click();
+  expect(await prints()).toBe(before + 1);
+  await p.keyboard.press('Escape');
+  await expect(dialog(p)).toHaveCount(0);
+  expect(writes).toBe(0);
+
   // The detailed filter: values with counts, price limits, and it survives a visit to an order.
   await p.getByRole('textbox', { name: /ใบสั่งผลิต/ }).fill('');
   await p.getByRole('button', { name: 'ตัวกรองละเอียด' }).click();

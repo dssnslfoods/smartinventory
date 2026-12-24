@@ -12,6 +12,7 @@ import { COLS, packPages, rowsThatFit, sheetBlocks, type SheetBlock } from '@/li
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
 import { FormError, PrimaryButton, SecondaryButton } from '@/components/fish/FishUi';
+import { PAGE_W, usePrintOverlay } from '@/components/fish/usePrintOverlay';
 
 // v76 (FR2-5.7) — the weigh sheet: one entry per production order with a box
 // per piece, numbered in light grey, for production to write the weights on.
@@ -24,8 +25,7 @@ const P = th.fish.productionV2;
 const W = th.fish.weighSheet;
 const TIERS = th.fish.cutOptionMaster.tiers;
 
-const PAGE_W = 794;               // A4 at 96 dpi
-const PAGE_H = 1123;
+const PAGE_H = 1123;              // A4 at 96 dpi
 const PAD = 38;                   // 10 mm
 const HEAD = 74;
 const FOOT = 52;
@@ -98,30 +98,8 @@ export function WeighSheet({ orders, onClose, onPrinted }: {
     return () => { live = false; };
   }, [ready, blocks]);
 
-  const box = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(1);
-  const close = useRef(onClose);
-  useEffect(() => { close.current = () => { if (!print.isPending) onClose(); }; });
-  useEffect(() => {
-    const before = document.activeElement as HTMLElement | null;
-    const title = document.title;
-    const overflow = document.body.style.overflow;
-    document.title = W.fileName(new Date().toISOString().slice(0, 10));   // the PDF's suggested name
-    document.body.style.overflow = 'hidden';
-    box.current?.focus();
-    const fit = () => { if (box.current) setScale(box.current.clientWidth / PAGE_W); };
-    fit();
-    const key = (e: KeyboardEvent) => { if (e.key === 'Escape') close.current(); };
-    window.addEventListener('resize', fit);
-    window.addEventListener('keydown', key);
-    return () => {
-      window.removeEventListener('resize', fit);
-      window.removeEventListener('keydown', key);
-      document.title = title;
-      document.body.style.overflow = overflow;
-      before?.focus();
-    };
-  }, []);
+  const [fileName] = useState(() => W.fileName(new Date().toISOString().slice(0, 10)));
+  const { box, scale } = usePrintOverlay(fileName, () => { if (!print.isPending) onClose(); });
 
   const fresh = recorded ? [] : orders.filter(o => !o.printed_at);
   const closing = fresh.filter(isOpenOrder);

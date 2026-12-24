@@ -1616,8 +1616,9 @@ export const th = {
       progress:   'ใบชั่ง',
       choose:     'เลือก',
       chooseDay:  (date: string) => `เลือกทุกใบที่ยังไม่พิมพ์ของวันที่ ${date}`,
+      chooseAll:  (date: string) => `เลือกทุกใบของวันที่ ${date}`,
       chooseOne:  (po: string) => `เลือก ${po}`,
-      chooseHint: 'ติ๊กใบสั่งผลิตที่ต้องการพิมพ์ใบชั่ง',
+      chooseHint: 'ติ๊กใบสั่งผลิตที่ต้องการพิมพ์ใบชั่งหรือ label',
       cannot:     'ใบนี้ถูกยกเลิก',
       chosen:     (n: number, pcs: number) => `เลือก ${n} ใบ · ${pcs} ตัว`,
       day:        (date: string, n: number, pcs: number) => `ส่ง ${date} · ${n} ใบ · รวม ${pcs} ตัว`,
@@ -1653,6 +1654,25 @@ export const th = {
       print:      'พิมพ์',
       printAgain: 'พิมพ์อีกครั้ง',
       refused:    (po: string | null, why: string) => `ยังไม่ได้บันทึกหรือตัดสต๊อกใบใดเลย${po ? ` ติดที่ ${po}` : ''}: ${why}`,
+    },
+
+    // The A4 label for the customer's boxes, one per shop and delivery date.
+    boxLabel: {
+      title:     'label แปะกล่อง',
+      open:      'พิมพ์ label แปะกล่อง',
+      print:     'พิมพ์ label',
+      fileName:  (date: string) => `label แปะกล่อง ${date}`,
+      summary:   (n: number) => `label A4 ${n} แผ่น หนึ่งแผ่นต่อร้านต่อวันส่ง ถ้ามีหลายกล่องให้ตั้งจำนวนสำเนาตอนพิมพ์ แล้วเขียนเลขกล่อง`,
+      noAddress: (n: number) => `มี ${n} ร้านที่ยังไม่มีที่อยู่ เพิ่มได้ที่ข้อมูลลูกค้า`,
+      from:      'ผู้ส่ง',
+      origin:    'รหัสต้นทาง',
+      to:        'ส่งถึง',
+      contents:  'รายการในการจัดส่งนี้',
+      sheet:     (i: number, n: number) => `แผ่นที่ ${i}/${n}`,
+      pcs:       (n: number) => `${n} ตัว`,
+      date:      'วันที่ส่ง',
+      total:     (n: number) => `รวม ${n} ตัว`,
+      box:       'กล่องที่',
     },
 
     // The detailed filter of the v2 production orders.
