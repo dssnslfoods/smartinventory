@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
-import { ArrowLeft, Loader2, Printer } from 'lucide-react';
+import { ArrowLeft, Loader2, Printer, Tag } from 'lucide-react';
 import { useProductionOrderV2, usePieceWeights, usePoSpecRows, type ProductionOrderRowV2 } from '@/hooks/useFishProductionV2';
 import { REQUIRED_TIERS, SPEC_TIERS } from '@/lib/fishOrderDraft';
 import { useFishRole } from '@/hooks/useFishQuery';
 import { fmtDate, fmtKg } from '@/lib/fishFormat';
 import { th } from '@/i18n/th';
-import { PrimaryButton, ProdStatusBadge } from '@/components/fish/FishUi';
+import { PrimaryButton, ProdStatusBadge, SecondaryButton } from '@/components/fish/FishUi';
+import { BoxLabels } from '@/components/fish/BoxLabels';
 import { PrintMark } from '@/components/fish/PrintMark';
 import { WeighSheet } from '@/components/fish/WeighSheet';
 
@@ -28,6 +29,7 @@ export function FishProductionDetailV2Page() {
   const { data: weights = [] } = usePieceWeights(id);
   const { data: specRows = [] } = usePoSpecRows(id ? [id] : []);
   const [sheet, setSheet] = useState<ProductionOrderRowV2[] | null>(null);
+  const [labels, setLabels] = useState<ProductionOrderRowV2[] | null>(null);
 
   if (isLoading) {
     return <div className="flex items-center justify-center py-24"><Loader2 size={22} className="animate-spin" style={{ color: 'var(--text-muted)' }} /></div>;
@@ -62,7 +64,10 @@ export function FishProductionDetailV2Page() {
           <PrintMark order={po} className="mt-1.5" />
         </div>
         {acts && po.status !== 'CANCELLED' && (
-          <PrimaryButton onClick={() => setSheet([po])}><Printer size={15} />{po.printed_at ? P.reprint : P.print}</PrimaryButton>
+          <div className="flex flex-wrap gap-2">
+            <SecondaryButton onClick={() => setLabels([po])}><Tag size={15} />{th.fish.boxLabel.open}</SecondaryButton>
+            <PrimaryButton onClick={() => setSheet([po])}><Printer size={15} />{po.printed_at ? P.reprint : P.print}</PrimaryButton>
+          </div>
         )}
       </div>
 
@@ -109,6 +114,7 @@ export function FishProductionDetailV2Page() {
         </section>
       )}
 
+      {labels && <BoxLabels orders={labels} onClose={() => setLabels(null)} />}
       {sheet && <WeighSheet orders={sheet} onClose={() => setSheet(null)} />}
     </div>
   );

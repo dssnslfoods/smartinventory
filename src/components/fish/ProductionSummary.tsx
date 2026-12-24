@@ -1,13 +1,14 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Factory, Printer } from 'lucide-react';
+import { Factory, Printer, Tag } from 'lucide-react';
 import { useFishRole } from '@/hooks/useFishQuery';
 import type { ProductionOrderRowV2 } from '@/hooks/useFishProductionV2';
 import { fmtBaht, fmtDate, todayBangkok } from '@/lib/fishFormat';
 import { isOpenOrder, summariseByDate, toPrint } from '@/lib/productionSummary';
 import { th } from '@/i18n/th';
 import { cn } from '@/utils/format';
-import { EmptyState, FormError, PrimaryButton, ProdStatusBadge } from '@/components/fish/FishUi';
+import { EmptyState, FormError, PrimaryButton, ProdStatusBadge, SecondaryButton } from '@/components/fish/FishUi';
+import { BoxLabels } from '@/components/fish/BoxLabels';
 import { PrintMark } from '@/components/fish/PrintMark';
 import { WeighSheet } from '@/components/fish/WeighSheet';
 import { focusRing } from '@/components/fish/fishUiShared';
@@ -36,6 +37,7 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   // The orders on the open sheet, kept as they were: printing changes the list.
   const [sheet, setSheet] = useState<ProductionOrderRowV2[] | null>(null);
+  const [labels, setLabels] = useState<ProductionOrderRowV2[] | null>(null);
   const today = todayBangkok();
 
   const dates = useMemo(() => summariseByDate(orders), [orders]);
@@ -59,6 +61,9 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
           <p className="text-sm tabular-nums" style={muted} aria-live="polite">
             {chosen.length > 0 ? S.chosen(chosen.length, chosen.reduce((n, r) => n + r.pcs, 0)) : S.chooseHint}
           </p>
+          <SecondaryButton onClick={() => setLabels(chosen)} disabled={chosen.length === 0 || chosen.length > MAX}>
+            <Tag size={15} />{th.fish.boxLabel.open}
+          </SecondaryButton>
           <PrimaryButton onClick={() => setSheet(chosen)} disabled={chosen.length === 0 || chosen.length > MAX}>
             <Printer size={15} />{S.print}
           </PrimaryButton>
@@ -90,7 +95,10 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
                 </tr>
               </thead>
               {dates.map(d => {
-                const ready = d.cuts.flatMap(c => c.rows).filter(toPrint).map(r => r.po_id);
+                // The day's orders still to print; once all are, the whole day, for its labels.
+                const day = d.cuts.flatMap(c => c.rows).filter(r => r.status !== 'CANCELLED');
+                const waiting = day.filter(toPrint);
+                const ready = (waiting.length > 0 ? waiting : day).map(r => r.po_id);
                 const all = ready.length > 0 && ready.every(id => ticked.has(id));
                 return (
                   <tbody key={d.date} className="divide-y border-t" style={{ borderColor: 'var(--border)' }}>
@@ -99,7 +107,7 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
                       {canPrint && (
                         <td className="px-3 py-2">
                           <input type="checkbox" className={box} checked={all} disabled={ready.length === 0}
-                            onChange={e => tick(ready, e.target.checked)} aria-label={S.chooseDay(fmtDate(d.date))} />
+                            onChange={e => tick(ready, e.target.checked)} aria-label={(waiting.length > 0 ? S.chooseDay : S.chooseAll)(fmtDate(d.date))} />
                         </td>
                       )}
                       <th colSpan={cols - (canPrint ? 2 : 1)} scope="rowgroup" className="px-3 py-2 text-left font-semibold" style={text}>
@@ -161,6 +169,7 @@ export function ProductionSummary({ orders, prices, priceFailed, linkState, onCl
         )}
       </div>
 
+      {labels && <BoxLabels orders={labels} onClose={() => setLabels(null)} />}
       {sheet && <WeighSheet orders={sheet} onClose={() => setSheet(null)} onPrinted={() => setTicked(new Set())} />}
     </div>
   );

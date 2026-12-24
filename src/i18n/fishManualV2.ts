@@ -39,7 +39,7 @@ export const flowStepsV2: FlowStep[] = [
   { no: 4, title: 'เปิดใบสั่งขายพร้อมสเปก', roles: ['sales'], path: '/fish/orders', open: ['sales', 'ho_sales', 'executive', 'admin'],
     short: `จากการจอง กด ${b(F.bookings.actOrder)} เพิ่มรายการพร้อมสเปก Tier 1 และการบรรจุ (Tier 2–3 เอกสารพิเศษ และกระบวนการพิเศษ ถ้ามี; ตัวเลือก "อื่นๆ (ระบุ)" ต้องพิมพ์รายละเอียด) ${b(F.ordersV2.salePrice)}ดึงมาจากการจอง แก้ได้จนกว่าจะออกใบแจ้งหนี้ แต่ไม่ต่ำกว่าราคาตอนจอง แล้ว ${b(F.ordersV2.actConfirm)} ระบบเปิดใบสั่งผลิตหนึ่งใบต่อแผนส่ง` },
   { no: 5, title: 'พิมพ์ใบชั่งและปิดใบสั่งผลิต', roles: ['production'], path: '/fish/production', open: ['production', 'ho_sales', 'executive', 'admin'],
-    short: `เปิด ${b(F.productionSummary.title)} ติ๊กใบที่ต้องการ แล้ว ${b(F.productionSummary.print)} ระบบบันทึกว่าพิมพ์แล้ว ตัดปลาออกจาก Pool และปิดใบสั่งผลิต ฝ่ายผลิตกรอกน้ำหนักรายตัวลงในกระดาษ จบกระบวนการในระบบที่ขั้นนี้` },
+    short: `เปิด ${b(F.productionSummary.title)} ติ๊กใบที่ต้องการ แล้ว ${b(F.productionSummary.print)} ระบบบันทึกว่าพิมพ์แล้ว ตัดปลาออกจาก Pool และปิดใบสั่งผลิต ฝ่ายผลิตกรอกน้ำหนักรายตัวลงในกระดาษ จบกระบวนการในระบบที่ขั้นนี้ ใบที่ติ๊กยัง ${b(F.boxLabel.open)} ขนาด A4 ได้ หนึ่งแผ่นต่อร้านต่อวันส่ง พิมพ์ซ้ำได้โดยไม่มีผลกับสต๊อก` },
   { no: 6, title: 'ดูผลประกอบการ', roles: ['executive', 'ho_sales'], path: '/fish/dashboard', open: ['executive', 'ho_sales', 'admin'],
     short: 'ยอดขายเทียบต้นทุนตามวันที่พิมพ์ใบชั่ง คิดจากน้ำหนักเฉลี่ย (แยกชนิดปลา ลูกค้า สเปก หรือช่วงเวลา) ผลขายตามรอบราคา สถานะการผลิต และสต๊อกเป็นตัวต่อกลุ่ม' },
 ];
